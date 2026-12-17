@@ -1,5 +1,6 @@
 import type { Pool } from 'pg'
 import type { Payload } from 'payload'
+import { lockTeardown } from './teardownLock'
 
 // 报价用例的夹具：一份「可以报价」的 BOM——匹配已完成、几行各有状态、物料有价格。
 // 不跑真实的导入与匹配，按匹配完成后的样子直接造记录（与 importRollback 用例的 seedBomJob 同一个做法）。
@@ -193,6 +194,8 @@ export const cleanupQuotableBom = async (pool: Pool, track: QuotableTrack) => {
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
+    // 与其它并行用例文件的收尾事务排队执行，不让两边互相等对方锁住的通知行（成因见 helpers/teardownLock.ts）
+    await lockTeardown(client)
     const ids = async (sql: string, values: unknown[]) => (await client.query(sql, values)).rows.map((row: { id: string }) => row.id)
     // 用例在夹具上经真实的服务建出来的记录（确认记录、报价单）不一定都记在 track 里：按行与 BOM 再查一遍，并在一起删
     const quotations = [...track.quotations, ...(await ids('SELECT id FROM quotations WHERE bom_file_id = ANY($1::uuid[])', [track.bomFiles]))]

@@ -16,6 +16,7 @@ import {
 } from '@/modules/notify'
 import { assignReview, claimReview, releaseReview, runReviewReminders, triageReview } from '@/modules/review'
 
+import { acquireGlobalScanLock, releaseGlobalScanLock } from '../helpers/globalScanLock'
 import { roleId } from '../helpers/roles'
 
 // 站内通知（平台蓝图 9.6、阶段 3-2）与复核提醒：
@@ -139,6 +140,8 @@ describe('站内通知与复核提醒', () => {
     )).rows[0]
 
   beforeAll(async () => {
+    // 这份文件跑全库扫描（复核提醒）：和别的也跑全库扫描的文件互斥，见 helpers/globalScanLock
+    await acquireGlobalScanLock()
     payload = await getPayload({ config })
     const customer = await payload.create({ collection: 'customers', data: { name: `${marker}-A`, code: `${marker}-A`, status: 'active' }, overrideAccess: true })
     track.customers.push(String(customer.id))
@@ -185,6 +188,7 @@ describe('站内通知与复核提醒', () => {
     await pool.query('DELETE FROM roles WHERE id = ANY($1::uuid[])', [track.roles])
     await pool.query('DELETE FROM customers WHERE id = ANY($1::uuid[])', [track.customers])
     delete process.env.TEST_EMAIL_CONFIGURED
+    await releaseGlobalScanLock()
   })
 
   it('分派给别人：对方收到站内通知；自己分给自己、自己领取：没有通知；没配 SMTP 时不发邮件', async () => {

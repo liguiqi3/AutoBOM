@@ -11,6 +11,7 @@ import { getLocalStorageRoot } from '../../src/lib/storage/objectStorage'
 import config from '../../src/payload.config.js'
 import { clientHeaders } from '../helpers/clientHeaders'
 import { roleId } from '../helpers/roles'
+import { lockTeardown } from '../helpers/teardownLock'
 
 // 数据维护（平台蓝图 4.10，v0.43.0）的端到端：后台「数据维护」页的权限、从页面发起扫描与清理、回收的确认框，以及入口链接。
 // 扫描、回收与清理由 Worker 执行，所以这组用例要求 Worker 在跑（CI 与本机的 prod-cycle 都会起）。
@@ -150,20 +151,24 @@ test.describe('v0.43.0：数据维护', () => {
     client?.destroy()
     // 自己建的记录：外箱按任务 ID，其余按账号 ID
     if (userIds.length > 0) {
-      const pool = getDbPool()
-      await pool.query('BEGIN')
+      const client = await getDbPool().connect()
       try {
-        await pool.query('DELETE FROM audit_logs WHERE actor_id = ANY($1::uuid[]) OR target_id = ANY($2::text[])', [
+        await client.query('BEGIN')
+        // 与其它并行用例文件的收尾事务排队执行，不让两边互相等对方锁住的通知行（成因见 helpers/teardownLock.ts）
+        await lockTeardown(client)
+        await client.query('DELETE FROM audit_logs WHERE actor_id = ANY($1::uuid[]) OR target_id = ANY($2::text[])', [
           userIds,
           [...userIds, ...runIds],
         ])
-        await pool.query('DELETE FROM job_outbox WHERE job_id = ANY($1::text[])', [runIds.map((id) => `maintenance-run-${id}`)])
-        await pool.query('DELETE FROM maintenance_runs WHERE id = ANY($1::uuid[]) OR requested_by_id = ANY($2::uuid[])', [runIds, userIds])
-        await pool.query('DELETE FROM users WHERE id = ANY($1::uuid[])', [userIds])
-        await pool.query('COMMIT')
+        await client.query('DELETE FROM job_outbox WHERE job_id = ANY($1::text[])', [runIds.map((id) => `maintenance-run-${id}`)])
+        await client.query('DELETE FROM maintenance_runs WHERE id = ANY($1::uuid[]) OR requested_by_id = ANY($2::uuid[])', [runIds, userIds])
+        await client.query('DELETE FROM users WHERE id = ANY($1::uuid[])', [userIds])
+        await client.query('COMMIT')
       } catch (error) {
-        await pool.query('ROLLBACK')
+        await client.query('ROLLBACK')
         throw error
+      } finally {
+        client.release()
       }
     }
   })

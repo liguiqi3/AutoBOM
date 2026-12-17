@@ -4,6 +4,7 @@ import { getPayload, type Payload } from 'payload'
 import { clientHeaders } from '../helpers/clientHeaders'
 import { roleId } from '../helpers/roles'
 import { seedTestUser } from '../helpers/seedUser'
+import { lockTeardown } from '../helpers/teardownLock'
 import { getDbPool } from '../../src/lib/db/pool'
 import { runMatchingForBomFile } from '../../src/modules/matching'
 import config from '../../src/payload.config.js'
@@ -147,6 +148,8 @@ test.describe('BOM 详情页候选的得分构成摘要列出温度特性', () =
     const client = await pool.connect()
     try {
       await client.query('BEGIN')
+      // 与其它并行用例文件的收尾事务排队执行，不让两边互相等对方锁住的通知行（成因见 helpers/teardownLock.ts）
+      await lockTeardown(client)
       if (ids.runId) {
         await client.query('DELETE FROM matching_candidates WHERE matching_run_id = $1', [ids.runId])
         await client.query('DELETE FROM matching_runs WHERE id = $1', [ids.runId])

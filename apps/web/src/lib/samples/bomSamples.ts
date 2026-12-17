@@ -51,6 +51,9 @@ const cache = new Map<string, CacheEntry>()
 export const bomSamplesDir = () => path.resolve(process.env[SAMPLE_BOM_DIR_ENV] || path.join(process.cwd(), '..', '..', 'samples', 'bom'))
 
 const toPosix = (value: string) => value.split(path.sep).join('/')
+// 清单里写的路径可能在 Windows 上写成了反斜杠：不管在哪个系统上解析，都当成斜杠
+// （toPosix 只换本系统的分隔符，在 Linux 上留着反斜杠）
+const manifestPath = (value: string) => value.split(/[\\/]+/).join('/')
 
 export const encodeBomSampleId = (relPath: string): string => Buffer.from(relPath, 'utf8').toString('base64url')
 
@@ -86,7 +89,7 @@ export const parseBomSampleManifest = (raw: string): BomSampleManifest => {
           const rows = typeof record.rows === 'number' && Number.isFinite(record.rows) ? record.rows : null
           const seed = text(record.seed)
           return {
-            file: toPosix(file),
+            file: manifestPath(file),
             customer: text(record.customer),
             rows,
             note: text(record.note),

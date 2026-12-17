@@ -21,6 +21,11 @@ const GROWTH_FLOOR_MS = 4
 const GROWTH_FACTOR = 6
 const SHORT_MAX = 12
 const MID_MAX = 28
+// 单条样本量的是墙钟时间，会把「线程被别的进程挤开」也算进去：机器忙的时候（持续集成上两核跑着四个进程），
+// 一条瞬间跑完的样本也能量出几十毫秒，被判成随长度急剧增长（2026-12-15 抓到）。所以不低于下限的样本再各跑两遍，
+// 取三次里最小的一次；真正回溯的样本每一次都慢，最小值照样大。重测的总时间有个预算，慢的表达式不在这上面白等
+const MEASUREMENTS = 3
+const REMEASURE_BUDGET_MS = 400
 
 // 重复片段加一个「差一点就匹配」的结尾，是灾难性回溯的典型触发方式
 export const adversarialSamples = (): string[] => {
@@ -49,19 +54,31 @@ export const judgePerformance = (timings: SampleTiming[]): PatternPerformance =>
   return { ok: true, ms }
 }
 
-// 线程里只跑纯 JS，不经打包器；编译失败由调用方的编译检查负责报告
-const WORKER_SOURCE = `
+// 线程里只跑纯 JS，不经打包器；编译失败由调用方的编译检查负责报告。
+// 计时只读 performance.now()：用例把它换成能造出「被挤开一次」的假时钟，在当前线程里跑这段源码（见 performance.test.ts）
+export const WORKER_SOURCE = `
 const { parentPort } = require('node:worker_threads');
+const NOISE_MS = ${GROWTH_FLOOR_MS};
+const MEASUREMENTS = ${MEASUREMENTS};
+const BUDGET_MS = ${REMEASURE_BUDGET_MS};
 parentPort.on('message', ({ pattern, flags, samples }) => {
-  const started = Date.now();
+  const started = performance.now();
   try {
     const regex = new RegExp(pattern, flags);
-    const timings = samples.map((text) => {
+    // 第一次执行要先编译：先跑一条不计时
+    regex.test(samples[0]);
+    const elapsed = (text) => {
       const at = performance.now();
       regex.test(text);
-      return { length: text.length, ms: performance.now() - at };
-    });
-    parentPort.postMessage({ timings, ms: Date.now() - started });
+      return performance.now() - at;
+    };
+    const ms = samples.map(elapsed);
+    for (let round = 1; round < MEASUREMENTS && performance.now() - started < BUDGET_MS; round += 1) {
+      for (let index = 0; index < samples.length; index += 1) {
+        if (ms[index] >= NOISE_MS) ms[index] = Math.min(ms[index], elapsed(samples[index]));
+      }
+    }
+    parentPort.postMessage({ timings: samples.map((text, index) => ({ length: text.length, ms: ms[index] })), ms: performance.now() - started });
   } catch (error) {
     parentPort.postMessage({ timings: [], ms: 0 });
   }

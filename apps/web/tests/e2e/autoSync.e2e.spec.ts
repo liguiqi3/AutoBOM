@@ -5,6 +5,7 @@ import { getDbPool } from '../../src/lib/db/pool'
 import { createApiKey } from '../../src/modules/platform'
 import config from '../../src/payload.config.js'
 import { roleId } from '../helpers/roles'
+import { lockTeardown } from '../helpers/teardownLock'
 
 const serverURL = 'http://localhost:3000'
 const PASSWORD = 'TestPassword123!'
@@ -143,6 +144,8 @@ test.describe('v0.36.0：转化完成后的外部系统自动联动（真实 Wor
     const client = await getDbPool().connect()
     try {
       await client.query('BEGIN')
+      // 与其它并行用例文件的收尾事务排队执行，不让两边互相等对方锁住的通知行（成因见 helpers/teardownLock.ts）
+      await lockTeardown(client)
       const ids = async (sql: string, values: unknown[]) => (await client.query(sql, values)).rows.map((row: { id: string }) => row.id)
       const extraBoms = await ids('SELECT id FROM bom_files WHERE customer_id = ANY($1::uuid[])', [created.customerIds])
       const allBoms = [...new Set([...created.bomFileIds, ...extraBoms])]

@@ -34,6 +34,7 @@ import {
 import { processMaintenanceRunJob, runScheduledMaintenance } from '@/worker/maintenanceWorker'
 import { appLogin } from '../helpers/appLogin'
 import { roleId } from '../helpers/roles'
+import { lockTeardown } from '../helpers/teardownLock'
 
 // 分类函数包一层，只记下每次对账交给它的存储位置与记录清单，其余照旧：对账读的是全库的文件记录，
 // 「别的存储位置上的记录」这个数里混着别的用例的记录，并行用例的收尾随时会删掉自己的，前后两次的差不是确定的。
@@ -210,25 +211,29 @@ describe('v0.43.0：数据维护', () => {
   })
 
   afterAll(async () => {
-    const pool = getDbPool()
-    await pool.query('BEGIN')
+    const db = await getDbPool().connect()
     try {
+      await db.query('BEGIN')
+      // 与其它并行用例文件的收尾事务排队执行，不让两边互相等对方锁住的通知行（成因见 helpers/teardownLock.ts）
+      await lockTeardown(db)
       // 本用例写的审计：对象是本用例的记录，或者来自数据维护且写于本用例开始之后
-      await pool.query(
+      await db.query(
         "DELETE FROM audit_logs WHERE target_id = ANY($1::text[]) OR (actor_id = ANY($2::uuid[])) OR (meta->>'source' = 'data-maintenance' AND created_at >= $3)",
         [[...storedIds, ...runIds, ...webhookIds], userIds, testStartedAt],
       )
-      await pool.query('DELETE FROM webhook_deliveries WHERE webhook_id = ANY($1::uuid[])', [webhookIds])
-      await pool.query('DELETE FROM webhooks WHERE id = ANY($1::uuid[])', [webhookIds])
-      await pool.query('DELETE FROM job_outbox WHERE id = ANY($1::uuid[]) OR job_id = ANY($2::text[])', [outboxIds, queueJobIds])
-      await pool.query('DELETE FROM maintenance_runs WHERE id = ANY($1::uuid[]) OR requested_by_id = ANY($2::uuid[])', [runIds, userIds])
-      if (requestErrorIds.length > 0) await pool.query('DELETE FROM request_errors WHERE request_id = ANY($1::text[])', [requestErrorIds])
-      await pool.query('DELETE FROM stored_files WHERE id = ANY($1::uuid[])', [storedIds])
-      await pool.query('DELETE FROM users WHERE id = ANY($1::uuid[])', [userIds])
-      await pool.query('COMMIT')
+      await db.query('DELETE FROM webhook_deliveries WHERE webhook_id = ANY($1::uuid[])', [webhookIds])
+      await db.query('DELETE FROM webhooks WHERE id = ANY($1::uuid[])', [webhookIds])
+      await db.query('DELETE FROM job_outbox WHERE id = ANY($1::uuid[]) OR job_id = ANY($2::text[])', [outboxIds, queueJobIds])
+      await db.query('DELETE FROM maintenance_runs WHERE id = ANY($1::uuid[]) OR requested_by_id = ANY($2::uuid[])', [runIds, userIds])
+      if (requestErrorIds.length > 0) await db.query('DELETE FROM request_errors WHERE request_id = ANY($1::text[])', [requestErrorIds])
+      await db.query('DELETE FROM stored_files WHERE id = ANY($1::uuid[])', [storedIds])
+      await db.query('DELETE FROM users WHERE id = ANY($1::uuid[])', [userIds])
+      await db.query('COMMIT')
     } catch (error) {
-      await pool.query('ROLLBACK')
+      await db.query('ROLLBACK')
       throw error
+    } finally {
+      db.release()
     }
     // 只移除本用例入队的任务；队列连不上时跳过
     for (const jobId of queueJobIds) await getMaintenanceQueue().remove(jobId).catch(() => false)

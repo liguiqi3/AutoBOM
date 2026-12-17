@@ -15,6 +15,7 @@ import { assignReview, decideRow, requestApproval, runReviewReminders } from '@/
 import type { User } from '@/payload-types'
 import config from '@/payload.config'
 
+import { acquireGlobalScanLock, releaseGlobalScanLock } from '../helpers/globalScanLock'
 import { roleId } from '../helpers/roles'
 
 // 通知按接收人语言（清单第 160 节，真实数据库）：
@@ -155,6 +156,8 @@ describe('通知按接收人的语言', () => {
   const recipientsOf = (...who: Who[]) => who.map((key) => ({ id: String(accounts[key].id), email: accounts[key].email }))
 
   beforeAll(async () => {
+    // 这份文件跑全库扫描（复核提醒，时钟拨到 2026-12-21）：和别的也跑全库扫描的文件互斥，见 helpers/globalScanLock
+    await acquireGlobalScanLock()
     payload = await getPayload({ config })
     process.env.TEST_EMAIL_CONFIGURED = '1'
     const customer = await payload.create({
@@ -243,6 +246,7 @@ describe('通知按接收人的语言', () => {
     } finally {
       client.release()
     }
+    await releaseGlobalScanLock()
   })
 
   it('两个语言偏好不同的账号收到同一个事件：申请审批时，能审批的人各按各的通知语言收邮件，群机器人按语言各推一条', async () => {

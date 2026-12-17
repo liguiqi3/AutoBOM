@@ -212,7 +212,10 @@ test.describe('并列候选：降置信与批量确认时跳过', () => {
 
   // 空列表的占位行不算数据行
   const rowsOf = (page: Page) => page.locator('.rw-table tbody tr:not(.rw-empty-row)')
-  const rowByRefdes = (page: Page, refdes: string) => rowsOf(page).filter({ hasText: refdes })
+  // 按位号找行：只认位号那一格（单元格里第一个 mono）文字完全相等的。不能按「整行的文字包含」找：已确认的行会多出物料编码等文字，
+  // 夹具的标记又是随机的，偶尔会让别的行也被算进来（2026-12-15 的一轮全量模拟里「R1」就同时匹配到了两行）
+  const rowByRefdes = (page: Page, refdes: string) =>
+    rowsOf(page).filter({ has: page.locator('td > span.mono').filter({ hasText: new RegExp(`^${refdes}$`) }) })
   const head = (page: Page) => page.locator('.rw-detail-head')
   // 服务端先出 HTML、客户端随后才接管：快捷键要等接管完成才会响应。点一下第二行、看它变成选中状态，再把选中放回第一行
   const ready = async (page: Page) => {

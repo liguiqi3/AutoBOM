@@ -95,7 +95,8 @@ test.describe('后台自定义页面表格的列宽拖拽', () => {
   // 等包装组件接管完成（挂好监听后在容器上打的标记）再拖：接管之前的拖动会被丢掉，只会选中表头的文字
   const ready = (scope: Locator) => expect(scope).toHaveAttribute('data-resizable-ready', 'true')
   const layoutOf = (scope: Locator) => scope.locator('table').evaluate((table) => table.style.tableLayout)
-  // 两边各列的宽相差都不到 0.6 像素（量出来的宽带小数，存下来的宽是整数）
+  // 两边各列的宽相差都不到 0.5 像素（量出来的宽带小数，存下来的宽是整数）。
+  // 不能逐列相等：拖过之后表从自动布局换成固定布局，各列的宽会差零点几像素（Linux 上实测差 0.1，Windows 上恰好相等）
   const closeWidths = (actual: number[], expected: number[], note: string) => {
     expect(actual, note).toHaveLength(expected.length)
     actual.forEach((width, index) => expect(width, `${note}：第 ${index + 1} 列`).toBeCloseTo(expected[index], 0))
@@ -129,7 +130,7 @@ test.describe('后台自定义页面表格的列宽拖拽', () => {
     await drag(page, wrap.locator('thead th').nth(1), 120)
     const after = await widthsOf(wrap)
     expect(after[1]).toBeGreaterThan(before[1] + 110)
-    expect(after.filter((_width, index) => index !== 1)).toEqual(before.filter((_width, index) => index !== 1))
+    closeWidths([after[0], ...after.slice(2)], [before[0], ...before.slice(2)], '别的列没有跟着变')
     expect(await layoutOf(wrap)).toBe('fixed')
     expect(JSON.parse((await savedOf(page, 'admin.ops.queues'))!)).toHaveLength(6)
 

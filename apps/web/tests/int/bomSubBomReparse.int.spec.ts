@@ -4,6 +4,7 @@ import { getPayload, type Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { roleId } from '../helpers/roles'
+import { lockTeardown } from '../helpers/teardownLock'
 import config from '@/payload.config'
 import { withAdvisoryLock } from '@/lib/db/advisoryLock'
 import { getDbPool } from '@/lib/db/pool'
@@ -164,6 +165,8 @@ describe('重新解析带上子 BOM 的引用', () => {
     const client = await getDbPool().connect()
     try {
       await client.query('BEGIN')
+      // 与其它并行用例文件的收尾事务排队执行，不让两边互相等对方锁住的通知行（成因见 helpers/teardownLock.ts）
+      await lockTeardown(client)
       const ids = async (sql: string, values: unknown[]) => (await client.query(sql, values)).rows.map((row: { id: string }) => row.id)
       const rows = await ids('SELECT id FROM bom_rows WHERE bom_file_id = ANY($1::uuid[])', [track.bomFiles])
       const runs = await ids('SELECT id FROM matching_runs WHERE bom_file_id = ANY($1::uuid[])', [track.bomFiles])
