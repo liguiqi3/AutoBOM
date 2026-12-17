@@ -106,11 +106,11 @@ flowchart TB
 
 ## 三层接口 {#api-tiers}
 
-`src/app` 下共 139 个路由处理文件（`route.ts`），分三层：
+`src/app` 下共 140 个路由处理文件（`route.ts`），分三层：
 
 | 层 | 数量 | 鉴权 | 说明 |
 | --- | --- | --- | --- |
-| 页面用的公共 API（`src/app/api/*`） | 112 | 登录会话 + 权限点 | 工作台页面与脚本用，如 `api/bom`、`api/admin/*`、`api/auth/*` |
+| 页面用的公共 API（`src/app/api/*`） | 113 | 登录会话 + 权限点 | 工作台页面与脚本用，如 `api/bom`、`api/admin/*`、`api/auth/*` |
 | 开放 API（`api/v1/*`） | 24 | API 密钥（无密钥时回退会话） | 给外部 ERP/PLM/CI 程序调用，统一入口 `authenticateV1Request`，带限流、作用域、每日转化额度；OpenAPI 规范在 `/api/v1/openapi.json` |
 | Payload 自带（`(payload)/api`） | 3 | Payload 会话 | REST 聚合路由（`[...slug]`）、GraphQL 与 GraphQL 演练场；集合的 access 函数照常生效，Payload 自带的登录入口已被关闭 |
 

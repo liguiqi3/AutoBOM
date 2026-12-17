@@ -2,19 +2,28 @@ import { APIError } from 'payload'
 import type { Payload, Where } from 'payload'
 import {
   diffBomVersions,
+  summarizeBomMaterials,
   type BomDiffEntry,
   type BomDiffFieldName,
   type BomDiffKind,
   type BomDiffRowInput,
   type BomDiffSummary,
   type BomFieldChange,
+  type BomMaterialDiffEntry,
+  type BomMaterialDiffResult,
+  type BomMaterialDiffSummary,
+  type BomMaterialKind,
+  type BomMaterialSide,
+  type BomMaterialSwap,
+  type BomRowMaterial,
 } from '@autobom/core'
 
 import { can, type Actor } from '@/lib/access/policy'
 
 // BOM 换版对比只读查询服务（蓝图 4.4、阶段 5 N5-02）：
 // 对比同一客户下的两份 BOM（基准旧版 vs 目标新版），结合两边最新运行的人工复核结论，
-// 标出「新增 / 删除 / 变更 / 位号移动 / 未变化」与可安全沿用结论的未变化行
+// 标出「新增 / 删除 / 变更 / 位号移动 / 未变化」与可安全沿用结论的未变化行；
+// 第 187 节起另给一份「物料汇总」：按物料归组，看前后两版每个物料的总用量、位号与换料
 
 const SIGN_IN_REQUIRED = '请先登录后再进行 BOM 换版对比。'
 const READ_DENIED = '当前账号没有「BOM：查看」权限。'
@@ -23,6 +32,8 @@ const SAME_BOM = '基准版本与目标版本不能是同一份 BOM。'
 const CUSTOMER_MISMATCH = '只能对同一客户下的 BOM 进行换版对比。'
 
 const DECIDED_STATUSES = new Set(['confirmed', 'rejected', 'ignored'])
+// 结论里选了物料的两种动作（确认候选、手工绑定）：物料汇总认「这一行用的是哪个物料」时只认这两种
+const MATERIAL_ACTIONS = new Set<VersionReviewSnapshot['action']>(['confirm_candidate', 'manual_bind'])
 
 export type BomVersionRef = {
   id: string
@@ -66,6 +77,8 @@ export type BomCompareReport = {
     carryEligibleMoved: number
   }
   rows: BomCompareRow[]
+  // 物料汇总（第 187 节）：按物料归组的两版对比，与 rows 用的是同一次逐行配对
+  materials: BomMaterialDiffResult
 }
 
 export type ComparableBomOption = {
@@ -81,7 +94,18 @@ export type ComparableBomOption = {
   sameProject: boolean
 }
 
-export type { BomDiffFieldName, BomDiffKind, BomFieldChange }
+export type {
+  BomDiffFieldName,
+  BomDiffKind,
+  BomFieldChange,
+  BomMaterialDiffEntry,
+  BomMaterialDiffResult,
+  BomMaterialDiffSummary,
+  BomMaterialKind,
+  BomMaterialSide,
+  BomMaterialSwap,
+  BomRowMaterial,
+}
 
 type RawDoc = Record<string, unknown>
 
@@ -108,7 +132,7 @@ const toRef = (doc: RawDoc): BomVersionRef => ({
 
 const collectAll = async <T>(
   payload: Payload,
-  collection: 'bom-rows' | 'bom-row-reviews',
+  collection: 'bom-rows' | 'bom-row-reviews' | 'matching-candidates',
   where: Where,
   sort: string,
 ): Promise<T[]> => {
@@ -142,6 +166,13 @@ type RawReviewRow = {
   reviewedAt?: string | null
 }
 
+type RawCandidateRow = {
+  id: string
+  bomRow: unknown
+  material?: unknown
+  rank?: number
+}
+
 const loadBomRowsAndReviews = async (payload: Payload, bomFileId: string) => {
   const [rows, latestRuns] = await Promise.all([
     collectAll<RawBomRow>(payload, 'bom-rows', { bomFile: { equals: bomFileId } }, 'rowNo'),
@@ -155,9 +186,13 @@ const loadBomRowsAndReviews = async (payload: Payload, bomFileId: string) => {
     }),
   ])
   const runId = latestRuns.docs[0]?.id ? String(latestRuns.docs[0].id) : ''
-  const reviews = runId
-    ? await collectAll<RawReviewRow>(payload, 'bom-row-reviews', { matchingRun: { equals: runId } }, '-reviewedAt')
-    : []
+  // 人工结论与自动匹配选中的候选都按最新一次运行取：行上有人工结论时物料以结论为准，没有时以选中的候选为准
+  const [reviews, selectedCandidates] = await Promise.all([
+    runId ? collectAll<RawReviewRow>(payload, 'bom-row-reviews', { matchingRun: { equals: runId } }, '-reviewedAt') : [],
+    runId
+      ? collectAll<RawCandidateRow>(payload, 'matching-candidates', { and: [{ matchingRun: { equals: runId } }, { isSelected: { equals: true } }] }, 'rank')
+      : [],
+  ])
 
   const latestByRow = new Map<string, RawReviewRow>()
   const materialIds = new Set<string>()
@@ -167,6 +202,15 @@ const loadBomRowsAndReviews = async (payload: Payload, bomFileId: string) => {
     latestByRow.set(rowId, review)
     const matId = relationId(review.selectedMaterial)
     if (matId) materialIds.add(matId)
+  }
+  // 每行只取排序最靠前的那个选中的候选
+  const autoMaterialByRow = new Map<string, string>()
+  for (const candidate of selectedCandidates) {
+    const rowId = relationId(candidate.bomRow)
+    const matId = relationId(candidate.material)
+    if (!rowId || !matId || autoMaterialByRow.has(rowId)) continue
+    autoMaterialByRow.set(rowId, matId)
+    materialIds.add(matId)
   }
 
   const materialMap = new Map<string, { code: string; name: string }>()
@@ -215,7 +259,23 @@ const loadBomRowsAndReviews = async (payload: Payload, bomFileId: string) => {
     }
   })
 
-  return { diffInputs, rowMeta }
+  // 每一行对上的物料（给物料汇总用）：
+  //   结论是确认候选或手工绑定 → 以结论里选的物料为准；
+  //   结论是全部驳回 → 人已经说了候选都不对，这一行就是没对上物料，不再拿选中的候选充数，也不按原厂料号接到别的物料上；
+  //   其余情形（没有结论、标记待处理、忽略行、重新打开）→ 认自动匹配选中的候选
+  const materials = new Map<string, BomRowMaterial>()
+  for (const row of rows) {
+    const rowId = String(row.id)
+    const rev = latestByRow.get(rowId)
+    const reviewMaterial = rev && MATERIAL_ACTIONS.has(rev.action) ? relationId(rev.selectedMaterial) : ''
+    const rejected = rev?.action === 'reject_all'
+    const matId = reviewMaterial || (rejected ? '' : (autoMaterialByRow.get(rowId) ?? ''))
+    const info = matId ? materialMap.get(matId) : undefined
+    if (info) materials.set(rowId, { code: info.code, name: info.name, source: reviewMaterial ? 'review' : 'auto' })
+    else if (rejected) materials.set(rowId, { code: '', name: '', source: '', rejected: true })
+  }
+
+  return { diffInputs, rowMeta, materials }
 }
 
 const isCarryableReview = (review: VersionReviewSnapshot | null): boolean =>
@@ -274,11 +334,15 @@ export const compareBomVersions = async (
     }
   })
 
+  // 物料汇总与逐行对比用同一次配对结果：换料的关系是从配成对的行上认出来的
+  const materialDiff = summarizeBomMaterials(diff, { base: baseData.materials, target: targetData.materials })
+
   return {
     base: baseRef,
     target: targetRef,
     summary: { ...diff.summary, carryEligibleUnchanged, carryEligibleMoved },
     rows,
+    materials: materialDiff,
   }
 }
 

@@ -1,6 +1,6 @@
 {
   "name": "@autobom/web",
-  "version": "2.15.0",
+  "version": "2.16.0",
   "description": "AutoBOM Web 应用：可审计、可协作的 BOM 标准化与候选料匹配系统（Next.js + Payload CMS）",
   "license": "Apache-2.0",
   "type": "module",

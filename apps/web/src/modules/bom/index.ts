@@ -8,6 +8,7 @@ export { BomStatusTransitions } from './collections/BomStatusTransitions'
 export { DeliveryRecords } from './collections/DeliveryRecords'
 
 export * from './services/conversionExport'
+export * from './services/compareExport'
 export * from './services/detail'
 export * from './services/exportLabels'
 export * from './services/exportTemplateEngine'

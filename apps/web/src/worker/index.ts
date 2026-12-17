@@ -7,6 +7,7 @@ import { measuredProcessor, startWorkerHeartbeat } from '@/lib/metrics/workerSta
 import { getPayloadClient } from '@/lib/payload'
 import { flushPendingOutboxJobs } from '@/lib/queue/outbox'
 import { getMaintenanceQueue, getNotificationQueue, getRedisConnection } from '@/lib/queue/queues'
+import { BOM_COMPARE_EXPORT_JOB, runBomCompareExportJob, type BomCompareExportJobData } from '@/modules/bom'
 import { performRollback, processMaterialImport, processPriceImport, processRuleImport, processTruthImport, runDueScheduledReports, type RollbackJobData } from '@/modules/conversion'
 import { AUTO_SYNC_JOB, type AutoSyncJobData } from '@/modules/integrations'
 import {
@@ -63,6 +64,8 @@ const exportWorker = createWorker(
   'export-queue',
   async (job) => {
     if (job.name === 'export-bom-result') return processExportJob(job as any)
+    // BOM 换版对比的 Excel（第 187 节）：差异汇总、物料汇总、逐行差异三张表，按发起人的账号算对比
+    if (job.name === BOM_COMPARE_EXPORT_JOB) return runBomCompareExportJob(await getPayloadClient(), job.data as BomCompareExportJobData)
     if (job.name === AUTO_SYNC_JOB) return processAutoSyncJob(job as Job<AutoSyncJobData>)
     throw new Error(`未知导出任务类型：${job.name}`)
   },

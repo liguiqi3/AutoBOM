@@ -93,6 +93,11 @@ register(`只能分派给有「${permissionCatalog['bom.review'].label.zh}」权
 )
 
 const exact: Record<string, string> = {
+  // BOM 换版对比结果的导出（modules/bom/services/compareExport.ts）：没有导出权限；发起导出的账号在 Worker 生成文件前被删了
+  '当前账号没有「BOM：导出」权限，不能导出对比结果。':
+    'This account does not have the "BOM: export" permission, so it cannot export the comparison.',
+  '发起导出的账号已不存在。': 'The account that requested this export no longer exists.',
+  '请先登录后再导出对比结果。': 'Sign in before exporting the comparison.',
   // 每日转化额度超限（modules/platform/services/apiUsage.ts）：数字在响应体的 details 里，文案里不放
   '这把 API 密钥今天的转化额度已用完，等到下个自然日恢复，或请管理员调整额度。':
     'The daily conversion quota of this API key is used up. It resets at the next calendar day, or ask an administrator to raise it.',

@@ -10,6 +10,8 @@ import type { Locale } from '@/i18n/config'
 import { translate } from '@/i18n/dictionaries'
 import { translatorFor } from '@/i18n/language'
 
+import { writeExcelTable } from '@/lib/utils/excel'
+
 import { levelOf } from './versionDiff'
 
 export type ExportItem = {
@@ -89,31 +91,10 @@ const listOf = (summary: Record<string, unknown>, key: string) => (Array.isArray
 const recordsOf = (value: unknown) => (Array.isArray(value) ? (value as Array<Record<string, unknown>>) : [])
 const text = (value: unknown) => (value === null || value === undefined ? '' : String(value))
 
-const styleHeader = (row: ExcelJS.Row) => {
-  row.height = 22
-  row.font = { bold: true, color: { argb: 'FFFFFFFF' } }
-  row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF176B87' } }
-  row.alignment = { vertical: 'middle', horizontal: 'center' }
-}
-
-// 从 startRow 起写一张表：表头 + 数据行；数字格用千分位。返回最后一行的行号（计价差异的表也用，见 exportDiff.ts）
-export const writeTable = (sheet: ExcelJS.Worksheet, startRow: number, headers: string[], rows: unknown[][], widths: number[] = []) => {
-  const header = sheet.getRow(startRow)
-  headers.forEach((title, index) => {
-    header.getCell(index + 1).value = title
-    if (widths[index]) sheet.getColumn(index + 1).width = widths[index]
-  })
-  styleHeader(header)
-  rows.forEach((values, rowIndex) => {
-    const row = sheet.getRow(startRow + 1 + rowIndex)
-    values.forEach((value, columnIndex) => {
-      const cell = row.getCell(columnIndex + 1)
-      cell.value = value as ExcelJS.CellValue
-      if (typeof value === 'number') cell.numFmt = '#,##0.00'
-    })
-  })
-  return startRow + rows.length
-}
+// 从 startRow 起写一张表：表头 + 数据行；数字格用千分位。返回最后一行的行号（计价差异的表也用，见 exportDiff.ts）。
+// 表头的样式与「从某一行起写一张表」在平台层（lib/utils/excel.ts）：BOM 换版对比的导出也用同一份
+export const writeTable = (sheet: ExcelJS.Worksheet, startRow: number, headers: string[], rows: unknown[][], widths: number[] = []) =>
+  writeExcelTable(sheet, startRow, headers, rows, widths)
 
 export const createQuotationWorkbook = async (input: QuotationExportInput): Promise<{ buffer: Buffer; filename: string }> => {
   const internal = input.audience === 'internal'

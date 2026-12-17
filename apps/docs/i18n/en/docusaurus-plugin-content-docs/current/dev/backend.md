@@ -106,11 +106,11 @@ Loose files: `env.ts` (startup validation), `settings.ts` (system settings reade
 
 ## The three API tiers {#api-tiers}
 
-`src/app` contains 139 route handler files (`route.ts`) in three tiers:
+`src/app` contains 140 route handler files (`route.ts`) in three tiers:
 
 | Tier | Count | Auth | Notes |
 | --- | --- | --- | --- |
-| Public API for the pages (`src/app/api/*`) | 112 | Session + permission | Used by workbench pages and scripts, e.g. `api/bom`, `api/admin/*`, `api/auth/*` |
+| Public API for the pages (`src/app/api/*`) | 113 | Session + permission | Used by workbench pages and scripts, e.g. `api/bom`, `api/admin/*`, `api/auth/*` |
 | Open API (`api/v1/*`) | 24 | API key (falls back to a session without one) | For external ERP/PLM/CI programs; single entry `authenticateV1Request` with rate limiting, scopes and the daily conversion quota; the OpenAPI spec is at `/api/v1/openapi.json` |
 | Payload built-ins (`(payload)/api`) | 3 | Payload session | The REST catch-all (`[...slug]`), GraphQL and the GraphQL playground; collection access functions still apply, and the built-in Payload login entry has been disabled |
 

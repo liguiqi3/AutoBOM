@@ -65,7 +65,7 @@ const normQty = (value?: number | null): number | null => (typeof value === 'num
 
 const MAX_RANGE_EXPAND = 200
 
-const compareNaturalToken = (a: string, b: string): number => {
+export const compareNaturalToken = (a: string, b: string): number => {
   const ma = /^([A-Z_]+)(\d+)$/.exec(a)
   const mb = /^([A-Z_]+)(\d+)$/.exec(b)
   if (ma && mb && ma[1] === mb[1]) return Number(ma[2]) - Number(mb[2])

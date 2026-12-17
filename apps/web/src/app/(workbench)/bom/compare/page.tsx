@@ -50,6 +50,7 @@ export default async function BomComparePage({ searchParams }: { searchParams: P
       <BomCompareWorkbench
         boms={boms}
         canReview={can(user, 'bom.review')}
+        canExport={can(user, 'bom.export')}
         initialBaseId={baseId}
         initialError={reportOutcome.error}
         initialReport={reportOutcome.report}

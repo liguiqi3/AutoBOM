@@ -9,7 +9,7 @@ import { StatusBadge } from '@/components/StatusBadge'
 import { useLocale, useT } from '@/i18n/I18nProvider'
 import { countText } from '@/i18n/dictionaries'
 import { formatDateTime } from '@/lib/utils/datetime'
-import type { BomCompareReport, BomCompareRow, ComparableBomOption } from '@/modules/bom/client'
+import type { BomCompareReport, BomCompareRow, BomMaterialDiffEntry, ComparableBomOption } from '@/modules/bom/client'
 import type { CarryOverResult } from '@/modules/review/client'
 
 type Props = {
@@ -19,6 +19,8 @@ type Props = {
   initialReport: BomCompareReport | null
   initialError: string
   canReview: boolean
+  // 有「BOM：导出」权限点才显示「导出 Excel」
+  canExport: boolean
 }
 
 const replace = (text: string, values: Record<string, string | number>) => {
@@ -41,7 +43,141 @@ const decisionLabel = (row: BomCompareRow['base'], t: (key: string) => string) =
   return label === key ? action : name ? `${label} · ${name}` : label
 }
 
-export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, initialReport, initialError, canReview }: Props) => {
+// 物料视图：变化类型对应的标记颜色；位号太多时只列前一部分，完整的放在悬停提示里
+const MATERIAL_TONE: Record<BomMaterialDiffEntry['kind'], string> = {
+  added: 'ok',
+  removed: 'danger',
+  qty_increased: 'warn',
+  qty_decreased: 'warn',
+  refdes_changed: 'warn',
+  unchanged: 'ok',
+}
+const MAX_REFDES_SHOWN = 40
+const refdesText = (tokens: string[]) => (tokens.length > MAX_REFDES_SHOWN ? `${tokens.slice(0, MAX_REFDES_SHOWN).join(' ')} …` : tokens.join(' '))
+const qtyText = (value: number | null | undefined) => (value === null || value === undefined ? '—' : String(value))
+const signed = (value: number) => (value > 0 ? `+${value}` : String(value))
+
+const MaterialCompareTable = ({
+  entries,
+  targetBomId,
+  onlyDiff,
+  query,
+  t,
+  locale,
+}: {
+  entries: BomMaterialDiffEntry[]
+  targetBomId: string
+  onlyDiff: boolean
+  query: string
+  t: (key: string) => string
+  locale: Parameters<typeof countText>[0]
+}) => {
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    return entries.filter((entry) => {
+      if (onlyDiff && entry.kind === 'unchanged') return false
+      if (!needle) return true
+      return [entry.materialCode, entry.materialName, entry.manufacturerPN, entry.customerPartNumber, entry.description].join(' ').toLowerCase().includes(needle)
+    })
+  }, [entries, onlyDiff, query])
+
+  const swapLines = (swaps: BomMaterialDiffEntry['replaces'], template: string) =>
+    swaps.map((swap) => replace(t(template), { name: swap.code || swap.manufacturerPN || '—', refdes: swap.refdes }))
+
+  return (
+    <ResizableTable storageKey="bom.compare.materials">
+      <table data-testid="cmp-mat-table">
+        <thead>
+          <tr>
+            <th>{t('cmp.col.kind')}</th>
+            <th>{t('cmp.mat.col.material')}</th>
+            <th>{t('cmp.field.manufacturerPN')}</th>
+            <th>{t('cmp.field.description')}</th>
+            <th>{t('cmp.mat.col.baseQty')}</th>
+            <th>{t('cmp.mat.col.targetQty')}</th>
+            <th>{t('cmp.mat.col.delta')}</th>
+            <th>{t('cmp.mat.col.refdes')}</th>
+            <th>{t('cmp.mat.col.swap')}</th>
+            <th>{t('cmp.mat.col.targetRows')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {filtered.map((entry) => {
+            const source = entry.base?.source === 'review' || entry.target?.source === 'review' ? 'review' : entry.base?.source === 'auto' || entry.target?.source === 'auto' ? 'auto' : ''
+            const shownRefdes = entry.target?.refdes ?? entry.base?.refdes ?? []
+            const firstRefdes = shownRefdes[0] ?? ''
+            return (
+              <tr data-kind={entry.kind} data-testid={`cmp-mat-row-${entry.key}`} key={entry.key}>
+                <td style={{ whiteSpace: 'nowrap' }}>
+                  <span className={`status ${MATERIAL_TONE[entry.kind]}`}>{t(`cmp.mat.kind.${entry.kind}`)}</span>
+                </td>
+                <td style={{ maxWidth: 240 }} title={entry.materialName || undefined}>
+                  <span className="mono">{entry.matched ? entry.materialCode || t('cmp.mat.unmatched') : t('cmp.mat.unmatched')}</span>
+                  {entry.materialName && <span className="muted"> {entry.materialName}</span>}
+                  {source && (
+                    <span className={`status ${source === 'review' ? 'ok' : 'warn'}`} style={{ marginLeft: 6 }}>
+                      {t(source === 'review' ? 'cmp.mat.source.review' : 'cmp.mat.source.auto')}
+                    </span>
+                  )}
+                </td>
+                <td className="mono" style={{ maxWidth: 200 }} title={[entry.manufacturerPN, entry.customerPartNumber].filter(Boolean).join(' / ')}>
+                  {entry.manufacturerPN || entry.customerPartNumber || '—'}
+                </td>
+                <td style={{ maxWidth: 280 }} title={[entry.description, entry.packageRaw].filter(Boolean).join(' · ')}>
+                  {entry.description || '—'}
+                </td>
+                <td className="mono-num" title={entry.base?.incompleteQty ? t('cmp.mat.incompleteQty') : undefined}>{qtyText(entry.base?.qty)}</td>
+                <td className="mono-num" title={entry.target?.incompleteQty ? t('cmp.mat.incompleteQty') : undefined}>{qtyText(entry.target?.qty)}</td>
+                <td className="mono-num">{entry.qtyDelta === null ? '—' : signed(entry.qtyDelta)}</td>
+                <td className="mono" style={{ maxWidth: 340 }} title={refdesText(shownRefdes)}>
+                  {countText(locale, 'cmp.mat.refdesCount', shownRefdes.length)}
+                  {entry.addedRefdes.length > 0 && <span className="status ok" style={{ marginLeft: 6 }}>+{refdesText(entry.addedRefdes)}</span>}
+                  {entry.removedRefdes.length > 0 && <span className="status danger" style={{ marginLeft: 6 }}>-{refdesText(entry.removedRefdes)}</span>}
+                </td>
+                <td style={{ maxWidth: 320 }}>
+                  {entry.replaces.length === 0 && entry.replacedBy.length === 0 ? (
+                    <span className="muted">—</span>
+                  ) : (
+                    <ul style={{ margin: 0, paddingLeft: 16 }}>
+                      {swapLines(entry.replaces, 'cmp.mat.replaces').map((line, index) => (
+                        <li key={`replaces-${index}`}>{line}</li>
+                      ))}
+                      {swapLines(entry.replacedBy, 'cmp.mat.replacedBy').map((line, index) => (
+                        <li key={`replacedBy-${index}`}>{line}</li>
+                      ))}
+                    </ul>
+                  )}
+                </td>
+                <td className="mono-num" style={{ whiteSpace: 'nowrap' }}>
+                  {entry.base?.rowNos.length ? entry.base.rowNos.join(', ') : '—'} →{' '}
+                  {entry.target ? (
+                    <>
+                      {entry.target.rowNos.join(', ')}
+                      <Link className="muted" href={`/bom/${targetBomId}?q=${encodeURIComponent(firstRefdes)}`} style={{ marginLeft: 6 }}>
+                        {t('field.detail')}
+                      </Link>
+                    </>
+                  ) : (
+                    '—'
+                  )}
+                </td>
+              </tr>
+            )
+          })}
+          {filtered.length === 0 && (
+            <tr>
+              <td className="muted" colSpan={10} style={{ padding: 24, textAlign: 'center' }}>
+                {entries.length === 0 ? t('rq.empty') : t('cmp.mat.empty')}
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </ResizableTable>
+  )
+}
+
+export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, initialReport, initialError, canReview, canExport }: Props) => {
   const t = useT()
   const locale = useLocale()
   const router = useRouter()
@@ -55,6 +191,11 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
   const [includeMoved, setIncludeMoved] = useState(false)
   const [notice, setNotice] = useState('')
   const [carrying, setCarrying] = useState(false)
+  // 两个视图：逐行（原有）与按物料（第 187 节）；各自的筛选互不影响
+  const [view, setView] = useState<'rows' | 'materials'>('rows')
+  const [matOnlyDiff, setMatOnlyDiff] = useState(true)
+  const [matQuery, setMatQuery] = useState('')
+  const [exporting, setExporting] = useState(false)
 
   const runCompare = async (nextBase: string, nextTarget: string) => {
     setBusy(true)
@@ -85,6 +226,45 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
     setBaseId(targetId)
     setTargetId(prevBase)
     if (prevBase && targetId) runCompare(targetId, prevBase)
+  }
+
+  // 导出 Excel：入队后每 1.5 秒问一次任务状态（最多等两分钟），文件好了就从对象存储下载
+  const exportExcel = async () => {
+    if (!report || exporting) return
+    setExporting(true)
+    setNotice(t('cmp.export.queued'))
+    setError('')
+    try {
+      const res = await fetch('/api/bom/compare/export', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ base: report.base.id, target: report.target.id, locale }),
+      })
+      const data = (await res.json().catch(() => ({}))) as { exportJobId?: string; message?: string }
+      if (!res.ok || !data.exportJobId) throw new Error(data.message || `HTTP ${res.status}`)
+      let storedFileId = ''
+      for (let attempt = 0; attempt < 80 && !storedFileId; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 1500))
+        const poll = await fetch(`/api/bom/compare/export?jobId=${encodeURIComponent(data.exportJobId)}`)
+        const state = (await poll.json().catch(() => ({}))) as { state?: string; result?: { storedFileId?: string } | null; failedReason?: string; message?: string }
+        if (!poll.ok) throw new Error(state.message || `HTTP ${poll.status}`)
+        if (state.state === 'failed') throw new Error(state.failedReason || t('cmp.export.failed'))
+        if (state.state === 'completed' && state.result?.storedFileId) storedFileId = state.result.storedFileId
+      }
+      if (!storedFileId) throw new Error(t('cmp.export.timeout'))
+      setNotice('')
+      const link = document.createElement('a')
+      link.href = `/api/stored-files/${storedFileId}/download`
+      link.download = ''
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+    } catch (err) {
+      setNotice('')
+      setError(err instanceof Error ? err.message : t('cmp.export.failed'))
+    } finally {
+      setExporting(false)
+    }
   }
 
   const eligibleUnchanged = report?.rows.filter((row) => row.canCarryOver) ?? []
@@ -127,6 +307,7 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
   }
 
   const summary = report?.summary
+  const materialSummary = report?.materials.summary
   const optionLabel = (item: ComparableBomOption) => {
     const stamp = item.createdAt ? formatDateTime(item.createdAt, locale) : ''
     const project = item.projectName ? ` · ${item.projectName}` : ''
@@ -141,6 +322,17 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
         { label: t('cmp.kind.added'), value: summary.added },
         { label: t('cmp.kind.removed'), value: summary.removed },
         { label: t('cmp.kpi.carryable'), value: summary.carryEligibleUnchanged + summary.carryEligibleMoved },
+      ]
+    : []
+  const materialKpis = materialSummary
+    ? [
+        { label: t('cmp.mat.kpi.count'), value: `${materialSummary.baseMaterials} → ${materialSummary.targetMaterials}` },
+        { label: t('cmp.mat.kind.added'), value: materialSummary.added },
+        { label: t('cmp.mat.kind.removed'), value: materialSummary.removed },
+        { label: t('cmp.mat.kind.qty_increased'), value: materialSummary.qtyIncreased },
+        { label: t('cmp.mat.kind.qty_decreased'), value: materialSummary.qtyDecreased },
+        { label: t('cmp.mat.kind.refdes_changed'), value: materialSummary.refdesChanged },
+        { label: t('cmp.mat.kpi.swaps'), value: materialSummary.swaps },
       ]
     : []
 
@@ -198,145 +390,190 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
         </section>
       )}
 
-      {report && summary && (
+      {report && summary && materialSummary && (
         <>
-          <div className="metric-grid" style={{ marginBottom: 14 }}>
-            {kpis.map((kpi) => (
-              <div className="card" key={kpi.label}>
-                <span className="muted">{kpi.label}</span>
-                <div className="metric-value mono-num">{kpi.value}</div>
-              </div>
-            ))}
-          </div>
-
-          <div className="filter-bar" style={{ alignItems: 'flex-end', marginBottom: 12 }}>
-            <label className="inline-check">
-              <input checked={onlyDiff} data-testid="cmp-only-diff" onChange={(event) => setOnlyDiff(event.target.checked)} type="checkbox" />
-              <span>{t('cmp.filter.diffOnly')}</span>
-            </label>
-            <label className="inline-check">
-              <input checked={onlyCarryable} data-testid="cmp-only-carryable" onChange={(event) => setOnlyCarryable(event.target.checked)} type="checkbox" />
-              <span>{t('cmp.filter.carryable')}</span>
-            </label>
-            {canReview && (
-              <>
-                <label className="inline-check">
-                  <input checked={includeMoved} data-testid="cmp-include-moved" disabled={eligibleMoved.length === 0} onChange={(event) => setIncludeMoved(event.target.checked)} type="checkbox" />
-                  <span>{replace(t('cmp.carry.includeMoved'), { n: eligibleMoved.length })}</span>
-                </label>
-                <button
-                  className="primary"
-                  data-testid="cmp-carry"
-                  disabled={carrying || carryCount === 0}
-                  onClick={carryOver}
-                  style={{ marginLeft: 'auto' }}
-                  type="button"
-                >
-                  {countText(locale, 'cmp.carry.btn', carryCount)}
-                </button>
-                <Link className="button" data-testid="cmp-open-review" href={`/review/${report.target.id}`}>
-                  {t('cmp.openTargetReview')}
-                </Link>
-              </>
+          <div className="filter-bar" style={{ marginBottom: 12 }}>
+            <div aria-label={t('page.bomCompare.title')} role="tablist" style={{ display: 'flex', gap: 4 }}>
+              <button aria-selected={view === 'rows'} className={view === 'rows' ? 'primary' : ''} data-testid="cmp-view-rows" onClick={() => setView('rows')} role="tab" type="button">
+                {t('cmp.view.rows')}
+              </button>
+              <button aria-selected={view === 'materials'} className={view === 'materials' ? 'primary' : ''} data-testid="cmp-view-materials" onClick={() => setView('materials')} role="tab" type="button">
+                {t('cmp.view.materials')}
+              </button>
+            </div>
+            {canExport && (
+              <button data-testid="cmp-export" disabled={exporting} onClick={exportExcel} style={{ marginLeft: 'auto' }} type="button">
+                {exporting ? t('common.busy') : t('cmp.export.btn')}
+              </button>
             )}
           </div>
 
-          <ResizableTable storageKey="bom.compare.rows">
-            <table data-testid="cmp-table">
-              <thead>
-                <tr>
-                  <th>{t('cmp.col.kind')}</th>
-                  <th>{t('cmp.col.rows')}</th>
-                  <th>{t('cmp.field.refdes')}</th>
-                  <th>{t('cmp.field.manufacturerPN')}</th>
-                  <th>{t('cmp.field.description')}</th>
-                  <th>{t('cmp.field.qty')}</th>
-                  <th>{t('cmp.col.changes')}</th>
-                  <th>{t('cmp.col.baseReview')}</th>
-                  <th>{t('cmp.col.targetStatus')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredRows.map((row, index) => {
-                  const rowKey = `${row.kind}-${row.target?.rowId ?? row.base?.rowId ?? index}`
-                  const refdesCell =
-                    row.kind === 'refdes_moved' ? (
-                      <>
-                        <span>{refdesOf(row.target)}</span>
-                        {row.addedRefdes.length > 0 && <span className="status ok" style={{ marginLeft: 6 }}>+{row.addedRefdes.join(' ')}</span>}
-                        {row.removedRefdes.length > 0 && <span className="status danger" style={{ marginLeft: 6 }}>-{row.removedRefdes.join(' ')}</span>}
-                      </>
-                    ) : (
-                      refdesOf(row.target ?? row.base)
-                    )
-                  return (
-                    <tr data-kind={row.kind} data-testid={`cmp-row-${rowKey}`} key={rowKey}>
-                      <td style={{ whiteSpace: 'nowrap' }}>
-                        <span className={`status ${row.kind === 'unchanged' ? 'ok' : row.kind === 'added' ? 'ok' : row.kind === 'removed' ? 'danger' : 'warn'}`}>
-                          {t(`cmp.kind.${row.kind}`)}
-                        </span>
-                        {row.canCarryOver && <span className="status ok" style={{ marginLeft: 4 }} title={t('cmp.kpi.carryable')}>✓</span>}
-                        {row.canCarryOverIfMoved && <span className="status warn" style={{ marginLeft: 4 }} title={t('cmp.kpi.carryable')}>~</span>}
-                      </td>
-                      <td className="mono-num" style={{ whiteSpace: 'nowrap' }}>
-                        {row.base?.rowNo ?? '—'} → {row.target?.rowNo ?? '—'}
-                      </td>
-                      <td className="mono" style={{ whiteSpace: 'nowrap' }}>
-                        {refdesCell}
-                      </td>
-                      <td className="mono" style={{ maxWidth: 200 }} title={pnOf(row.target ?? row.base)}>
-                        {pnOf(row.target ?? row.base)}
-                      </td>
-                      <td style={{ maxWidth: 280 }} title={descOf(row.target ?? row.base)}>
-                        {descOf(row.target ?? row.base)}
-                      </td>
-                      <td className="mono-num">
-                        {row.kind === 'changed' && row.base && qtyOf(row.base) !== qtyOf(row.target) ? `${qtyOf(row.base)} → ${qtyOf(row.target)}` : qtyOf(row.target ?? row.base)}
-                      </td>
-                      <td style={{ maxWidth: 320 }}>
-                        {row.changes.length === 0 ? (
-                          <span className="muted">—</span>
-                        ) : (
-                          <ul style={{ margin: 0, paddingLeft: 16 }}>
-                            {row.changes.map((change) => (
-                              <li key={change.field}>
-                                <strong>{t(`cmp.field.${change.field}`)}</strong>: <span className="muted">{change.before || '∅'}</span> → <span>{change.after || '∅'}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </td>
-                      <td style={{ maxWidth: 220 }} title={row.base?.review?.comment || undefined}>
-                        {row.base ? decisionLabel(row.base, t) || <span className="muted">—</span> : <span className="muted">—</span>}
-                      </td>
-                      <td>
-                        {row.target ? (
-                          <span style={{ alignItems: 'center', display: 'inline-flex', gap: 6 }}>
-                            <StatusBadge value={row.target.currentStatus} />
-                            <Link className="muted" href={`/bom/${report.target.id}?q=${encodeURIComponent(refdesOf(row.target))}`}>
-                              {t('field.detail')}
-                            </Link>
-                          </span>
-                        ) : (
-                          <span className="muted">—</span>
-                        )}
-                      </td>
-                    </tr>
-                  )
-                })}
-                {filteredRows.length === 0 && (
-                  <tr>
-                    <td className="muted" colSpan={9} style={{ padding: 24, textAlign: 'center' }}>
-                      {onlyDiff ? t('cmp.kind.unchanged') : t('rq.empty')}
-                    </td>
-                  </tr>
+          {view === 'materials' && (
+            <>
+              <div className="metric-grid" style={{ marginBottom: 14 }}>
+                {materialKpis.map((kpi) => (
+                  <div className="card" key={kpi.label}>
+                    <span className="muted">{kpi.label}</span>
+                    <div className="metric-value mono-num">{kpi.value}</div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="filter-bar" style={{ alignItems: 'center', marginBottom: 12 }}>
+                <label className="inline-check">
+                  <input checked={matOnlyDiff} data-testid="cmp-mat-only-diff" onChange={(event) => setMatOnlyDiff(event.target.checked)} type="checkbox" />
+                  <span>{t('cmp.mat.filter.diffOnly')}</span>
+                </label>
+                <input
+                  aria-label={t('cmp.mat.filter.search')}
+                  data-testid="cmp-mat-search"
+                  onChange={(event) => setMatQuery(event.target.value)}
+                  placeholder={t('cmp.mat.filter.search')}
+                  style={{ maxWidth: 320 }}
+                  type="search"
+                  value={matQuery}
+                />
+              </div>
+
+              <MaterialCompareTable entries={report.materials.entries} locale={locale} onlyDiff={matOnlyDiff} query={matQuery} t={t} targetBomId={report.target.id} />
+              <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>
+                {t('cmp.mat.hint')}
+              </p>
+            </>
+          )}
+
+          {view === 'rows' && (
+            <>
+              <div className="metric-grid" style={{ marginBottom: 14 }}>
+                {kpis.map((kpi) => (
+                  <div className="card" key={kpi.label}>
+                    <span className="muted">{kpi.label}</span>
+                    <div className="metric-value mono-num">{kpi.value}</div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="filter-bar" style={{ alignItems: 'flex-end', marginBottom: 12 }}>
+                <label className="inline-check">
+                  <input checked={onlyDiff} data-testid="cmp-only-diff" onChange={(event) => setOnlyDiff(event.target.checked)} type="checkbox" />
+                  <span>{t('cmp.filter.diffOnly')}</span>
+                </label>
+                <label className="inline-check">
+                  <input checked={onlyCarryable} data-testid="cmp-only-carryable" onChange={(event) => setOnlyCarryable(event.target.checked)} type="checkbox" />
+                  <span>{t('cmp.filter.carryable')}</span>
+                </label>
+                {canReview && (
+                  <>
+                    <label className="inline-check">
+                      <input checked={includeMoved} data-testid="cmp-include-moved" disabled={eligibleMoved.length === 0} onChange={(event) => setIncludeMoved(event.target.checked)} type="checkbox" />
+                      <span>{replace(t('cmp.carry.includeMoved'), { n: eligibleMoved.length })}</span>
+                    </label>
+                    <button className="primary" data-testid="cmp-carry" disabled={carrying || carryCount === 0} onClick={carryOver} style={{ marginLeft: 'auto' }} type="button">
+                      {countText(locale, 'cmp.carry.btn', carryCount)}
+                    </button>
+                    <Link className="button" data-testid="cmp-open-review" href={`/review/${report.target.id}`}>
+                      {t('cmp.openTargetReview')}
+                    </Link>
+                  </>
                 )}
-              </tbody>
-            </table>
-          </ResizableTable>
-          <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>
-            {report.base.versionLabel} ({report.base.rowCount}) → {report.target.versionLabel} ({report.target.rowCount})
-          </p>
+              </div>
+
+              <ResizableTable storageKey="bom.compare.rows">
+                <table data-testid="cmp-table">
+                  <thead>
+                    <tr>
+                      <th>{t('cmp.col.kind')}</th>
+                      <th>{t('cmp.col.rows')}</th>
+                      <th>{t('cmp.field.refdes')}</th>
+                      <th>{t('cmp.field.manufacturerPN')}</th>
+                      <th>{t('cmp.field.description')}</th>
+                      <th>{t('cmp.field.qty')}</th>
+                      <th>{t('cmp.col.changes')}</th>
+                      <th>{t('cmp.col.baseReview')}</th>
+                      <th>{t('cmp.col.targetStatus')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredRows.map((row, index) => {
+                      const rowKey = `${row.kind}-${row.target?.rowId ?? row.base?.rowId ?? index}`
+                      const refdesCell =
+                        row.kind === 'refdes_moved' ? (
+                          <>
+                            <span>{refdesOf(row.target)}</span>
+                            {row.addedRefdes.length > 0 && <span className="status ok" style={{ marginLeft: 6 }}>+{row.addedRefdes.join(' ')}</span>}
+                            {row.removedRefdes.length > 0 && <span className="status danger" style={{ marginLeft: 6 }}>-{row.removedRefdes.join(' ')}</span>}
+                          </>
+                        ) : (
+                          refdesOf(row.target ?? row.base)
+                        )
+                      return (
+                        <tr data-kind={row.kind} data-testid={`cmp-row-${rowKey}`} key={rowKey}>
+                          <td style={{ whiteSpace: 'nowrap' }}>
+                            <span className={`status ${row.kind === 'unchanged' ? 'ok' : row.kind === 'added' ? 'ok' : row.kind === 'removed' ? 'danger' : 'warn'}`}>
+                              {t(`cmp.kind.${row.kind}`)}
+                            </span>
+                            {row.canCarryOver && <span className="status ok" style={{ marginLeft: 4 }} title={t('cmp.kpi.carryable')}>✓</span>}
+                            {row.canCarryOverIfMoved && <span className="status warn" style={{ marginLeft: 4 }} title={t('cmp.kpi.carryable')}>~</span>}
+                          </td>
+                          <td className="mono-num" style={{ whiteSpace: 'nowrap' }}>
+                            {row.base?.rowNo ?? '—'} → {row.target?.rowNo ?? '—'}
+                          </td>
+                          <td className="mono" style={{ whiteSpace: 'nowrap' }}>{refdesCell}</td>
+                          <td className="mono" style={{ maxWidth: 200 }} title={pnOf(row.target ?? row.base)}>
+                            {pnOf(row.target ?? row.base)}
+                          </td>
+                          <td style={{ maxWidth: 280 }} title={descOf(row.target ?? row.base)}>
+                            {descOf(row.target ?? row.base)}
+                          </td>
+                          <td className="mono-num">
+                            {row.kind === 'changed' && row.base && qtyOf(row.base) !== qtyOf(row.target) ? `${qtyOf(row.base)} → ${qtyOf(row.target)}` : qtyOf(row.target ?? row.base)}
+                          </td>
+                          <td style={{ maxWidth: 320 }}>
+                            {row.changes.length === 0 ? (
+                              <span className="muted">—</span>
+                            ) : (
+                              <ul style={{ margin: 0, paddingLeft: 16 }}>
+                                {row.changes.map((change) => (
+                                  <li key={change.field}>
+                                    <strong>{t(`cmp.field.${change.field}`)}</strong>: <span className="muted">{change.before || '∅'}</span> → <span>{change.after || '∅'}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </td>
+                          <td style={{ maxWidth: 220 }} title={row.base?.review?.comment || undefined}>
+                            {row.base ? decisionLabel(row.base, t) || <span className="muted">—</span> : <span className="muted">—</span>}
+                          </td>
+                          <td>
+                            {row.target ? (
+                              <span style={{ alignItems: 'center', display: 'inline-flex', gap: 6 }}>
+                                <StatusBadge value={row.target.currentStatus} />
+                                <Link className="muted" href={`/bom/${report.target.id}?q=${encodeURIComponent(refdesOf(row.target))}`}>
+                                  {t('field.detail')}
+                                </Link>
+                              </span>
+                            ) : (
+                              <span className="muted">—</span>
+                            )}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                    {filteredRows.length === 0 && (
+                      <tr>
+                        <td className="muted" colSpan={9} style={{ padding: 24, textAlign: 'center' }}>
+                          {onlyDiff ? t('cmp.kind.unchanged') : t('rq.empty')}
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </ResizableTable>
+              <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>
+                {report.base.versionLabel} ({report.base.rowCount}) → {report.target.versionLabel} ({report.target.rowCount})
+              </p>
+            </>
+          )}
         </>
       )}
     </>

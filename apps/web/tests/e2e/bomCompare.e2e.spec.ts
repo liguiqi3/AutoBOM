@@ -1,28 +1,42 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
+import ExcelJS from 'exceljs'
 import { getPayload } from 'payload'
 
 import config from '@/payload.config'
+import { deleteObject } from '@/lib/storage/objectStorage'
 import { seedComparePair } from '../helpers/seedComparePair'
-import { cleanupTestUser, seedTestUser, testUser } from '../helpers/seedUser'
 import { login } from '../helpers/login'
+import { roleId } from '../helpers/roles'
+import { cleanupTestUser, seedTestUser, testUser } from '../helpers/seedUser'
 
 const base = 'http://localhost:3000'
 
-// 蓝图阶段 5 第二轮（N5-02 换版对比与结论沿用）：对比页识别五类差异，一键沿用把旧版未变化行的人工结论写进新版
+// 蓝图阶段 5 第二轮（N5-02 换版对比与结论沿用）：对比页识别五类差异，一键沿用把旧版未变化行的人工结论写进新版。
+// 清单第 187 节：按物料的视图把行归到物料上（用量、位号、换料），导出 Excel 走队列、页面轮询后下载；任务状态只有发起人自己能查
 test.describe('BOM version compare & carry-over', () => {
   let page: Page
   let cleanup: (() => Promise<void>) | null = null
   let baseBomId = ''
   let targetBomId = ''
+  const marker = `e2e-cmp-${Date.now().toString(36)}`
+  // 另一个能登录的账号：拿着别人的任务号也查不到
+  const otherUser = { id: '', email: `e2e-cmp-other-${Date.now().toString(36)}@autobom.local` }
 
   test.beforeAll(async ({ browser }) => {
     await seedTestUser()
     const payload = await getPayload({ config })
     const reviewer = await payload.find({ collection: 'users', where: { email: { equals: testUser.email } }, limit: 1, overrideAccess: true })
-    const seeded = await seedComparePair(`e2e-cmp-${Date.now().toString(36)}`, String(reviewer.docs[0].id))
+    const seeded = await seedComparePair(marker, String(reviewer.docs[0].id))
     cleanup = seeded.cleanup
     baseBomId = seeded.seed.baseBomId
     targetBomId = seeded.seed.targetBomId
+    const other = await payload.create({
+      collection: 'users',
+      data: { email: otherUser.email, password: testUser.password, role: await roleId(payload, 'admin'), status: 'active', _verified: true },
+      overrideAccess: true,
+    })
+    otherUser.id = String(other.id)
 
     const context = await browser.newContext()
     page = await context.newPage()
@@ -33,6 +47,15 @@ test.describe('BOM version compare & carry-over', () => {
   test.afterAll(async () => {
     await cleanup?.()
     await cleanupTestUser()
+    if (otherUser.id) {
+      // 用例自己建的账号只按 ID 删；删不掉（守卫拦下）就停用，不让一个口令写在仓库里的账号留着启用
+      const payload = await getPayload({ config })
+      try {
+        await payload.delete({ collection: 'users', id: otherUser.id, overrideAccess: true })
+      } catch {
+        await payload.update({ collection: 'users', id: otherUser.id, data: { status: 'disabled' }, overrideAccess: true }).catch(() => undefined)
+      }
+    }
   })
 
   test('the compare page shows diff KPIs and rows for two revisions', async () => {
@@ -81,6 +104,96 @@ test.describe('BOM version compare & carry-over', () => {
     // 变更行（R2）与新增行（L1）没有被沿用
     const r2 = rows.docs.find((row) => row.refdes === 'R2')
     expect(r2?.currentStatus).toBe('matched')
+  })
+
+  test('the by-material view groups rows per material with quantities, refdes and swaps', async () => {
+    await page.goto(`${base}/bom/compare?base=${baseBomId}&target=${targetBomId}`)
+    await page.getByTestId('cmp-view-materials').click()
+    // 物料种数 3 → 2、新增 1、删掉 2、用量增加 1、用量减少 0、位号变化 0、换料 1
+    // （旧版：物料 A 一组、物料 B 一组、被驳回的 R3 按料号一组；新版：物料 A 接上 R1 与 L1、换了料号的 R2 按料号一组）
+    const cards = page.locator('.metric-grid .card')
+    await expect(cards).toHaveCount(7)
+    await expect(cards.nth(0).locator('.metric-value')).toHaveText('3 → 2')
+    await expect(cards.nth(1).locator('.metric-value')).toHaveText('1')
+    await expect(cards.nth(2).locator('.metric-value')).toHaveText('2')
+    await expect(cards.nth(3).locator('.metric-value')).toHaveText('1')
+    await expect(cards.nth(4).locator('.metric-value')).toHaveText('0')
+    await expect(cards.nth(5).locator('.metric-value')).toHaveText('0')
+    await expect(cards.nth(6).locator('.metric-value')).toHaveText('1')
+    // 默认只看差异：删掉 2 组、新增 1 组、用量增加 1 组，表格只有按物料视图里才有
+    const table = page.getByTestId('cmp-mat-table')
+    await expect(table).toBeVisible()
+    await expect(page.getByTestId('cmp-table')).toHaveCount(0)
+    await expect(table.locator('tbody tr[data-kind="removed"]')).toHaveCount(2)
+    await expect(table.locator('tbody tr[data-kind="added"]')).toHaveCount(1)
+    await expect(table.locator('tbody tr[data-kind="qty_increased"]')).toHaveCount(1)
+    // 用量 1 → 2、增加 1，位号里带新增的 L1
+    const increased = table.locator(`tbody tr[data-testid="cmp-mat-row-mat:${marker}-A"]`)
+    await expect(increased.locator('td').nth(4)).toHaveText('1')
+    await expect(increased.locator('td').nth(5)).toHaveText('2')
+    await expect(increased.locator('td').nth(6)).toHaveText('+1')
+    await expect(increased.locator('td').nth(7)).toContainText('+L1')
+    // 换料：新增的那一组写着它替代了旧版的物料 B（位号 R2）
+    const added = table.locator('tbody tr[data-kind="added"]')
+    await expect(added).toContainText('R2')
+    await expect(added).toContainText(`${marker}-B`)
+    // 搜索原厂料号：只剩那一组；搜不到时给出空状态；清空后恢复
+    await page.getByTestId('cmp-mat-search').fill(`${marker}-PN-B`)
+    await expect(table.locator('tbody tr[data-kind]')).toHaveCount(1)
+    await page.getByTestId('cmp-mat-search').fill('no-such-material-xyz')
+    await expect(table).toContainText('No materials match these filters')
+    await page.getByTestId('cmp-mat-search').fill('')
+    await expect(table.locator('tbody tr[data-kind]')).toHaveCount(4)
+    // 切回逐行视图
+    await page.getByTestId('cmp-view-rows').click()
+    await expect(page.getByTestId('cmp-table')).toBeVisible()
+    await expect(table).toHaveCount(0)
+  })
+
+  test('export queues a job, the worker writes the workbook and the page downloads it', async () => {
+    // 这一条不伪造：真入队、由跟着应用一起启动的 Worker 生成文件、页面轮询到完成后从下载接口取回
+    test.setTimeout(180_000)
+    await page.goto(`${base}/bom/compare?base=${baseBomId}&target=${targetBomId}`)
+    const queued = page.waitForResponse((response) => response.url().endsWith('/api/bom/compare/export') && response.request().method() === 'POST')
+    const [download] = await Promise.all([page.waitForEvent('download', { timeout: 150_000 }), page.getByTestId('cmp-export').click()])
+    const jobId = String(((await (await queued).json()) as { exportJobId?: string }).exportJobId ?? '')
+    expect(jobId.startsWith('export-bom-compare-')).toBe(true)
+    // 下载地址是任务结果里的文件 ID；文件名跟着界面语言（英文）：BOM-compare-<旧版标签>-<新版标签>.xlsx，版本标签里的 .xlsx 去掉
+    const storedFileId = /\/api\/stored-files\/([^/]+)\/download$/.exec(download.url())?.[1] ?? ''
+    expect(storedFileId).not.toBe('')
+    expect(download.suggestedFilename()).toMatch(/^BOM-compare-.+-old-.+-new\.xlsx$/)
+    const saved = await download.path()
+    const workbook = new ExcelJS.Workbook()
+    await workbook.xlsx.load(await readFile(saved ?? ''))
+    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(['Summary', 'By material', 'Row by row'])
+    // 下载之后页面没有报错（Next 自带的 role="alert" 路由播报节点不算），按钮恢复可点
+    await expect(page.locator('p[role="alert"]')).toHaveCount(0)
+    await expect(page.getByTestId('cmp-export')).toBeEnabled()
+    // 任务状态只有发起人自己能查：没登录 401；别的账号拿着任务号是 404；编号不是这一种前缀的也是 404；发起人自己是 200
+    const statusUrl = `${base}/api/bom/compare/export?jobId=`
+    const anonymous = await page.context().browser()!.newContext()
+    expect((await anonymous.request.get(`${statusUrl}${jobId}`)).status()).toBe(401)
+    await anonymous.close()
+    const otherContext = await page.context().browser()!.newContext()
+    const signedIn = await otherContext.request.post(`${base}/api/auth/login`, { data: { identifier: otherUser.email, password: testUser.password } })
+    expect(signedIn.ok(), `另一个账号登录应成功，实际状态码 ${signedIn.status()}`).toBe(true)
+    expect((await otherContext.request.get(`${statusUrl}${jobId}`, { headers: { Origin: base } })).status()).toBe(404)
+    await otherContext.close()
+    expect((await page.context().request.get(`${statusUrl}export-other-job`, { headers: { Origin: base } })).status()).toBe(404)
+    expect((await page.context().request.get(`${statusUrl}${jobId}`, { headers: { Origin: base } })).status()).toBe(200)
+    // 用例自己导出的文件：对象存储里的对象删掉（副本库跑完由脚本删掉）
+    const payload = await getPayload({ config })
+    const stored = await payload.findByID({ collection: 'stored-files', id: storedFileId, depth: 0, overrideAccess: true })
+    await deleteObject(String(stored.bucket), String(stored.storageKey))
+  })
+
+  test('a refused export shows the reason and the button comes back', async () => {
+    // 后登记的拦截先命中：这一次入队被拒
+    await page.route('**/api/bom/compare/export*', (route) => route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ message: 'no permission to export' }) }))
+    await page.goto(`${base}/bom/compare?base=${baseBomId}&target=${targetBomId}`)
+    await page.getByTestId('cmp-export').click()
+    await expect(page.locator('p[role="alert"]')).toContainText('no permission to export')
+    await expect(page.getByTestId('cmp-export')).toBeEnabled()
   })
 
   test('anonymous compare API returns 401 and a scoped-out BOM is 404', async () => {
