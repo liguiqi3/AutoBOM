@@ -180,6 +180,7 @@ curl -s -H "X-API-Key: $AUTOBOM_API_KEY" "$BASE/api/v1/boms?limit=5"
 | `GET` | `/api/exports/{id}` | 查询导出任务 | `exports.read` |
 | `GET` | `/api/stored-files/{id}/download` | 下载文件 | 上传人本人；或有 `files.read`；或文件属于客户范围内的数据 |
 | `GET` | `/api/bom/compare` | 换版对比 | `bom.read`；范围 |
+| `POST` | `/api/bom/compare/files`、`/api/bom/compare/files/export` | 两个上传文件先校验再对比；每一处差异定了取舍之后导出合并结果（不保存、不建任务） | 对比 `bom.import`；导出再加 `bom.export` |
 | `POST` | `/api/bom/{id}/carry-over` | 把基准版本的人工结论沿用到新版 | `bom.review`；范围 |
 | `GET` / `POST` | `/api/bom/{id}/lifecycle` | 读状态机；执行交付、重开交付、归档、冻结 | 读 `bom.read`；写 `bom.lifecycle`；范围 |
 | `POST` | `/api/bom/merge`、`/api/bom/{id}/split` | 合并多份、拆分出一份新 BOM | `bom.import`；范围 |

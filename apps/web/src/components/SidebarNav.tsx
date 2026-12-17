@@ -160,7 +160,9 @@ const rootTitles: Record<string, string> = {
 export const Breadcrumb = ({ siteName = 'AutoBOM' }: { siteName?: string }) => {
   const pathname = usePathname() || ''
   const t = useT()
-  const detail = detailTitles.find(([prefix]) => pathname.startsWith(prefix))
+  // 转换对比 /bom/<id>/diff：按前缀会落到「BOM 明细」，先认出来
+  const diffPage = /^\/bom\/[^/]+\/diff(\/|$)/.test(pathname)
+  const detail = diffPage ? (['/bom/', 'page.bomConversionDiff.title'] as [string, string]) : detailTitles.find(([prefix]) => pathname.startsWith(prefix))
   const current = detail
     ? t(detail[1])
     : t(rootTitles[pathname] || 'breadcrumb.root')

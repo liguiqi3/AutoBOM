@@ -34,6 +34,7 @@ export type {
   ComparableBomOption,
   VersionReviewSnapshot,
 } from './services/versionDiff'
+export type { ConversionCandidateView, ConversionDiffData, ConversionDiffRow, ConversionDiffQuery } from './services/conversionDiff'
 // 导入规格的结构与常量来自 @autobom/importers/shared/import-spec（零 Node 依赖的子路径；不带 /import-spec 的入口会带进 ExcelJS），
 // 设计器在浏览器端直接用
 export {
@@ -50,6 +51,19 @@ export {
   type ImportTargetField,
 } from '@autobom/importers/shared/import-spec'
 export type { BomPreviewResult, BomPreviewRow, BomPreviewSheet } from '@autobom/importers'
+// 两个上传文件的对比（清单第 188 节）：取舍与合并的函数、类型都来自核心包（纯函数，浏览器里可以直接用）；这里补运行时与类型的入口
+export {
+  diffEntryKey,
+  entryNeedsChoice,
+  isSamePart,
+  resolutionOf,
+  type ConversionState,
+  type DiffChoice,
+  type DiffResolution,
+  type MergedBomRow,
+} from '@autobom/core'
+export type { BomDiffEntry, BomDiffResult, BomDiffSummary } from '@autobom/core'
+export type { CompareFileMeta, CompareFileParse } from './services/fileCompare'
 export type { ImportProfileView } from './services/importProfiles'
 export {
   EXPORT_ALIGNMENTS,

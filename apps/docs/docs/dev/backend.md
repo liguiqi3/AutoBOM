@@ -61,7 +61,7 @@ flowchart TB
 
 | 模块 | 职责 | 集合 | 主要服务 | 对应页面与接口 | 被谁依赖 |
 | --- | --- | --- | --- | --- | --- |
-| `bom` | BOM 与行、状态流转与冻结、交付、合并拆分、导出模板、子 BOM 的引用（多级 BOM） | `bom-files`、`bom-rows`、`bom-status-transitions`、`delivery-records`、`bom-export-templates` | `lifecycle`、`mergeSplit`、`conversionExport`、`exportTemplateEngine`、`detail`、`versionDiff`、`subBom` | `/bom-import`、`/bom/[id]`、`/bom/compare`、`/bom/merge`、`/export-templates`；`api/bom`（19 个）、`api/export-templates`、`api/deliveries` | conversion、integrations、Worker |
+| `bom` | BOM 与行、状态流转与冻结、交付、合并拆分、导出模板、子 BOM 的引用（多级 BOM）、换版对比、转换对比与两个上传文件的对比 | `bom-files`、`bom-rows`、`bom-status-transitions`、`delivery-records`、`bom-export-templates` | `lifecycle`、`mergeSplit`、`conversionExport`、`exportTemplateEngine`、`detail`、`versionDiff`、`subBom`、`conversionDiff`、`fileCompare` | `/bom-import`、`/bom/[id]`、`/bom/[id]/diff`、`/bom/compare`、`/bom/merge`、`/export-templates`；`api/bom`（22 个）、`api/export-templates`、`api/deliveries` | conversion、integrations、Worker |
 | `conversion` | 导入任务与暂存、文件库、后台数据导入与回滚、交付包、导入/转化配置 | `import-jobs`、`stored-files`、`bom-import-profiles`、`conversion-profiles`、5 个 `staging-*` 内部集合 | `imports/*`（规则、物料、真值、价格）、`jobs/*`（重试、回滚）、`deliveryPackages`、`legacyMigration` | `/import-jobs/[id]`、`/import-profiles`、`/conversion-profiles`；`api/import-jobs`、`api/import-profiles`、`api/conversion-profiles`、`api/stored-files` | integrations、Worker |
 | `customers` | 客户与项目主数据、客户偏好 | `customers`、`projects` | `projects`、`customerCode` | `/projects`；`api/projects`、`api/customers` | 页面与路由 |
 | `identity` | 账号、角色、登录加固、两步验证、单点登录、通知语言 | `users`、`roles`、`verification-tokens` | `builtInRoles`、`roleGuards`、`roleResolution`、`security`、`loginTurn`、`loginEnumerationGuard`、`notificationLocale` | `/login`、`/account/security`；`api/auth`（17 个）、`api/admin/users` | conversion（旧数据迁移） |
@@ -106,11 +106,11 @@ flowchart TB
 
 ## 三层接口 {#api-tiers}
 
-`src/app` 下共 140 个路由处理文件（`route.ts`），分三层：
+`src/app` 下共 142 个路由处理文件（`route.ts`），分三层：
 
 | 层 | 数量 | 鉴权 | 说明 |
 | --- | --- | --- | --- |
-| 页面用的公共 API（`src/app/api/*`） | 113 | 登录会话 + 权限点 | 工作台页面与脚本用，如 `api/bom`、`api/admin/*`、`api/auth/*` |
+| 页面用的公共 API（`src/app/api/*`） | 115 | 登录会话 + 权限点 | 工作台页面与脚本用，如 `api/bom`、`api/admin/*`、`api/auth/*` |
 | 开放 API（`api/v1/*`） | 24 | API 密钥（无密钥时回退会话） | 给外部 ERP/PLM/CI 程序调用，统一入口 `authenticateV1Request`，带限流、作用域、每日转化额度；OpenAPI 规范在 `/api/v1/openapi.json` |
 | Payload 自带（`(payload)/api`） | 3 | Payload 会话 | REST 聚合路由（`[...slug]`）、GraphQL 与 GraphQL 演练场；集合的 access 函数照常生效，Payload 自带的登录入口已被关闭 |
 

@@ -5,13 +5,14 @@ import { version } from '../../package.json'
 import { HeaderActions, type SessionUser } from './HeaderActions'
 import { NavProgress } from './NavProgress'
 import { ServerStatus } from './ServerStatus'
+import { BrandMark } from './BrandMark'
 import { Breadcrumb, SidebarNav } from './SidebarNav'
 import { ThemeToggle } from './ThemeToggle'
 
-// 品牌区：图标块 + 名称，可带一句定位（侧栏用；官网顶栏空间紧不带）。名称取系统设置的站点名称，工作台侧栏传入
+// 品牌区：标记（BrandMark 画的那一幅）+ 名称，可带一句定位（侧栏用；官网顶栏空间紧不带）。名称取系统设置的站点名称，工作台侧栏传入
 export const Brand = ({ name = 'AutoBOM', subtitle }: { name?: string; subtitle?: string }) => (
   <Link className="brand" href="/">
-    <span className="brand-mark">AB</span>
+    <BrandMark className="brand-mark" title={name} />
     <span className="brand-text">
       <span className="brand-name">{name}</span>
       {subtitle && <span className="brand-sub">{subtitle}</span>}

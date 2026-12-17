@@ -1,3 +1,5 @@
+import Link from 'next/link'
+
 import { PageTitle } from '@/components/AppShell'
 import { getT } from '@/i18n/server'
 import { can } from '@/lib/access/policy'
@@ -6,14 +8,17 @@ import { getPayloadClient } from '@/lib/payload'
 import { BOM_COMPARE_MESSAGES, compareBomVersions, listComparableBoms } from '@/modules/bom'
 
 import { BomCompareWorkbench } from './BomCompareWorkbench'
+import { FileCompareWorkbench } from './FileCompareWorkbench'
 
-// BOM 换版对比与结论沿用（蓝图 4.4、阶段 5 N5-02）：对比同一客户下两份 BOM，并把旧版未变化行的人工结论沿用到新版
+// BOM 换版对比与结论沿用（蓝图 4.4、阶段 5 N5-02）：对比同一客户下两份 BOM，并把旧版未变化行的人工结论沿用到新版。
+// 清单第 188 节：默认是并排视图（像 Git Diff 的左右对照）；?mode=files 是「上传两个文件」——本地两个 Excel 先校验再对比
 export const dynamic = 'force-dynamic'
 
-export default async function BomComparePage({ searchParams }: { searchParams: Promise<{ base?: string; target?: string }> }) {
+export default async function BomComparePage({ searchParams }: { searchParams: Promise<{ base?: string; target?: string; mode?: string }> }) {
   const params = await searchParams
   const user = await requireAuthenticatedUser()
   const { t } = await getT()
+  const mode = params.mode === 'files' ? 'files' : 'saved'
 
   if (!can(user, 'bom.read')) {
     return (
@@ -27,6 +32,27 @@ export default async function BomComparePage({ searchParams }: { searchParams: P
             </a>
           </p>
         </section>
+      </>
+    )
+  }
+
+  const modes = (
+    <nav aria-label={t('cmp.mode.label')} className="filter-bar" style={{ marginBottom: 12 }}>
+      <Link className={mode === 'saved' ? 'button primary' : 'button'} data-testid="cmp-mode-saved" href="/bom/compare">
+        {t('cmp.mode.saved')}
+      </Link>
+      <Link className={mode === 'files' ? 'button primary' : 'button'} data-testid="cmp-mode-files" href="/bom/compare?mode=files">
+        {t('cmp.mode.files')}
+      </Link>
+    </nav>
+  )
+
+  if (mode === 'files') {
+    return (
+      <>
+        <PageTitle title={t('page.bomCompare.title')} description={t('page.bomCompare.desc')} />
+        {modes}
+        <FileCompareWorkbench canExport={can(user, 'bom.export')} canImport={can(user, 'bom.import')} />
       </>
     )
   }
@@ -47,6 +73,7 @@ export default async function BomComparePage({ searchParams }: { searchParams: P
   return (
     <>
       <PageTitle title={t('page.bomCompare.title')} description={t('page.bomCompare.desc')} />
+      {modes}
       <BomCompareWorkbench
         boms={boms}
         canReview={can(user, 'bom.review')}

@@ -210,21 +210,14 @@ textarea:focus {
   border-bottom: 1px solid var(--sidebar-line);
 }
 
+/* 品牌标记是 BrandMark 画的一幅 SVG（清单第 188 节）：这里只管尺寸与外侧的投影，画面在组件里 */
 .brand-mark {
-  display: grid;
+  display: block;
   width: 30px;
   height: 30px;
   flex: none;
-  place-items: center;
   border-radius: 9px;
-  background: linear-gradient(135deg, #60a5fa 0%, #2563eb 55%, #1e40af 100%);
-  color: #fff;
-  font-size: 11.5px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  box-shadow:
-    0 2px 6px rgba(37, 99, 235, 0.35),
-    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  filter: drop-shadow(0 2px 5px rgba(37, 99, 235, 0.28));
 }
 
 .brand-text {
@@ -1378,10 +1371,35 @@ tbody tr:hover {
 }
 
 /* ---- Form Grid ---- */
-
+/* 表单按内容定宽（清单第 188 节）：字段排成协调的几列、每列 240–320px，靠左排，不跟着版面铺开；版面窄时自动减到一列。
+   要整行放的元素（说明、预览结果、操作按钮）写 gridColumn: '1 / -1'。登录、注册这类窄面板里的表单仍然占满面板 */
 .form-grid {
   display: grid;
-  gap: 12px;
+  align-items: start;
+  gap: 12px 16px;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 320px));
+  justify-content: start;
+}
+
+/* 多行文本占满一行 */
+.form-grid > .field:has(textarea),
+.et-basic-grid > .field:has(textarea) {
+  grid-column: 1 / -1;
+}
+
+/* 不带标签的操作行（按钮）贴着同一行里输入框的底边 */
+.form-grid > .form-actions {
+  align-self: end;
+}
+
+/* 整行放的字段里的下拉框不跟着铺开：选项再长，框也只要一个合适的宽度（下拉展开时看得全） */
+.form-grid > .field > select,
+.et-basic-grid > .field > select {
+  max-width: 360px;
+}
+
+.auth-main .form-grid {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 /* ---- Inline Actions ---- */
@@ -3269,10 +3287,13 @@ tbody tr:hover {
   overflow-wrap: anywhere;
 }
 
+/* 各编辑器（转化方案、导入配置、匹配方案、导出模板）的基本信息栏：字段按内容定宽、靠左排，不跟着版面铺开（清单第 188 节） */
 .et-basic-grid {
   display: grid;
-  gap: 12px;
-  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  align-items: start;
+  gap: 12px 16px;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 320px));
+  justify-content: start;
   margin-top: 8px;
 }
 
@@ -3395,7 +3416,7 @@ tbody tr:hover {
 }
 
 .sample-picker select {
-  flex: 1 1 280px;
+  flex: 0 1 360px;
   min-width: 0;
   max-width: 100%;
 }
@@ -3749,4 +3770,363 @@ select:not([multiple]):not([size]) {
   letter-spacing: -0.02em;
   line-height: 1.35;
   margin-top: 2px;
+}
+
+/* ---- 并排差异表与三个对比页（清单第 188 节） ----
+   并排差异表（components/DiffSplitTable）像 Git Diff 的左右对照：左侧（旧 / 原始）表头带一点红、右侧（新 / 转换后）带一点绿，
+   中间一条竖线分开；换了料的格子上底色（左侧偏红、右侧偏绿），新增行只在右侧上色、删除行只在左侧上色。
+   底色一律用主题里的柔和色（--danger-soft / --ok-soft 等），深色主题下跟着变。
+   这一段写在隔行底色（上面 .table-wrap tbody tr:nth-child(even) td）的后面，上底色的规则带着 .table-wrap 与 tr，权重压得过它 */
+.diff-table {
+  width: 100%;
+}
+
+/* 两侧各一列行号 */
+.diff-table th.diff-gutter,
+.diff-table td.diff-gutter {
+  text-align: right;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  width: 46px;
+  min-width: 34px;
+}
+
+/* 两侧的分界：右侧第一格的左缘 */
+.diff-table th.diff-divider,
+.diff-table td.diff-divider {
+  border-left: 2px solid var(--line-strong);
+}
+
+.diff-mark-added {
+  color: var(--ok);
+  font-weight: 700;
+  margin-left: 3px;
+}
+
+.diff-mark-removed {
+  color: var(--danger);
+  font-weight: 700;
+  margin-left: 3px;
+}
+
+.diff-table th.diff-side-left {
+  background: color-mix(in srgb, var(--danger) 7%, var(--panel-soft));
+}
+
+.diff-table th.diff-side-right {
+  background: color-mix(in srgb, var(--ok) 9%, var(--panel-soft));
+}
+
+/* 操作列钉在右缘：表很宽时按钮一直在眼前 */
+.diff-table th.diff-actions,
+.diff-table td.diff-actions {
+  position: sticky;
+  right: 0;
+  background: var(--panel);
+  box-shadow: -6px 0 8px -6px color-mix(in srgb, var(--text) 25%, transparent);
+  white-space: nowrap;
+}
+
+.diff-table th.diff-actions {
+  background: var(--panel-soft);
+  z-index: 2;
+}
+
+.diff-table .diff-actions-inner {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+/* 空的一侧：新增行的左侧、删除行的右侧 */
+.table-wrap .diff-table tbody tr td.diff-blank-added {
+  background: color-mix(in srgb, var(--ok-soft) 55%, transparent);
+}
+
+.table-wrap .diff-table tbody tr td.diff-blank-removed {
+  background: color-mix(in srgb, var(--danger-soft) 55%, transparent);
+}
+
+/* 换了值的格子 */
+.table-wrap .diff-table tbody tr td.diff-tone-added {
+  background: color-mix(in srgb, var(--ok) 20%, transparent);
+}
+
+.table-wrap .diff-table tbody tr td.diff-tone-removed {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+}
+
+.table-wrap .diff-table tbody tr td.diff-tone-changed {
+  background: color-mix(in srgb, var(--warn) 22%, transparent);
+}
+
+.table-wrap .diff-table tbody tr td.diff-tone-kept {
+  background: var(--panel-strong);
+}
+
+/* 建议采用、还没有人工结论的物料：右侧淡淡的琥珀色 */
+.table-wrap .diff-table tbody tr td.diff-tone-pending {
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+}
+
+.diff-table td.diff-tone-muted,
+.diff-table td.diff-empty {
+  color: var(--muted);
+}
+
+.diff-table td.diff-mono {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.diff-table td.diff-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 限宽的格子（描述这类长文字）：宽度由列上给的数定，超出的用省略号收尾，鼠标停上去看全文 */
+.diff-table td.diff-clamp {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 勾选框那一列钉在左缘 */
+.diff-table th.diff-select,
+.diff-table td.diff-select {
+  width: 30px;
+  min-width: 30px;
+  text-align: center;
+  position: sticky;
+  left: 0;
+  background: var(--panel);
+  z-index: 1;
+}
+
+.diff-table th.diff-select {
+  background: var(--panel-soft);
+  z-index: 2;
+}
+
+/* 钉住的两列要不透明：隔行底色与悬停底色是半透明的，权重又比 .diff-table td.xxx 高，
+   所以这里多带 .table-wrap 与 tr——不然偶数行上会透出底下滚过去的格子 */
+.table-wrap .diff-table tbody tr td.diff-select,
+.table-wrap .diff-table tbody tr td.diff-actions {
+  background: var(--panel);
+}
+
+/* 三个对比页共用的小件：竖着排的一叠、横着排的一条、计数小标签、勾选框文字、提示与结果条。密度与工作台其它页面一致 */
+.cmp-stack {
+  display: grid;
+  gap: 10px;
+}
+
+.cmp-bar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.cmp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* 计数小标签（只读）：名字后面跟数量。当按钮用的（按状态筛）再加 cmp-chip-button */
+.cmp-chip {
+  background: var(--panel-soft);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  padding: 2px 10px;
+  white-space: nowrap;
+}
+
+.cmp-chip-button {
+  cursor: pointer;
+}
+
+.cmp-chip-button:hover {
+  border-color: var(--line-strong);
+}
+
+.cmp-chip-active {
+  background: var(--brand-soft);
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
+.cmp-chip-warn {
+  background: var(--warn-soft);
+  border-color: color-mix(in srgb, var(--warn) 35%, transparent);
+  color: var(--warn);
+}
+
+.cmp-count {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  margin-left: 3px;
+}
+
+.cmp-toggle {
+  align-items: center;
+  color: var(--text-secondary);
+  display: inline-flex;
+  font-size: 12px;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.cmp-push {
+  margin-left: auto;
+}
+
+.cmp-toolbar-note {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.cmp-hint {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 0;
+}
+
+/* 提示条：琥珀色是提醒、红色是出错、绿色是做成了 */
+.cmp-notice {
+  align-items: center;
+  background: var(--warn-soft);
+  border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
+  border-radius: var(--radius);
+  color: var(--warn);
+  display: flex;
+  font-size: 12.5px;
+  gap: 8px;
+  padding: 8px 12px;
+}
+
+.cmp-error {
+  background: var(--danger-soft);
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
+  border-radius: var(--radius);
+  color: var(--danger);
+  font-size: 12.5px;
+  margin: 0;
+  padding: 8px 12px;
+}
+
+.cmp-done {
+  background: var(--ok-soft);
+  border: 1px solid color-mix(in srgb, var(--ok) 30%, transparent);
+  border-radius: var(--radius);
+  color: var(--ok);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  gap: 6px 12px;
+  padding: 8px 12px;
+}
+
+/* 转换对比页（/bom/[id]/diff）：搜索框按内容定宽、批量操作条、并列时挑一只物料的清单 */
+.cmp-back {
+  font-size: 12px;
+  margin-left: auto;
+}
+
+.cvd-search {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.cvd-search input {
+  width: 260px;
+}
+
+.cvd-toolbar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cvd-pick-list {
+  display: grid;
+  gap: 6px;
+  max-height: 50vh;
+  overflow: auto;
+}
+
+/* 并列时挑一只物料：一只一行 */
+.cvd-pick {
+  align-items: flex-start;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  display: grid;
+  gap: 2px;
+  grid-template-columns: auto 1fr;
+  padding: 6px 8px;
+}
+
+.cvd-pick-active {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+
+.cvd-pick-main {
+  font-weight: 600;
+}
+
+.cvd-pick-note {
+  color: var(--muted);
+  font-size: 12px;
+  grid-column: 2;
+}
+
+/* 上传两个文件的对比（/bom/compare?mode=files）：选文件的一行、校验结果。控件按内容定宽，不跟着版面铺开 */
+.fc-form {
+  align-items: flex-end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+
+.fc-picker {
+  display: grid;
+  gap: 4px;
+}
+
+.fc-picker-label {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.fc-picker-note {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.fc-picker input[type='file'] {
+  font-size: 12.5px;
+  max-width: 320px;
+  width: 20rem;
+}
+
+.fc-meta {
+  color: var(--text-secondary);
+  display: grid;
+  font-size: 12.5px;
+  gap: 2px;
+  margin: 0;
+}
+
+.fc-meta-warnings {
+  color: var(--warn);
+  font-size: 12px;
+  margin: 0;
 }

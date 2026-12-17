@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import React from 'react'
 
+import { BrandMark } from '@/components/BrandMark'
 import { can } from '@/lib/access/policy'
 import { getCurrentUser } from '@/lib/auth/currentUser'
 import { translate } from '@/i18n/dictionaries'
@@ -17,7 +18,7 @@ export default async function PayloadAdminLayout({ children }: { children: React
     return (
       <main className="ab-denied">
         <div className="ab-denied__brand">
-          <span className="ab-denied__mark">AB</span>
+          <BrandMark size={34} />
           <span>AutoBOM</span>
         </div>
         <h1>{text('adm.denied.title')}</h1>

@@ -61,7 +61,7 @@ Overview of the 12 modules:
 
 | Module | Responsibility | Collections | Key services | Pages and endpoints | Used by |
 | --- | --- | --- | --- | --- | --- |
-| `bom` | BOM and rows, lifecycle and freeze, delivery, merge and split, export templates, sub-BOM references (multi-level BOMs) | `bom-files`, `bom-rows`, `bom-status-transitions`, `delivery-records`, `bom-export-templates` | `lifecycle`, `mergeSplit`, `conversionExport`, `exportTemplateEngine`, `detail`, `versionDiff`, `subBom` | `/bom-import`, `/bom/[id]`, `/bom/compare`, `/bom/merge`, `/export-templates`; `api/bom` (19), `api/export-templates`, `api/deliveries` | conversion, integrations, worker |
+| `bom` | BOM and rows, lifecycle and freeze, delivery, merge and split, export templates, sub-BOM references (multi-level BOMs), version comparison, conversion diff and the two-file comparison | `bom-files`, `bom-rows`, `bom-status-transitions`, `delivery-records`, `bom-export-templates` | `lifecycle`, `mergeSplit`, `conversionExport`, `exportTemplateEngine`, `detail`, `versionDiff`, `subBom`, `conversionDiff`, `fileCompare` | `/bom-import`, `/bom/[id]`, `/bom/[id]/diff`, `/bom/compare`, `/bom/merge`, `/export-templates`; `api/bom` (22), `api/export-templates`, `api/deliveries` | conversion, integrations, worker |
 | `conversion` | Import jobs and staging, stored-file library, background data imports and rollback, delivery packages, import/conversion profiles | `import-jobs`, `stored-files`, `bom-import-profiles`, `conversion-profiles`, 5 internal `staging-*` collections | `imports/*` (rules, materials, truth, prices), `jobs/*` (retry, rollback), `deliveryPackages`, `legacyMigration` | `/import-jobs/[id]`, `/import-profiles`, `/conversion-profiles`; `api/import-jobs`, `api/import-profiles`, `api/conversion-profiles`, `api/stored-files` | integrations, worker |
 | `customers` | Customer and project master data, customer preferences | `customers`, `projects` | `projects`, `customerCode` | `/projects`; `api/projects`, `api/customers` | pages and routes |
 | `identity` | Accounts, roles, login hardening, two-factor authentication, SSO, notification language | `users`, `roles`, `verification-tokens` | `builtInRoles`, `roleGuards`, `roleResolution`, `security`, `loginTurn`, `loginEnumerationGuard`, `notificationLocale` | `/login`, `/account/security`; `api/auth` (17), `api/admin/users` | conversion (legacy migration) |
@@ -106,11 +106,11 @@ Loose files: `env.ts` (startup validation), `settings.ts` (system settings reade
 
 ## The three API tiers {#api-tiers}
 
-`src/app` contains 140 route handler files (`route.ts`) in three tiers:
+`src/app` contains 142 route handler files (`route.ts`) in three tiers:
 
 | Tier | Count | Auth | Notes |
 | --- | --- | --- | --- |
-| Public API for the pages (`src/app/api/*`) | 113 | Session + permission | Used by workbench pages and scripts, e.g. `api/bom`, `api/admin/*`, `api/auth/*` |
+| Public API for the pages (`src/app/api/*`) | 115 | Session + permission | Used by workbench pages and scripts, e.g. `api/bom`, `api/admin/*`, `api/auth/*` |
 | Open API (`api/v1/*`) | 24 | API key (falls back to a session without one) | For external ERP/PLM/CI programs; single entry `authenticateV1Request` with rate limiting, scopes and the daily conversion quota; the OpenAPI spec is at `/api/v1/openapi.json` |
 | Payload built-ins (`(payload)/api`) | 3 | Payload session | The REST catch-all (`[...slug]`), GraphQL and the GraphQL playground; collection access functions still apply, and the built-in Payload login entry has been disabled |
 

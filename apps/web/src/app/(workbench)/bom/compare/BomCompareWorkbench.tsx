@@ -2,8 +2,9 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 
+import { DiffSplitTable, type DiffColumn, type DiffRow, type DiffTone } from '@/components/DiffSplitTable'
 import { ResizableTable } from '@/components/ResizableTable'
 import { StatusBadge } from '@/components/StatusBadge'
 import { useLocale, useT } from '@/i18n/I18nProvider'
@@ -11,6 +12,11 @@ import { countText } from '@/i18n/dictionaries'
 import { formatDateTime } from '@/lib/utils/datetime'
 import type { BomCompareReport, BomCompareRow, BomMaterialDiffEntry, ComparableBomOption } from '@/modules/bom/client'
 import type { CarryOverResult } from '@/modules/review/client'
+
+// 并排视图两侧的列：原始的七个字段
+type SplitField = 'refdes' | 'customerPartNumber' | 'manufacturerPN' | 'description' | 'packageRaw' | 'qty' | 'layer'
+const SPLIT_FIELDS: readonly SplitField[] = ['refdes', 'customerPartNumber', 'manufacturerPN', 'description', 'packageRaw', 'qty', 'layer']
+const KIND_TONE: Record<BomCompareRow['kind'], string> = { unchanged: 'ok', refdes_moved: 'warn', changed: 'warn', added: 'ok', removed: 'danger' }
 
 type Props = {
   boms: ComparableBomOption[]
@@ -191,10 +197,12 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
   const [includeMoved, setIncludeMoved] = useState(false)
   const [notice, setNotice] = useState('')
   const [carrying, setCarrying] = useState(false)
-  // 两个视图：逐行（原有）与按物料（第 187 节）；各自的筛选互不影响
-  const [view, setView] = useState<'rows' | 'materials'>('rows')
+  // 三个视图：并排（清单第 188 节，默认）、逐行（原有）、按物料（第 187 节）；并排与逐行共用一组筛选
+  const [view, setView] = useState<'split' | 'rows' | 'materials'>('split')
   const [matOnlyDiff, setMatOnlyDiff] = useState(true)
   const [matQuery, setMatQuery] = useState('')
+  // 并排视图每侧默认五个字段（两张表收得进一屏）；勾「全部字段」再加上客户料号与贴片面
+  const [allFields, setAllFields] = useState(false)
   const [exporting, setExporting] = useState(false)
 
   const runCompare = async (nextBase: string, nextTarget: string) => {
@@ -308,6 +316,85 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
 
   const summary = report?.summary
   const materialSummary = report?.materials.summary
+
+  // 并排视图里沿用这一行的旧版结论：整批沿用之外，每一行也能单独沿用（位号移动的行也在这里沿用）
+  const carryOne = async (targetRowId: string) => {
+    if (!report || !canReview || carrying) return
+    setCarrying(true)
+    setNotice('')
+    setError('')
+    try {
+      const res = await fetch(`/api/bom/${report.target.id}/carry-over`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ baseBomId: report.base.id, rowIds: [targetRowId], includeRefdesMoved: true }),
+      })
+      const data = (await res.json().catch(() => ({}))) as { carryOver?: CarryOverResult; message?: string }
+      if (!res.ok || !data.carryOver) throw new Error(data.message || `HTTP ${res.status}`)
+      const result = data.carryOver
+      await runCompare(report.base.id, report.target.id)
+      setNotice(replace(t('cmp.carry.done'), { carried: result.carriedCount, skipped: result.skippedCount, open: result.openRows }))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('cmp.carry.failed'))
+    } finally {
+      setCarrying(false)
+    }
+  }
+
+  // 并排视图：左旧右新，换了值的格子左侧偏红、右侧偏绿；新增行只有右侧（绿），删除行只有左侧（红）
+  const splitFields: readonly SplitField[] = allFields
+    ? ['refdes', 'customerPartNumber', 'manufacturerPN', 'description', 'packageRaw', 'layer', 'qty']
+    : ['refdes', 'manufacturerPN', 'description', 'packageRaw', 'qty']
+  const splitColumns: DiffColumn[] = splitFields.map((key) => ({
+    key,
+    label: t(`cmp.field.${key}`),
+    mono: key === 'customerPartNumber' || key === 'manufacturerPN',
+    num: key === 'qty',
+    clamp: key === 'description' ? 200 : undefined,
+  }))
+  const splitCell = (side: BomCompareRow['base'] | BomCompareRow['target'], key: SplitField): string => {
+    if (!side) return ''
+    const value = side[key]
+    return value === null || value === undefined ? '' : String(value)
+  }
+  const splitRows: DiffRow[] = filteredRows.map((row, index) => {
+    const cellsOf = (side: BomCompareRow['base'] | BomCompareRow['target']) => Object.fromEntries(SPLIT_FIELDS.map((key) => [key, splitCell(side, key)])) as Record<string, ReactNode>
+    const leftTones: Record<string, DiffTone> = {}
+    const rightTones: Record<string, DiffTone> = {}
+    if (row.kind === 'added') {
+      for (const key of SPLIT_FIELDS) rightTones[key] = 'added'
+    } else if (row.kind === 'removed') {
+      for (const key of SPLIT_FIELDS) leftTones[key] = 'removed'
+    } else if (row.kind !== 'unchanged') {
+      for (const change of row.changes) {
+        leftTones[change.field] = 'removed'
+        rightTones[change.field] = 'added'
+      }
+    }
+    const targetRowId = row.target?.rowId ?? ''
+    const canCarryThis = canReview && Boolean(targetRowId) && (row.canCarryOver || row.canCarryOverIfMoved)
+    return {
+      key: `${row.kind}-${targetRowId || row.base?.rowId || index}`,
+      kind: row.kind,
+      left: { line: row.base?.rowNo ?? '', mark: row.kind === 'removed' ? '-' : undefined, cells: cellsOf(row.base), tones: leftTones },
+      right: { line: row.target?.rowNo ?? '', mark: row.kind === 'added' ? '+' : undefined, cells: cellsOf(row.target), tones: rightTones },
+      actions: (
+        <>
+          <span className={`status ${KIND_TONE[row.kind]}`}>{t(`cmp.kind.${row.kind}`)}</span>
+          {canCarryThis && (
+            <button className="button sm" data-testid={`cmp-carry-row-${targetRowId}`} disabled={carrying} onClick={() => void carryOne(targetRowId)} type="button">
+              {t('cmp.carry.row')}
+            </button>
+          )}
+          {row.target && (
+            <Link className="button sm" href={`/review/${report?.target.id}?row=${targetRowId}`}>
+              {t('cmp.split.reviewRow')}
+            </Link>
+          )}
+        </>
+      ),
+    }
+  })
   const optionLabel = (item: ComparableBomOption) => {
     const stamp = item.createdAt ? formatDateTime(item.createdAt, locale) : ''
     const project = item.projectName ? ` · ${item.projectName}` : ''
@@ -361,7 +448,7 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
             ))}
           </select>
         </div>
-        <div style={{ alignItems: 'flex-end', display: 'flex', gap: 8 }}>
+        <div className="form-actions" style={{ alignItems: 'flex-end', display: 'flex', gap: 8 }}>
           <button className="primary" data-testid="cmp-run" disabled={busy || !baseId || !targetId || baseId === targetId} type="submit">
             {busy ? t('common.busy') : t('cmp.run')}
           </button>
@@ -394,6 +481,9 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
         <>
           <div className="filter-bar" style={{ marginBottom: 12 }}>
             <div aria-label={t('page.bomCompare.title')} role="tablist" style={{ display: 'flex', gap: 4 }}>
+              <button aria-selected={view === 'split'} className={view === 'split' ? 'primary' : ''} data-testid="cmp-view-split" onClick={() => setView('split')} role="tab" type="button">
+                {t('cmp.view.split')}
+              </button>
               <button aria-selected={view === 'rows'} className={view === 'rows' ? 'primary' : ''} data-testid="cmp-view-rows" onClick={() => setView('rows')} role="tab" type="button">
                 {t('cmp.view.rows')}
               </button>
@@ -442,18 +532,19 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
             </>
           )}
 
-          {view === 'rows' && (
-            <>
-              <div className="metric-grid" style={{ marginBottom: 14 }}>
-                {kpis.map((kpi) => (
-                  <div className="card" key={kpi.label}>
-                    <span className="muted">{kpi.label}</span>
-                    <div className="metric-value mono-num">{kpi.value}</div>
-                  </div>
-                ))}
-              </div>
+          {view !== 'materials' && (
+            <div className="metric-grid" style={{ marginBottom: 14 }}>
+              {kpis.map((kpi) => (
+                <div className="card" key={kpi.label}>
+                  <span className="muted">{kpi.label}</span>
+                  <div className="metric-value mono-num">{kpi.value}</div>
+                </div>
+              ))}
+            </div>
+          )}
 
-              <div className="filter-bar" style={{ alignItems: 'flex-end', marginBottom: 12 }}>
+          {view !== 'materials' && (
+            <div className="filter-bar" style={{ alignItems: 'flex-end', marginBottom: 12 }}>
                 <label className="inline-check">
                   <input checked={onlyDiff} data-testid="cmp-only-diff" onChange={(event) => setOnlyDiff(event.target.checked)} type="checkbox" />
                   <span>{t('cmp.filter.diffOnly')}</span>
@@ -461,6 +552,10 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
                 <label className="inline-check">
                   <input checked={onlyCarryable} data-testid="cmp-only-carryable" onChange={(event) => setOnlyCarryable(event.target.checked)} type="checkbox" />
                   <span>{t('cmp.filter.carryable')}</span>
+                </label>
+                <label className="inline-check">
+                  <input checked={allFields} data-testid="cmp-split-all-fields" onChange={(event) => setAllFields(event.target.checked)} type="checkbox" />
+                  <span>{t('cmp.split.allFields')}</span>
                 </label>
                 {canReview && (
                   <>
@@ -477,7 +572,29 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
                   </>
                 )}
               </div>
+          )}
 
+          {view === 'split' && (
+            <>
+              <ResizableTable storageKey="bom.compare.split" testId="cmp-table">
+                <DiffSplitTable
+                  actionsTitle={t('cmp.split.actions')}
+                  columns={splitColumns}
+                  emptyText={onlyDiff ? t('cmp.kind.unchanged') : t('rq.empty')}
+                  leftTitle={t('cmp.base')}
+                  rightTitle={t('cmp.target')}
+                  rows={splitRows}
+                  testId="cmp-table"
+                />
+              </ResizableTable>
+              <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>
+                {t('cmp.split.hint')} {report.base.versionLabel} ({report.base.rowCount}) → {report.target.versionLabel} ({report.target.rowCount})
+              </p>
+            </>
+          )}
+
+          {view === 'rows' && (
+            <>
               <ResizableTable storageKey="bom.compare.rows">
                 <table data-testid="cmp-table">
                   <thead>

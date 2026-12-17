@@ -9,7 +9,7 @@ import { PERMISSIONS, permissionCatalog } from '@/lib/access/permissions'
 import { SECOND_FACTOR_MESSAGES } from '@/lib/auth/secondFactor'
 import { L, labelText } from '@/lib/payload/labels'
 import { AUTH_LIMIT_MESSAGES } from '@/lib/security/rateLimit'
-import { BOM_LOCK_MESSAGES, LIFECYCLE_MESSAGES, LIFECYCLE_NOTE_MAX } from '@/modules/bom'
+import { BOM_LOCK_MESSAGES, COMPARE_FILE_MESSAGES, LIFECYCLE_MESSAGES, LIFECYCLE_NOTE_MAX } from '@/modules/bom'
 
 import { localizeApiMessage } from './apiMessages'
 import { API_MESSAGES_FOUR, API_PATTERN_FOUR } from './apiMessagesFour'
@@ -765,6 +765,41 @@ describe('接口报错本地化', () => {
       }
     }
     expect(problems, 'AUTH_MESSAGES_2026_12_11').toEqual([])
+  })
+
+  // 两个上传文件的对比（清单第 188 节）：modules/bom/services/fileCompare.ts 的 COMPARE_FILE_MESSAGES 经 api/bom/compare/files
+  // 与它的导出回给调用方，另有登录、选文件与取舍不合法三句。守护按字面量扫源码时看不到常量里的句子
+  it('两个上传文件对比的原因：五种语言都取得到', () => {
+    const english: Record<keyof typeof COMPARE_FILE_MESSAGES, string> = {
+      NOT_BOM: 'This file does not look like a BOM: no header row was found (it needs a refdes column plus a description or manufacturer part number column).',
+      NO_ROWS: 'This file has no data rows to compare.',
+      UNREADABLE: 'This file cannot be opened. Make sure it is a valid Excel file.',
+      UNDECIDED:
+        'Some differences are still undecided: choose "Keep left" or "Take right" for each one before exporting.',
+    }
+    // 常量里的每一种原因都在上面的表里（新增一种原因时这里先报出来）
+    expect(Object.keys(COMPARE_FILE_MESSAGES).sort()).toEqual(Object.keys(english).sort())
+    const cases: Array<[string, string]> = [
+      ['请先登录后再对比 BOM 文件。', 'Please sign in before comparing BOM files.'],
+      ['请选择左右两个 BOM 文件。', 'Please choose both the left and the right BOM file.'],
+      ['取舍数据不合法，请刷新页面重新选择。', 'The choices are not valid. Please refresh the page and choose again.'],
+      ...(Object.keys(english) as Array<keyof typeof english>).map((code): [string, string] => [COMPARE_FILE_MESSAGES[code], english[code]]),
+    ]
+    expect(cases.length).toBe(7)
+    const problems: string[] = []
+    for (const [message, expected] of cases) {
+      if (localizeApiMessage(message, 'zh').text !== message) problems.push(`zh 原文变了  ${message}`)
+      const en = localizeApiMessage(message, 'en')
+      if (!en.localized || en.text !== expected) problems.push(`en  ${message}
+      得到 ${en.text}`)
+      for (const locale of ['ja', 'fr', 'de', 'ko'] as const) {
+        const result = localizeApiMessage(message, locale)
+        if (!result.localized || result.text === message) problems.push(`${locale} 没有取到  ${message}`)
+        if (locale !== 'ja' && /[\u3400-\u9fff]/.test(result.text)) problems.push(`${locale} 译文里有汉字  ${message}
+      ${result.text}`)
+      }
+    }
+    expect(problems, 'COMPARE_FILE_MESSAGES').toEqual([])
   })
 
   // 多级 BOM（清单第 164 节）：设置子 BOM 的入口、子 BOM 还不能报价的四种原因，与取自常量的 BOM 写锁三句

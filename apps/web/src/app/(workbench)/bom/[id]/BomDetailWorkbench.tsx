@@ -586,6 +586,10 @@ export const BomDetailWorkbench = ({
         <Link className="button" data-testid="bom-compare-link" href={`/bom/compare?target=${detail.bomFile.id}`}>
           {t('cmp.entry.button')}
         </Link>
+        {/* 转换对比（清单第 188 节）：这份 BOM 的原始行与转换后的物料并排，逐行定「替代」还是「保留原厂」 */}
+        <Link className="button" data-testid="bom-diff-link" href={`/bom/${detail.bomFile.id}/diff`}>
+          {t('cvd.entry.button')}
+        </Link>
         {canImport && (
           <Link
             className="button"

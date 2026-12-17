@@ -1639,19 +1639,6 @@ th:has(.ab-inline--editing) {
   margin-bottom: 28px;
 }
 
-.ab-denied__mark {
-  align-items: center;
-  background: var(--ab-brand);
-  border-radius: 10px;
-  color: #fff;
-  display: inline-flex;
-  font-size: 14px;
-  font-weight: 700;
-  height: 34px;
-  justify-content: center;
-  width: 34px;
-}
-
 // 角色表单的「权限点」勾选清单（components/admin/PermissionsField.tsx）：按域分组，两列自适应
 .ab-perm-field__summary {
   align-items: center;

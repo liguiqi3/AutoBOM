@@ -180,6 +180,7 @@ Details in [BOM conversion APIs](/api/bom).
 | `GET` | `/api/exports/{id}` | Query an export job | Requires `exports.read` |
 | `GET` | `/api/stored-files/{id}/download` | Download a file | The uploader; or `files.read`; or data within the customer scope |
 | `GET` | `/api/bom/compare` | Compare two versions | Requires `bom.read`; scope |
+| `POST` | `/api/bom/compare/files`, `/api/bom/compare/files/export` | Validate and compare two uploaded files; export the merged result once every difference is decided (nothing is stored, no job is created) | Comparing requires `bom.import`; exporting also `bom.export` |
 | `POST` | `/api/bom/{id}/carry-over` | Carry the decisions of a baseline version over to the new one | Requires `bom.review`; scope |
 | `GET` / `POST` | `/api/bom/{id}/lifecycle` | Read the state machine; deliver, reopen a delivery, archive, freeze | Reading `bom.read`; writing `bom.lifecycle`; scope |
 | `POST` | `/api/bom/merge`, `/api/bom/{id}/split` | Merge several BOMs; split rows off into a new BOM | Requires `bom.import`; scope |

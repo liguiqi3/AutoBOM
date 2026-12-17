@@ -463,7 +463,7 @@ export const BomImportForm = ({
       </div>
 
       {/* 上传前预览解析：按所选配置（或自动建议）看这份文件会怎么被读成行，不会上传 */}
-      <div className="field" style={{ gridColumn: '1 / -1' }}>
+      <div className="inline-action" style={{ gridColumn: '1 / -1' }}>
         <button className="button sm" data-testid="import-preview-btn" disabled={loading || previewBusy} onClick={() => void runPreview()} type="button">
           {previewBusy ? t('import.parsing') : t('import.preview')}
         </button>
@@ -572,16 +572,23 @@ export const BomImportForm = ({
           <span>{t('import.autoCarryOver')}</span>
         </label>
       )}
-      <label className="inline-check">
-        <input disabled={loading} name="needGearQuery" type="checkbox" />
-        <span>{t('import.gearHint')}</span>
-      </label>
-      <button className="primary" disabled={customers.length === 0 || loading} type="submit">
-        {loading ? t('import.uploading') : t('import.submit')}
-      </button>
-      {customers.length === 0 && <p className="muted">{t('import.noCustomers')}</p>}
+      {/* 操作行占满一行（表单的字段按内容定宽排成几列，清单第 188 节）：勾选项、上传按钮、结果提示都在这一行往下排 */}
+      <div className="inline-action" style={{ gridColumn: '1 / -1' }}>
+        <label className="inline-check">
+          <input disabled={loading} name="needGearQuery" type="checkbox" />
+          <span>{t('import.gearHint')}</span>
+        </label>
+        <button className="primary" disabled={customers.length === 0 || loading} type="submit">
+          {loading ? t('import.uploading') : t('import.submit')}
+        </button>
+      </div>
+      {customers.length === 0 && (
+        <p className="muted" style={{ gridColumn: '1 / -1' }}>
+          {t('import.noCustomers')}
+        </p>
+      )}
       {message && (
-        <p className="muted">
+        <p className="muted" style={{ gridColumn: '1 / -1' }}>
           {message} {link && <Link href={link.href}>{link.label}</Link>}
         </p>
       )}

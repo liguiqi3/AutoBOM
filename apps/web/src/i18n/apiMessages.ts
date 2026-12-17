@@ -511,6 +511,14 @@ const exact: Record<string, string> = {
   '该客户要求交付前完成四眼审批，审批通过后才能标记已交付。': 'This customer requires four-eyes approval before delivery; the BOM can be marked delivered only after the approval has been granted.',
   '已归档的 BOM 不能执行此操作，请先取消归档。': 'An archived BOM cannot do this; unarchive it first.',
   '撤回交付必须填写原因说明。': 'Reopening delivery requires a note stating the reason.',
+  // 两个上传文件的对比（清单第 188 节）：校验、对比与导出
+  "请先登录后再对比 BOM 文件。": "Please sign in before comparing BOM files.",
+  "请选择左右两个 BOM 文件。": "Please choose both the left and the right BOM file.",
+  "这个文件不像 BOM：没有找到表头（要有位号列，以及描述列或原厂料号列）。": "This file does not look like a BOM: no header row was found (it needs a refdes column plus a description or manufacturer part number column).",
+  "这个文件里没有可对比的数据行。": "This file has no data rows to compare.",
+  "这个文件打不开，请确认是有效的 Excel 文件。": "This file cannot be opened. Make sure it is a valid Excel file.",
+  "还有差异没定：每一处先选「保留左侧」或「采用右侧」再导出。": "Some differences are still undecided: choose \"Keep left\" or \"Take right\" for each one before exporting.",
+  "取舍数据不合法，请刷新页面重新选择。": "The choices are not valid. Please refresh the page and choose again.",
 }
 
 // 客户偏好的两项字段（modules/customers/collections/Customers.ts 的 checks）：原因里点名的是它们，按语言换成后台字段叫法表里的写法

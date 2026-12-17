@@ -100,8 +100,8 @@ describe('工作台与后台自定义页面的表格都接了列宽拖拽', () =
       }
     }
     expect(problems, problems.join('\n')).toEqual([])
-    // 这一刻全应用接了的表与键：89 张（工作台 65 张 = 列表页 15 张 + 详情页与工作台 50 张；后台自定义页面 24 张）
-    expect(owners.size).toBe(89)
+    // 这一刻全应用接了的表与键：92 张（工作台 68 张 = 列表页 15 张 + 详情页与工作台 50 张 + 清单第 188 节的并排差异表 3 张；后台自定义页面 24 张）
+    expect(owners.size).toBe(92)
     // 后台的键都归在 admin. 这一组下面
     expect([...owners.keys()].filter((key) => key.startsWith('admin.')).length).toBe(24)
   })

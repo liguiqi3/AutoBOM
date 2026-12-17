@@ -106,6 +106,64 @@ test.describe('BOM version compare & carry-over', () => {
     expect(r2?.currentStatus).toBe('matched')
   })
 
+  // 清单第 188 节：并排视图是默认的——左旧右新，换了值的格子左侧偏红、右侧偏绿；新增行只有右侧、删除行只有左侧；
+  // 未变化的行可以单独沿用旧版的结论。表上的测试标记与逐行视图相同（cmp-table、行上的 data-kind），原有的断言照旧成立
+  test('the split view shows old and new side by side with changed cells highlighted', async () => {
+    await page.goto(`${base}/bom/compare?base=${baseBomId}&target=${targetBomId}`)
+    await expect(page.getByTestId('cmp-view-split')).toHaveAttribute('aria-selected', 'true')
+    const table = page.getByTestId('cmp-table')
+    const changed = table.locator('tbody tr[data-kind="changed"]')
+    await expect(changed).toHaveCount(1)
+    // 换了料的那一格：左边是旧料号、右边是新料号
+    await expect(changed.locator('td[data-col="manufacturerPN"]').nth(0)).toHaveText(`${marker}-PN-A`)
+    await expect(changed.locator('td[data-col="manufacturerPN"]').nth(1)).toHaveText(`${marker}-PN-B`)
+    // 底色：换了值的格子与同一行里没换的格子不同，左右两侧也各不相同（样式表的类名在构建后带散列，所以比的是算出来的颜色）
+    const colors = await changed.evaluate((element) => {
+      const cell = (name: string, index: number) => getComputedStyle(element.querySelectorAll(`td[data-col="${name}"]`)[index]).backgroundColor
+      return { plain: cell('refdes', 0), left: cell('manufacturerPN', 0), right: cell('manufacturerPN', 1) }
+    })
+    expect(colors.left).not.toBe(colors.plain)
+    expect(colors.right).not.toBe(colors.plain)
+    expect(colors.left).not.toBe(colors.right)
+    // 新增行只有右侧、删除行只有左侧
+    const added = table.locator('tbody tr[data-kind="added"]')
+    await expect(added.locator('td[data-col="refdes"]').nth(0)).toHaveText('')
+    await expect(added.locator('td[data-col="refdes"]').nth(1)).toHaveText('L1')
+    const removed = table.locator('tbody tr[data-kind="removed"]')
+    await expect(removed.locator('td[data-col="refdes"]').nth(0)).toHaveText('R3')
+    await expect(removed.locator('td[data-col="refdes"]').nth(1)).toHaveText('')
+
+    // 勾掉「仅看差异」：未变化的行出现。这一对里唯一可沿用的行，上一条用例已经沿用过（新版 R1 已有结论），所以这一行没有「沿用此行」
+    await page.getByTestId('cmp-only-diff').uncheck()
+    const unchanged = table.locator('tbody tr[data-kind="unchanged"]')
+    await expect(unchanged).toHaveCount(1)
+    await expect(unchanged.getByRole('button', { name: 'Carry over this row' })).toHaveCount(0)
+
+    // 切到逐行视图是原来那张表，再切回并排
+    await page.getByTestId('cmp-view-rows').click()
+    await expect(table.locator('tbody tr[data-testid^="cmp-row-"]')).toHaveCount(4)
+    await expect(table.locator('tbody tr[data-testid^="cmp-table-row-"]')).toHaveCount(0)
+    await page.getByTestId('cmp-view-split').click()
+    await expect(table.locator('tbody tr[data-testid^="cmp-table-row-"]')).toHaveCount(4)
+
+    // 逐行沿用：另造一对（旧版 R1 有人工结论、新版 R1 还没有），在并排视图里只沿用这一行
+    const payload = await getPayload({ config })
+    const reviewer = await payload.find({ collection: 'users', where: { email: { equals: testUser.email } }, limit: 1, overrideAccess: true })
+    const second = await seedComparePair(`${marker}-split`, String(reviewer.docs[0].id))
+    try {
+      await page.goto(`${base}/bom/compare?base=${second.seed.baseBomId}&target=${second.seed.targetBomId}`)
+      await page.getByTestId('cmp-only-diff').uncheck()
+      const carryable = page.getByTestId('cmp-table').locator('tbody tr[data-kind="unchanged"]')
+      await expect(carryable).toHaveCount(1)
+      await carryable.getByRole('button', { name: 'Carry over this row' }).click()
+      await expect(page.getByRole('status')).toContainText('decisions: 1')
+      // 沿用之后这一行有了结论，不再可沿用
+      await expect(carryable.getByRole('button', { name: 'Carry over this row' })).toHaveCount(0)
+    } finally {
+      await second.cleanup()
+    }
+  })
+
   test('the by-material view groups rows per material with quantities, refdes and swaps', async () => {
     await page.goto(`${base}/bom/compare?base=${baseBomId}&target=${targetBomId}`)
     await page.getByTestId('cmp-view-materials').click()
