@@ -110,6 +110,10 @@ GitHub 的 CodeQL 对 TypeScript 做静态安全扫描，结果出现在仓库�
 
 私有仓库在免费计划上没有 Pages，发布步骤会跳过。应用内的 `/docs` 不走这个工作流，它随应用一起构建。
 
+## 正式发布之后自动上线 {#deploy}
+
+第三个工作流 `.github/workflows/deploy-production.yml`（Actions 列表里叫「上线部署」）只做一件事：公开仓库的 Release 一发布，就把这一版发到官方站点——构建并推送镜像，再经一把只能上线的部署密钥到服务器做备份、切换、健康核对，没通过就回退。它独立于上面这条流水线（预发布只构建镜像、不上线；同一时间只跑一轮）。概述见[提交与发布](/contribute/commits-releases#auto-deploy)，接入自己的服务器见仓库根目录的 `deploy/production/README.md`。
+
 ## 触发条件 {#triggers}
 
 | 事件 | 触发 |
@@ -126,7 +130,7 @@ GitHub 的 CodeQL 对 TypeScript 做静态安全扫描，结果出现在仓库�
 
 ### 运行时长与「作业没有启动」 {#minutes}
 
-公开仓库的 Actions 不占额度；私有仓库按账号的运行时长额度计费，所以镜像与 Odoo 这两个最花时间的作业只在合入 `main` 的推送、PR 与手动触发时跑。2026-12-03 之前是每次推送都跑全套：那五天里成功跑了 52 轮（当时每轮各作业合计 32–35 分钟），此后作业就因为账号的 Actions 计费被拒而不再启动。各作业的时长（2026-12-03 在 GitHub 上实测）：质量检查 8–9 分钟，测试 16 分钟，镜像与部署冒烟 7–9 分钟，依赖审计 1 分钟以内；Odoo 作业（两个版本各一轮）是那之后才加的，还没有在 GitHub 上跑过。按这个算法，向功能分支推送一轮约 25 分钟，PR 与向 `main` 推送再加镜像与 Odoo。
+公开仓库的 Actions 不占额度；私有仓库按账号的运行时长额度计费，所以镜像与 Odoo 这两个最花时间的作业只在合入 `main` 的推送、PR 与手动触发时跑。2026-12-03 之前是每次推送都跑全套：那五天里成功跑了 52 轮（当时每轮各作业合计 32–35 分钟），此后作业就因为账号的 Actions 计费被拒而不再启动。各作业的时长（2026-12-03 在 GitHub 上实测）：质量检查 8–9 分钟，测试 16 分钟，镜像与部署冒烟 7–9 分钟，依赖审计 1 分钟以内；Odoo 作业（两个版本各一轮）是那之后才加的，2026-12-15 起在公开仓库上跑（v2.14.1 的快照上那一轮通过）。按这个算法，向功能分支推送一轮约 25 分钟，PR 与向 `main` 推送再加镜像与 Odoo。
 
 作业**没有启动**与「跑失败了」在 Actions 列表里都是红叉，分清楚的办法是看作业的步骤：
 
@@ -149,6 +153,7 @@ gh run view <运行编号> --json jobs       # 每个作业的结论与步骤数
 | GitHub Pages | Settings → Pages，Source 选 **GitHub Actions** | 文档站自动发布。私有仓库需要 Pro / Team 及以上的计划 |
 | `CODECOV_TOKEN`（可选） | Settings → Secrets and variables → Actions | 覆盖率上传，见上 |
 | `SONAR_TOKEN`（可选） | 同上 | SonarCloud 扫描，见上 |
+| 自动上线的密钥（可选） | Settings → Secrets and variables → Actions，以及 Settings → Environments | 工作流「上线部署」用的五个仓库密钥与 `production` 环境；不接服务器就不用配，见仓库根目录的 `deploy/production/README.md` |
 
 :::note 必过检查只设 CI 工作流
 文档站工作流只在文档有变化时触发，CodeQL 在私有仓库上不运行，把它们设为必过检查会让不相关 PR 的检查一直等不到。

@@ -1,6 +1,6 @@
 ---
 title: Commit conventions and automated releases
-description: How to write Conventional Commits, how the version number is derived from commit messages, what semantic-release does, and how to describe a breaking change
+description: How to write Conventional Commits, how the version number is derived from commit messages, what semantic-release does, how to describe a breaking change, and how a release is deployed automatically
 sidebar_position: 3
 ---
 
@@ -88,7 +88,7 @@ The configuration lives in `release.config.js` in the repository root. **It only
 
 ### Releasing locally when the pipeline cannot run {#local-release}
 
-Sometimes continuous integration cannot run (for example an Actions quota or billing problem). The maintainer can then run **the same** semantic-release locally; the artifacts are the ones the pipeline would have produced. v1.0.0, v2.0.0, v2.1.0, v2.2.0, v2.3.0, v2.4.0, v2.4.1, v2.5.0, v2.6.0, v2.7.0, v2.8.0, v2.9.0, v2.10.0, v2.11.0, v2.12.0, v2.13.0, v2.14.0 and v2.14.1 were released this way. Steps:
+Sometimes continuous integration cannot run (for example an Actions quota or billing problem). The maintainer can then run **the same** semantic-release locally; the artifacts are the ones the pipeline would have produced. v1.0.0, v2.0.0, v2.1.0, v2.2.0, v2.3.0, v2.4.0, v2.4.1, v2.5.0, v2.6.0, v2.7.0, v2.8.0, v2.9.0, v2.10.0, v2.11.0, v2.12.0, v2.13.0, v2.14.0, v2.14.1 and v2.15.0 were released this way. Steps:
 
 1. Make sure the commits on `main` have been verified locally (run the local checklist on the [Continuous integration](/contribute/ci) page).
 2. Push `main` to the remote. The tool requires the local branch head to equal the remote one; otherwise it reports that the local branch is behind the remote and does not release.
@@ -109,6 +109,18 @@ GH_TOKEN=$(gh auth token) pnpm exec semantic-release --no-ci --repositoryUrl git
 5. Afterwards run `git fetch origin` to update the tracking branch, then check the tag and the Release with `git ls-remote --tags origin` and `gh release view`.
 
 A few things to know: `GH_TOKEN` is only used for the GitHub API; git pushes go over SSH, which is why `--repositoryUrl` must be the SSH URL. The release commit is authored by `semantic-release-bot` (on the pipeline it is `github-actions[bot]`). The date in the changelog heading is the UTC date. The pipeline checks (quality, tests, image, Odoo) did not run on GitHub this time, and the release notes must say so.
+
+## Automated deployment after a release {#auto-deploy}
+
+When a Release is published in the public repository, `.github/workflows/deploy-production.yml` (listed as `上线部署` under Actions) ships that version to the official site:
+
+1. **Build and push the image.** The workflow checks out the Release tag, builds a `linux/amd64` image with the `Dockerfile` at the repository root and pushes it to `ghcr.io`.
+2. **Deploy to the server.** Over SSH, with a deploy key that can do nothing but deploy: the only accepted command is `deploy --tag <version>`. On the server, in order: check that the Release exists in the public repository → fetch the version directory → pull the image → back up (database and object storage) → switch → health checks and smoke tests (health endpoint, home page, demo account login, long-running containers).
+3. **Roll back if anything fails.** When the new version ran database migrations, the server restores the backup taken just before the upgrade; without migrations it only switches the containers back to the previous version. Either outcome sends a Telegram notification and is recorded in `deploy/history.log` on the server.
+
+A deployment can also be started by hand from the Actions page with a version number (use this to go back to an older version). Pre-releases only build the image and are not deployed; one deployment runs at a time.
+
+The server address and credentials live only in the repository's Actions secrets: neither the workflow file nor the repository contains them. The image is pulled with a short-lived credential from that workflow run, which the server discards after pulling. To connect your own server, and for how the deploy key is restricted and how deployments are inspected and operated, read `deploy/production/README.md` at the repository root.
 
 ## What this means in practice {#implications}
 

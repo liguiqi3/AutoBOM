@@ -1,3 +1,20 @@
+# [2.15.0](https://github.com/liguiqi3/AutoBOM/compare/v2.14.1...v2.15.0) (2026-12-15)
+
+
+### 新功能
+
+* 正式发布之后自动上线（GitHub 发版触发）
+
+公开仓库的 Release 一发布，就由 GitHub Actions 把这一版的镜像构建出来、推到镜像仓库，再经一把只能上线的部署密钥 SSH 到服务器完成备份、切换与健康核对，没通过就回退，最后发 Telegram 通知；也可以在 Actions 页面手动指定一个版本号上线（回退到旧版本也这样做）。
+
+- 工作流 `.github/workflows/deploy-production.yml`（Actions 里叫「上线部署」）分两个作业。「构建并推送镜像」按标签检出代码，构建 linux/amd64 镜像推到 ghcr.io，预发布只到这一步；「上线到服务器」属于 production 环境（要人工确认时在仓库设置里给这个环境配审批人，工作流不用改），只执行一条命令 `deploy --tag <版本号>`，拉镜像用的是这一次运行的临时令牌，经标准输入交给服务器。同一时间只跑一轮，后一轮等前一轮做完。
+- `deploy/production/autobom-deploy-entry.sh` 是受限入口：部署公钥在 `authorized_keys` 里带 `command=…,restrict`，拿不到 shell，也不能转发端口；它只认 `deploy --tag vX.Y.Z` 这一种写法，校验凭据的格式后带锁执行上线脚本。
+- `deploy/production/deploy.sh` 依次做：核对公开仓库里确有这个版本的 Release（随手打的标签不会上线）→ 取这一版的代码目录 → 拉镜像（凭据只放在临时目录里，拉完即删）→ 备份库与对象存储 → 切换 → 健康核对与冒烟（健康检查、首页、试用账号登录、五个常驻容器）→ 没通过就回退（新版跑过数据库迁移时按备份整份恢复，没有迁移时换回上一版的镜像）→ 记一笔并发 Telegram 通知（成功与失败都发）。
+- `deploy/production/install.sh` 与 `README.md`：接入自己服务器的步骤、部署密钥怎么限定、日常怎么查看与操作、演练回退的开关。
+- 文档站「提交规范与自动发布」中英各加一节「正式发布之后自动上线」；镜像不带 `deploy/` 目录；Shell 脚本固定用 LF 行尾（`.gitattributes`），在 Windows 上检出来也能直接拷到服务器上用。
+
+服务器的地址与凭据只放在仓库的 Actions 密钥里，工作流、脚本与文档里都不写。
+
 ## [2.14.1](https://github.com/liguiqi3/AutoBOM/compare/v2.14.0...v2.14.1) (2026-12-14)
 
 

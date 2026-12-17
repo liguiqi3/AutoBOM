@@ -1,6 +1,6 @@
 ---
 title: 提交规范与自动发布
-description: Conventional Commits 怎么写、版本号怎么由提交信息算出来、semantic-release 做了什么，以及怎么写破坏性变更
+description: Conventional Commits 怎么写、版本号怎么由提交信息算出来、semantic-release 做了什么、怎么写破坏性变更，以及正式发布之后怎么自动上线
 sidebar_position: 3
 ---
 
@@ -88,7 +88,7 @@ flowchart LR
 
 ### 流水线没有运行时在本机发布 {#local-release}
 
-持续集成有时跑不起来（例如 Actions 的额度或账单问题）。这时维护人可以在本机执行**同一套** semantic-release，产物与流水线产生的完全一样。v1.0.0、v2.0.0、v2.1.0、v2.2.0、v2.3.0、v2.4.0、v2.4.1、v2.5.0、v2.6.0、v2.7.0、v2.8.0、v2.9.0、v2.10.0、v2.11.0、v2.12.0、v2.13.0、v2.14.0 与 v2.14.1 都是这样发布的。步骤：
+持续集成有时跑不起来（例如 Actions 的额度或账单问题）。这时维护人可以在本机执行**同一套** semantic-release，产物与流水线产生的完全一样。v1.0.0、v2.0.0、v2.1.0、v2.2.0、v2.3.0、v2.4.0、v2.4.1、v2.5.0、v2.6.0、v2.7.0、v2.8.0、v2.9.0、v2.10.0、v2.11.0、v2.12.0、v2.13.0、v2.14.0、v2.14.1 与 v2.15.0 都是这样发布的。步骤：
 
 1. 确认 `main` 上的提交都已经在本地验证过（按[持续集成](/contribute/ci)一页的本地检查清单跑完）。
 2. 把 `main` 推送到远端。工具要求本地分支头与远端一致，否则会提示本地分支落后于远端，并且不发版。
@@ -109,6 +109,18 @@ GH_TOKEN=$(gh auth token) pnpm exec semantic-release --no-ci --repositoryUrl git
 5. 执行后 `git fetch origin` 同步跟踪分支，再用 `git ls-remote --tags origin` 与 `gh release view` 核对标签与 Release。
 
 几点要知道：`GH_TOKEN` 只用于调用 GitHub 接口，git 推送走 SSH，所以 `--repositoryUrl` 要给 SSH 地址；发布提交的作者是 `semantic-release-bot`（流水线上是 `github-actions[bot]`）；更新日志标题里的日期按 UTC 记；流水线里的检查（质量、测试、镜像、Odoo）这一次没有在 GitHub 上运行，发布说明里要如实写明。
+
+## 正式发布之后自动上线 {#auto-deploy}
+
+公开仓库的 Release 一发布，`.github/workflows/deploy-production.yml`（Actions 列表里叫「上线部署」）接着把这一版发到官方站点：
+
+1. **构建并推送镜像**：按 Release 的标签检出代码，用仓库根目录的 `Dockerfile` 构建 `linux/amd64` 镜像，推到 `ghcr.io`。
+2. **上线到服务器**：经一把只能上线的部署密钥 SSH 到服务器，命令只有一种写法（`deploy --tag <版本号>`）。服务器一侧依次做：核对公开仓库里确有这个版本的 Release → 取这一版的代码目录 → 拉镜像 → 备份（库与对象存储）→ 切换 → 健康核对与冒烟（健康检查、首页、试用账号登录、常驻容器）。
+3. **没通过就回退**：新版跑过数据库迁移时，按升级之前的备份整份恢复；没有迁移时只把容器换回上一版。两种结果都发 Telegram 通知，并记在服务器的 `deploy/history.log` 里。
+
+也可以在 Actions 页面手动指定一个版本号上线（回退到某个旧版本也这样做）。预发布只构建镜像、不上线；同一时间只跑一轮。
+
+服务器的地址与凭据只放在仓库的 Actions 密钥里，工作流文件与仓库里都不写；拉镜像用的是这一次运行的临时凭据，服务器拉完即丢。接入自己的服务器、部署密钥怎么限定、日常怎么查看与操作，见仓库根目录的 `deploy/production/README.md`。
 
 ## 这意味着什么 {#implications}
 

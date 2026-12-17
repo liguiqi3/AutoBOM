@@ -110,6 +110,10 @@ A separate workflow handles the docs site (`apps/docs`):
 
 Private repositories on the Free plan do not have Pages, so the publishing step is skipped. The `/docs` inside the app does not use this workflow; it is built together with the app.
 
+## Automated deployment after a release {#deploy}
+
+A third workflow, `.github/workflows/deploy-production.yml` (listed as `上线部署` under Actions), does one thing: when a Release is published in the public repository, it ships that version to the official site — build and push the image, then back up, switch and health-check the server over a deploy key that can do nothing but deploy, rolling back if anything fails. It is independent of the pipeline above (pre-releases only build the image and are not deployed; one deployment runs at a time). An overview is in [Commits and releases](/contribute/commits-releases#auto-deploy); to connect your own server, read `deploy/production/README.md` at the repository root.
+
 ## Triggers {#triggers}
 
 | Event | What runs |
@@ -126,7 +130,7 @@ A new push to the same branch cancels the previous pipeline if it has not finish
 
 ### Run time and "the job was not started" {#minutes}
 
-Actions on a public repository is free; on a private repository it is billed against the account's minute quota, so the two most expensive jobs, the image build and the Odoo interop, only run for pushes to `main`, for PRs and for manual runs. Until 2026-12-03 every push ran everything: 52 complete runs succeeded in the five days before that date (each 32–35 minutes summed over its jobs), after which jobs stopped starting because the account's Actions billing was declined. Job durations measured on GitHub on 2026-12-03: quality 8–9 minutes, test 16 minutes, image and deployment smoke test 7–9 minutes, dependency audit under 1 minute. The Odoo job (one run each for 17 and 18) was added afterwards and has not run on GitHub yet. By that arithmetic a push to a feature branch costs about 25 minutes; a PR or a push to `main` adds the image and Odoo jobs.
+Actions on a public repository is free; on a private repository it is billed against the account's minute quota, so the two most expensive jobs, the image build and the Odoo interop, only run for pushes to `main`, for PRs and for manual runs. Until 2026-12-03 every push ran everything: 52 complete runs succeeded in the five days before that date (each 32–35 minutes summed over its jobs), after which jobs stopped starting because the account's Actions billing was declined. Job durations measured on GitHub on 2026-12-03: quality 8–9 minutes, test 16 minutes, image and deployment smoke test 7–9 minutes, dependency audit under 1 minute. The Odoo job (one run each for 17 and 18) was added afterwards and has run on GitHub since 2026-12-15, on the public repository (the run on the v2.14.1 snapshot passed). By that arithmetic a push to a feature branch costs about 25 minutes; a PR or a push to `main` adds the image and Odoo jobs.
 
 A job that **was not started** and a job that ran and failed both show as a red cross in the Actions list. Look at the job's steps to tell them apart:
 
@@ -149,6 +153,7 @@ The pipeline files travel with the repository, but a few things have to be turne
 | GitHub Pages | Settings → Pages, choose **GitHub Actions** as the source | Automatic publishing of the docs site. Private repositories need the Pro or Team plan or above |
 | `CODECOV_TOKEN` (optional) | Settings → Secrets and variables → Actions | Coverage upload, see above |
 | `SONAR_TOKEN` (optional) | Same | SonarCloud scanning, see above |
+| Deployment secrets (optional) | Settings → Secrets and variables → Actions, and Settings → Environments | The five repository secrets and the `production` environment used by the `上线部署` workflow; not needed unless you connect a server, see `deploy/production/README.md` at the repository root |
 
 :::note Only make the CI workflow a required check
 The docs workflow only triggers when docs change, and CodeQL does not run on private repositories. Making them required checks would leave unrelated PRs waiting forever.

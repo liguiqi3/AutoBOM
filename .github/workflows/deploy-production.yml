@@ -1,0 +1,170 @@
+name: 上线部署
+
+# 正式发布之后的自动上线：GitHub Release 一发布，就把这个版本的镜像构建出来、推到镜像仓库，再经一把只能上线的部署密钥
+# SSH 到服务器执行备份、升级、健康核对（失败自动回退）并发 Telegram 通知。也可以在 Actions 页面手动指定一个版本号上线。
+# 服务器一侧的做法与接入步骤见仓库根目录的 deploy/production/README.md；文档站「提交规范与自动发布」一页有概述。
+# 这个文件里不写服务器的地址与任何凭据：都在仓库的 Actions 密钥里（DEPLOY_HOST、DEPLOY_PORT、DEPLOY_USER、
+# DEPLOY_SSH_KEY、DEPLOY_SSH_KNOWN_HOSTS）。
+#
+# 触发条件：
+#   - release published：公开仓库的 Release（每一版一笔快照提交 + 同名标签 + Release，由维护人从开发仓库生成）。
+#     预发布（prerelease）只构建镜像、不上线
+#   - workflow_dispatch：手动指定版本号；留空就用最新的一个正式发布
+# 同一时间只跑一轮：新一轮会等上一轮做完（上线中途不能被打断）。
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 要上线的版本号（v 开头，例如 v2.15.0）；留空用最新的正式发布
+        required: false
+        type: string
+      note:
+        description: 备注（会写进通知里，可留空）
+        required: false
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: 构建并推送镜像
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      tag: ${{ steps.pick.outputs.tag }}
+      note: ${{ steps.pick.outputs.note }}
+      skip: ${{ steps.pick.outputs.skip }}
+    steps:
+      - name: 定下要上线的版本号
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_NOTE: ${{ inputs.note }}
+        run: |
+          set -euo pipefail
+          skip=false
+          tag="$INPUT_TAG"
+          note="$INPUT_NOTE"
+          if [ "$EVENT_NAME" = "release" ]; then
+            tag="$RELEASE_TAG"
+            note="Release 发布触发"
+            if [ "$RELEASE_PRERELEASE" = "true" ]; then
+              echo "预发布版本只构建镜像，不上线"
+              skip=true
+            fi
+          fi
+          if [ -z "$tag" ]; then
+            tag="$(gh api "repos/$REPOSITORY/releases/latest" -q .tag_name)"
+            note="手动触发：最新的正式发布"
+          fi
+          # 只认正式发布的版本号：v主.次.修，可带预发布后缀。其它写法在这里就停下，不会走到服务器那一步
+          if ! printf '%s' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+            echo "版本号的写法不对：$tag" >&2
+            exit 1
+          fi
+          {
+            echo "tag=$tag"
+            echo "skip=$skip"
+            echo "note=$note"
+          } >> "$GITHUB_OUTPUT"
+          echo "版本号：$tag；上线：$([ "$skip" = true ] && echo 否 || echo 是)"
+
+      - name: 取出这个版本的代码
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.pick.outputs.tag }}
+          persist-credentials: false
+
+      - name: 登录镜像仓库
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 构建并推送
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/liguiqi3/autobom:${{ steps.pick.outputs.tag }}
+          # 这个标签把镜像包与仓库关联起来：任务的 GITHUB_TOKEN 与线上服务器拉镜像都靠它
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha,scope=production
+          cache-to: type=gha,scope=production,mode=min
+
+  deploy:
+    name: 上线到服务器
+    needs: build
+    if: needs.build.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: 部署密钥与主机指纹
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$RUNNER_TEMP/ssh"
+          printf '%s\n' "$SSH_KEY" > "$RUNNER_TEMP/ssh/deploy_key"
+          chmod 600 "$RUNNER_TEMP/ssh/deploy_key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$RUNNER_TEMP/ssh/known_hosts"
+          chmod 600 "$RUNNER_TEMP/ssh/known_hosts"
+
+      - name: 备份、升级、健康核对
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          TAG: ${{ needs.build.outputs.tag }}
+          NOTE: ${{ needs.build.outputs.note }}
+          ACTOR: ${{ github.actor }}
+          JOB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          # 服务器那一侧只认「deploy --tag <版本号>」这一种命令；拉镜像用的凭据写在标准输入的第一行（JSON）。
+          # 这里用的是这一次运行的 GITHUB_TOKEN：只有读镜像的权限，任务结束就失效；服务器拉完就丢掉，不落盘。
+          payload="$(jq -cn \
+            --arg user "$ACTOR" \
+            --arg token "$JOB_TOKEN" \
+            --arg run "$RUN_URL" \
+            --arg note "$NOTE" \
+            '{registryUser: $user, registryToken: $token, runUrl: $run, note: $note}')"
+          printf '%s\n' "$payload" | ssh \
+            -i "$RUNNER_TEMP/ssh/deploy_key" \
+            -p "$DEPLOY_PORT" \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$RUNNER_TEMP/ssh/known_hosts" \
+            -o ConnectTimeout=20 \
+            -o ServerAliveInterval=30 \
+            -o IdentitiesOnly=yes \
+            "$DEPLOY_USER@$DEPLOY_HOST" "deploy --tag $TAG"
+          echo "上线完成：$TAG（$RUN_URL）"
+
+      - name: 清掉部署密钥
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/ssh"

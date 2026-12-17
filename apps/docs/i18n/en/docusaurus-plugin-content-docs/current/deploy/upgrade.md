@@ -46,6 +46,10 @@ Migrations may include data backfills. Every migration has been verified on an e
 
 A small release that only changes the patch number (`0.12.0` → `0.12.1`) usually contains no schema change, so you can roll back the code directly.
 
+### Upgrading through a pipeline {#upgrade-pipeline}
+
+The official site ([https://autobom.cn](https://autobom.cn)) upgrades automatically: when a Release is published in the public repository, `.github/workflows/deploy-production.yml` builds the image for that version, then backs up, upgrades and health-checks the server over SSH with a deploy key that can do nothing but deploy, rolling back if anything fails. To connect your own server the same way, follow `deploy/production/README.md` at the repository root to set up the entry script and deploy key on the server and the Actions secrets in the repository; an overview is in [Commits and releases](/contribute/commits-releases#auto-deploy). The manual upgrade (the two sections above) still works.
+
 ## Backup {#backup}
 
 Three things need to be backed up:

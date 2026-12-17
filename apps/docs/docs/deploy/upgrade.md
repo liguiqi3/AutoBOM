@@ -46,6 +46,10 @@ docker compose -f docker-compose.prod.yml --env-file .env.production up -d --bui
 
 只包含修订号的小版本（`0.12.0` → `0.12.1`）通常不含结构变更，可以直接回滚代码。
 
+### 用流水线自动升级 {#upgrade-pipeline}
+
+官方站点（[https://autobom.cn](https://autobom.cn)）的升级是自动的：公开仓库的 Release 一发布，`.github/workflows/deploy-production.yml` 就把这一版的镜像构建出来，再经一把只能上线的部署密钥 SSH 到服务器完成备份、升级与健康核对，没通过就回退。自己的团队想照着接入，按仓库根目录的 `deploy/production/README.md` 准备服务器上的入口脚本、部署密钥与仓库的 Actions 密钥即可；概述见[提交与发布](/contribute/commits-releases#auto-deploy)。手动升级（上面两小节）仍然可用。
+
 ## 备份 {#backup}
 
 需要备份的三样东西：

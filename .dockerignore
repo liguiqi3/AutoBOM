@@ -7,6 +7,8 @@
 .github
 .husky/_
 .local-infra
+# 自动上线的脚本只在服务器上用（见 deploy/production/README.md），不进镜像
+deploy
 **/test-results
 **/playwright-report
 **/coverage
