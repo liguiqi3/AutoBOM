@@ -1,10 +1,10 @@
 ---
 title: 数据模型与追溯链
-description: 58 个业务集合与 1 个全局配置按域分组、从原始文件到审计日志的追溯链、各实体的状态机、数据不变量、索引与迁移
+description: 60 个业务集合与 1 个全局配置按域分组、从原始文件到审计日志的追溯链、各实体的状态机、数据不变量、索引与迁移
 sidebar_position: 2
 ---
 
-AutoBOM 的数据都在 PostgreSQL 里，由 Payload CMS 的集合（collection）定义表结构与访问控制。截至 2026-12-13，业务代码里共定义 **58 个业务集合**：53 个直接写明 slug 的集合，加 5 个由工厂函数生成的 `staging-*` 暂存集合；它们全部定义在 `apps/web/src/modules/<业务域>/collections/` 下，`src/payload.config.ts` 只做汇总。此外还有 Payload 自带的 4 个内部集合与 1 个全局配置 `system-settings`。
+AutoBOM 的数据都在 PostgreSQL 里，由 Payload CMS 的集合（collection）定义表结构与访问控制。截至 2026-12-17，业务代码里共定义 **60 个业务集合**：55 个直接写明 slug 的集合，加 5 个由工厂函数生成的 `staging-*` 暂存集合；它们全部定义在 `apps/web/src/modules/<业务域>/collections/` 下，`src/payload.config.ts` 只做汇总。此外还有 Payload 自带的 4 个内部集合与 1 个全局配置 `system-settings`。
 
 设计上的核心要求是**可追溯**：任何一行匹配结果都能回答「来自哪份文件、哪次导入、用的哪个规则版本、谁确认的」；任何一份报价单都能回答「按哪天的价格与汇率算的、每一次计价时每一行是多少、谁在什么时候发布、导出过哪几份文件」。本页讲集合、关系、状态与不变量；模块怎么组织见[后端架构](/dev/backend)，队列怎么消化这些表见[队列与 Worker](/dev/queues)。
 
@@ -12,7 +12,7 @@ AutoBOM 的数据都在 PostgreSQL 里，由 Payload CMS 的集合（collection�
 
 三种口径不要混：
 
-- **业务集合 58 个**：53 个直接写名的 + 5 个 `staging-*`（`modules/conversion/collections/StagingRecords.ts` 的 `makeStagingCollection` 工厂生成，后台导航里隐藏）。
+- **业务集合 60 个**：55 个直接写名的 + 5 个 `staging-*`（`modules/conversion/collections/StagingRecords.ts` 的 `makeStagingCollection` 工厂生成，后台导航里隐藏）。
 - **Payload 内部集合 4 个**：`payload-kv`、`payload-locked-documents`、`payload-preferences`、`payload-migrations`，由 Payload 自建自管，业务代码不直接读写。
 - **全局配置 1 个**：`system-settings`（`modules/platform/globals/SystemSettings.ts`），站点名、复核时限默认值、保留期等系统级设置。
 
@@ -25,6 +25,8 @@ AutoBOM 的数据都在 PostgreSQL 里，由 Payload CMS 的集合（collection�
 | BOM | `bom-status-transitions` | 生命周期流转与冻结记录，只追加 | `bomFile`、`customer`、`actor`→users | `bom/collections/BomStatusTransitions.ts` |
 | BOM | `delivery-records` | 交付台账：每一次生成的交付包 | `bomFile`、`customer`、`project`、`exportTemplate`、`packageFile`→stored-files、`deliveredBy` | `bom/collections/DeliveryRecords.ts` |
 | BOM | `bom-export-templates` | 按客户或全局定义的自定义导出模板 | `customer`（可空） | `bom/collections/BomExportTemplates.ts` |
+| BOM | `compare-sessions` | 对比记录：做过取舍的一次对比（两个版本、一份 BOM 的转换前后、或两个上传的文件），记着两边的输入、当时的汇总、应定与已定的处数、进行中 / 已定稿；只由对比服务写 | `customer`、`baseBom`、`targetBom`、`bomFile`→bom-files（按类型用其一）、`leftFile`、`rightFile`→stored-files、`createdBy`、`finalizedBy`→users | `bom/collections/CompareSessions.ts` |
+| BOM | `compare-decisions` | 对比取舍：记录里每一处取舍（保留原始 / 确认更改 / 撤销），只追加；写出的复核结论按批次号与动作记在 `reviewBatchId` / `reviewAction` 上 | `session`→compare-sessions、`reverts`→compare-decisions（撤销时）、`customer`、`createdBy`→users | `bom/collections/CompareDecisions.ts` |
 | 转化 | `stored-files` | 对象存储里每个对象的唯一登记 | `uploadedBy`→users | `conversion/collections/StoredFiles.ts` |
 | 转化 | `import-jobs` | 导入任务：类型、状态、统计、错误、回滚过程 | `sourceFile`→stored-files、`triggeredBy`→users | `conversion/collections/ImportJobs.ts` |
 | 转化 | `staging-bom-rows` 等 5 个 | 暂存记录：原始与标准化数据并存，校验通过才进正式记录 | `importJob`、`sourceFile` | `conversion/collections/StagingRecords.ts` |
@@ -221,7 +223,7 @@ draft → issued → accepted | rejected
 
 1. **暂存先于正式**。不可信的解析行一律先落 `staging-*`：`rawPayload` 必填，`normalizedPayload` 与校验错误并存；校验通过才批量写正式记录。
 2. **匹配运行引用的规则版本写入后不再变化**。`matching-runs.ruleVersion` 在创建时写死，业务代码里没有改它的路径；匹配只读这一次运行指定的版本，规则包也按它加载一次。
-3. **不覆盖历史，只新增**。人工结论（`bom-row-reviews`）与行评论只追加，update / delete 对 REST 与后台表单全关；重跑新建运行与新候选，不改旧运行；报价单的历次导出都留在 `exportHistory`，不被后一次顶掉；发布前仿真的记录与逐行差异（`rule-simulations`、`rule-simulation-rows`）只由仿真服务新建与回填，create 与 update 对 REST 与后台表单全关；计价记录（`quotation-revisions`）只由生成与重新计价追加，三条路（新建、修改、删除）对 REST 与后台全关，报价单的明细被重新计价整份覆盖时，旧的那一份已经在记录里；审计只追加。
+3. **不覆盖历史，只新增**。人工结论（`bom-row-reviews`）与行评论只追加，update / delete 对 REST 与后台表单全关；重跑新建运行与新候选，不改旧运行；报价单的历次导出都留在 `exportHistory`，不被后一次顶掉；发布前仿真的记录与逐行差异（`rule-simulations`、`rule-simulation-rows`）只由仿真服务新建与回填，create 与 update 对 REST 与后台表单全关；计价记录（`quotation-revisions`）只由生成与重新计价追加，三条路（新建、修改、删除）对 REST 与后台全关，报价单的明细被重新计价整份覆盖时，旧的那一份已经在记录里；对比取舍（`compare-decisions`）只追加，改主意是再记一条「撤销」，三条路对 REST 与后台全关，对比记录（`compare-sessions`）的进度与状态只由对比服务改；审计只追加。
 4. **`stored-files.storageKey` 唯一**。它是对象与业务数据之间的唯一登记，业务记录只引用文件库、不直接认对象；删除前有依赖守卫（`requireNoDependents`）：还有 `bom-files.file` 引用的文件删不掉。
 5. **上传幂等靠内容哈希**。同一客户上传内容相同的文件只对应一份 BOM（按 `sha256` + 客户查重），任务记录上留 `sourceHash`；队列任务的 ID 规则见[队列与 Worker](/dev/queues)。
 6. **审计只追加**。`audit-logs` 的 create 之外一律关闭；快照写入前脱敏，口令、哈希、会话不落审计。
@@ -245,7 +247,7 @@ draft → issued → accepted | rejected
 
 ## 迁移 {#migrations}
 
-- **位置与命名**：`apps/web/src/migrations/`，`index.ts` 里登记了 52 条迁移（2026-12-13），目录里是 52 个迁移文件与 3 份 Payload 生成的结构快照（`.json`）。Payload 生成的结构迁移形如 `20260915_171949.ts` 并带同名 `.json` 逻辑快照；数据迁移（`*_data.ts`、`20261125_013500_backfill_import_job_params.ts`）与手写的特殊迁移（`add-trgm-indexes.ts`、`sanitize-audit-secrets.ts`、`20261210_110000_rule_simulation_truth_rows.ts`、`20261211_010000_request_errors.ts`、`20261211_020000_material_change_request_previous.ts`、`20261213_020000_bom_sub_bom_and_quotation_levels.ts`）用语义名。
+- **位置与命名**：`apps/web/src/migrations/`，`index.ts` 里登记了 53 条迁移（2026-12-17），目录里是 53 个迁移文件与 3 份 Payload 生成的结构快照（`.json`）。Payload 生成的结构迁移形如 `20260915_171949.ts` 并带同名 `.json` 逻辑快照；数据迁移（`*_data.ts`、`20261125_013500_backfill_import_job_params.ts`）与手写的特殊迁移（`add-trgm-indexes.ts`、`sanitize-audit-secrets.ts`、`20261210_110000_rule_simulation_truth_rows.ts`、`20261211_010000_request_errors.ts`、`20261211_020000_material_change_request_previous.ts`、`20261213_020000_bom_sub_bom_and_quotation_levels.ts`、`20261217_010000_compare_sessions_and_decisions.ts`）用语义名。
 - **执行**：`pnpm migrate`（根 `package.json` 转到 apps/web 的 `scripts/migrate.ts`）。人在交互终端里跑会先弹确认；非交互终端（CI、脚本）自动带 `--force`。执行完成后脚本会整理迁移批次号（`lib/db/migrationBatches.ts`），否则 `migrate:down` 会一次退掉此后的全部迁移。生成新迁移用 `pnpm migrate:create`。
 - **结构推送的口子收得很窄**：`PAYLOAD_DB_PUSH=true` 只在连接串指向名字以 `_push` 结尾的一次性库时生效（`lib/env.ts` 的 `schemaPushEnabled`），其余情况启动时告警并忽略。生产环境一律走迁移。
 - **数据库要事先建好**：适配器配了 `disableCreateDatabase: true`——Payload 默认「连不上就自己建空库」被关掉，连接串里库名写错时启动直接失败，不会静默把表结构推进一个空库。

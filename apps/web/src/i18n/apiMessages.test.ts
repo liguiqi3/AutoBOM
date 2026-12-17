@@ -9,7 +9,7 @@ import { PERMISSIONS, permissionCatalog } from '@/lib/access/permissions'
 import { SECOND_FACTOR_MESSAGES } from '@/lib/auth/secondFactor'
 import { L, labelText } from '@/lib/payload/labels'
 import { AUTH_LIMIT_MESSAGES } from '@/lib/security/rateLimit'
-import { BOM_LOCK_MESSAGES, COMPARE_FILE_MESSAGES, LIFECYCLE_MESSAGES, LIFECYCLE_NOTE_MAX } from '@/modules/bom'
+import { BOM_LOCK_MESSAGES, COMPARE_FILE_MESSAGES, COMPARE_SESSION_MESSAGES, LIFECYCLE_MESSAGES, LIFECYCLE_NOTE_MAX } from '@/modules/bom'
 
 import { localizeApiMessage } from './apiMessages'
 import { API_MESSAGES_FOUR, API_PATTERN_FOUR } from './apiMessagesFour'
@@ -800,6 +800,74 @@ describe('接口报错本地化', () => {
       }
     }
     expect(problems, 'COMPARE_FILE_MESSAGES').toEqual([])
+  })
+
+  // 对比记录与逐行的取舍（清单第 191 节）：modules/bom/services/compareSessions.ts 的 COMPARE_SESSION_MESSAGES 经
+  // api/bom/compare/sessions 下的八个接口回给调用方。带数量的两句（还有几处没定、几行待定）按正则登记，数量是 1 时英、法、德取单数
+  it('对比记录的原因：五种语言都取得到，带数量的两句在数量是 1 时取单数', () => {
+    const english: Record<keyof typeof COMPARE_SESSION_MESSAGES, string> = {
+      SIGN_IN_REQUIRED: 'Please sign in first.',
+      READ_DENIED: 'This account does not hold the “BOM: view” permission.',
+      NOT_FOUND: 'The compare record does not exist or cannot be accessed.',
+      BAD_INPUT: 'The decision is not valid. Please refresh the page and try again.',
+      FINALIZED: 'This compare record is finalized and can no longer be changed.',
+      BOM_MISSING: 'The BOM this compare record refers to no longer exists; the record can only be viewed.',
+      UNDECIDED_LEFT: '{n} difference{s} left to decide; the record cannot be finalized yet.',
+      ROW_OPEN_LEFT: '{n} row{s} of this BOM still open; the record cannot be finalized yet.',
+      ROW_NOT_DECIDABLE: 'This row needs no decision.',
+      BASE_UNDECIDED: 'The old version has no decision on this row, so there is nothing to carry over.',
+      CARRY_FAILED:
+        'This row could not be carried over: the material confirmed in the old version has no match in the new version, or the new version already has a decision on this row; handle it on the review page.',
+      TARGET_DECIDED: 'The new version already has a decision on this row; to follow the old version, reopen it on the review page first.',
+      NO_CANDIDATE: 'The new version has no candidate on this row; bind a material by hand on the review page.',
+      NO_CANDIDATE_CONVERSION:
+        'This row has no candidate: keeping the original part can be decided here; to swap the part, bind a material by hand on the review page.',
+      TIED: 'The top candidates of this row are tied; pick one on the review page first.',
+      NOT_CURRENT: 'A newer decision has been made on this difference since; this one can no longer be undone.',
+      NOT_FILES: 'Only a compare record of two uploaded files can export a merged result.',
+      FILE_MISSING: 'The files this compare record refers to are no longer in the object storage; export is not possible.',
+    }
+    // 常量里的每一种原因都在上面的表里（新增一种原因时这里先报出来）
+    expect(Object.keys(COMPARE_SESSION_MESSAGES).sort()).toEqual(Object.keys(english).sort())
+    // 带数量的两句：数量是 1 与 3 时各语言的整句（法文、德文连动词或名词的词尾也跟着变）
+    const counted: Partial<Record<keyof typeof COMPARE_SESSION_MESSAGES, Record<'ja' | 'en' | 'fr' | 'de' | 'ko', [string, string]>>> = {
+      UNDECIDED_LEFT: {
+        ja: ['未判断の差分が 1 件あるため、確定できません。', '未判断の差分が 3 件あるため、確定できません。'],
+        en: ['1 difference left to decide; the record cannot be finalized yet.', '3 differences left to decide; the record cannot be finalized yet.'],
+        fr: ["1 différence reste à décider ; l'enregistrement ne peut pas encore être finalisé.", "3 différences restent à décider ; l'enregistrement ne peut pas encore être finalisé."],
+        de: ['Noch 1 Stelle offen; der Eintrag kann noch nicht finalisiert werden.', 'Noch 3 Stellen offen; der Eintrag kann noch nicht finalisiert werden.'],
+        ko: ['결정하지 않은 차이가 1건 있어 확정할 수 없습니다.', '결정하지 않은 차이가 3건 있어 확정할 수 없습니다.'],
+      },
+      ROW_OPEN_LEFT: {
+        ja: ['この BOM には未判断の行が 1 行あるため、確定できません。', 'この BOM には未判断の行が 3 行あるため、確定できません。'],
+        en: ['1 row of this BOM still open; the record cannot be finalized yet.', '3 rows of this BOM still open; the record cannot be finalized yet.'],
+        fr: ["1 ligne de ce BOM reste ouverte ; l'enregistrement ne peut pas encore être finalisé.", "3 lignes de ce BOM restent ouvertes ; l'enregistrement ne peut pas encore être finalisé."],
+        de: ['1 Zeile dieses BOM ist noch offen; der Eintrag kann noch nicht finalisiert werden.', '3 Zeilen dieses BOM sind noch offen; der Eintrag kann noch nicht finalisiert werden.'],
+        ko: ['이 BOM에 미정 행이 1개 있어 확정할 수 없습니다.', '이 BOM에 미정 행이 3개 있어 확정할 수 없습니다.'],
+      },
+    }
+    const problems: string[] = []
+    for (const [code, message] of Object.entries(COMPARE_SESSION_MESSAGES) as Array<[keyof typeof COMPARE_SESSION_MESSAGES, string]>) {
+      const oneAndMany = counted[code]
+      if (oneAndMany) {
+        for (const [locale, [one, many]] of Object.entries(oneAndMany) as Array<[keyof typeof oneAndMany, [string, string]]>) {
+          expect(localizeApiMessage(message.replace('{n}', '1'), locale).text, `${code} ${locale} 数量 1`).toBe(one)
+          expect(localizeApiMessage(message.replace('{n}', '3'), locale).text, `${code} ${locale} 数量 3`).toBe(many)
+        }
+        continue
+      }
+      if (localizeApiMessage(message, 'zh').text !== message) problems.push(`zh 原文变了  ${message}`)
+      const en = localizeApiMessage(message, 'en')
+      if (!en.localized || en.text !== english[code]) problems.push(`en  ${message}
+      得到 ${en.text}`)
+      for (const locale of ['ja', 'fr', 'de', 'ko'] as const) {
+        const result = localizeApiMessage(message, locale)
+        if (!result.localized || result.text === message) problems.push(`${locale} 没有取到  ${message}`)
+        if (locale !== 'ja' && /[\u3400-\u9fff]/.test(result.text)) problems.push(`${locale} 译文里有汉字  ${message}
+      ${result.text}`)
+      }
+    }
+    expect(problems, 'COMPARE_SESSION_MESSAGES').toEqual([])
   })
 
   // 多级 BOM（清单第 164 节）：设置子 BOM 的入口、子 BOM 还不能报价的四种原因，与取自常量的 BOM 写锁三句

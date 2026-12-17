@@ -39,19 +39,25 @@
   border-radius: 10px;
 }
 
-/* 表格：桌面端撑满正文列宽；窄屏下在自己的容器里横向滚动，不撑宽页面 */
-.markdown table {
+/* 表格：每张表外面包着一层可以横向滚动的容器（theme/MDXComponents.tsx）。
+   比正文列窄的表撑满列宽；比它宽的（列多的权限表、接口表、配置表）在自己里面横向滚动，
+   不撑宽页面，也不压到两侧的目录。2026-12-17 之前桌面宽度下表格直接铺开，列多的表会伸出正文列、盖住目录 */
+.markdown .table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.markdown .table-wrap > table {
   display: table;
   width: 100%;
 }
 
-@media (max-width: 996px) {
-  .markdown table {
-    display: block;
-    max-width: 100%;
-    overflow-x: auto;
-    width: auto;
-  }
+/* 不是从 Markdown 来、没有被包住的表（组件里直接写的）照 Infima 的默认做法：自己横向滚动 */
+.markdown :not(.table-wrap) > table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 /* 首页的特性卡片 */

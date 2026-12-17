@@ -25,7 +25,7 @@ The sidebar is organized in four groups, and **the entries change with the permi
 | Group | Entries | Who can see them |
 | --- | --- | --- |
 | Workbench | Overview, BOM Conversion | All signed-in users |
-| Workbench | [BOM compare](/user-guide/bom-detail#version-compare) | Users holding the **BOM: view** permission point (all four built-in roles) |
+| Workbench | [BOM compare](/user-guide/bom-detail#version-compare), [Compare records](/user-guide/bom-detail#compare-records) | Users holding the **BOM: view** permission point (all four built-in roles) |
 | Workbench | [Review Queue](/user-guide/review-queue), [Matching Runs](/user-guide/matching-runs), [Reports and delivery ledger](/user-guide/deliveries-reports) | Users holding the **BOM: view** permission point (all four built-in roles) |
 | Workbench | [Material Search](/user-guide/materials) | Users holding the **Materials: view** permission point (all four built-in roles) |
 | Workbench | [Projects](/user-guide/projects) | Users holding the **Customers: view** permission point |

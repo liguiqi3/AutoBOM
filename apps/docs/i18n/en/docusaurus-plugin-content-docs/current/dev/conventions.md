@@ -60,6 +60,7 @@ When an end-to-end test creates its own browser context or API client, pass `cli
 ```bash
 pnpm typecheck                      # Type checking
 pnpm lint                           # ESLint
+pnpm secrets:check                  # Secrets and sensitive data (the same check CI runs; no database needed)
 pnpm --dir apps/web test:int        # Unit + integration (the database, Redis and object storage in .env must be available)
 pnpm --dir apps/web test:ci         # The same with coverage (this is what CI runs)
 pnpm --dir apps/web verify:fixtures # Importer regression against the historical samples, no database needed

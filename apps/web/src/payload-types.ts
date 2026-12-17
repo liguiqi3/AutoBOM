@@ -71,6 +71,8 @@ export interface Config {
     'bom-rows': BomRow;
     'bom-status-transitions': BomStatusTransition;
     'delivery-records': DeliveryRecord;
+    'compare-sessions': CompareSession;
+    'compare-decisions': CompareDecision;
     'import-jobs': ImportJob;
     'matching-runs': MatchingRun;
     'matching-candidates': MatchingCandidate;
@@ -136,6 +138,8 @@ export interface Config {
     'bom-rows': BomRowsSelect<false> | BomRowsSelect<true>;
     'bom-status-transitions': BomStatusTransitionsSelect<false> | BomStatusTransitionsSelect<true>;
     'delivery-records': DeliveryRecordsSelect<false> | DeliveryRecordsSelect<true>;
+    'compare-sessions': CompareSessionsSelect<false> | CompareSessionsSelect<true>;
+    'compare-decisions': CompareDecisionsSelect<false> | CompareDecisionsSelect<true>;
     'import-jobs': ImportJobsSelect<false> | ImportJobsSelect<true>;
     'matching-runs': MatchingRunsSelect<false> | MatchingRunsSelect<true>;
     'matching-candidates': MatchingCandidatesSelect<false> | MatchingCandidatesSelect<true>;
@@ -758,6 +762,61 @@ export interface DeliveryRecord {
   recipient?: string | null;
   notes?: string | null;
   deliveredAt: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "compare-sessions".
+ */
+export interface CompareSession {
+  id: string;
+  title: string;
+  kind: 'version' | 'conversion' | 'files';
+  status: 'open' | 'finalized';
+  customer?: (string | null) | Customer;
+  baseBom?: (string | null) | BomFile;
+  targetBom?: (string | null) | BomFile;
+  bomFile?: (string | null) | BomFile;
+  leftFile?: (string | null) | StoredFile;
+  rightFile?: (string | null) | StoredFile;
+  snapshot?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  toDecide?: number | null;
+  decided?: number | null;
+  createdBy: string | User;
+  finalizedBy?: (string | null) | User;
+  finalizedAt?: string | null;
+  note?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "compare-decisions".
+ */
+export interface CompareDecision {
+  id: string;
+  session: string | CompareSession;
+  rowKey: string;
+  rowKind?: string | null;
+  choice: 'keep' | 'accept' | 'revert';
+  origin?: ('manual' | 'carry' | 'batch') | null;
+  baseRowId?: string | null;
+  targetRowId?: string | null;
+  reviewBatchId?: string | null;
+  reviewAction?: string | null;
+  reverts?: (string | null) | CompareDecision;
+  comment?: string | null;
+  customer?: (string | null) | Customer;
+  createdBy: string | User;
   updatedAt: string;
   createdAt: string;
 }
@@ -2380,6 +2439,14 @@ export interface PayloadLockedDocument {
         value: string | DeliveryRecord;
       } | null)
     | ({
+        relationTo: 'compare-sessions';
+        value: string | CompareSession;
+      } | null)
+    | ({
+        relationTo: 'compare-decisions';
+        value: string | CompareDecision;
+      } | null)
+    | ({
         relationTo: 'import-jobs';
         value: string | ImportJob;
       } | null)
@@ -2741,6 +2808,51 @@ export interface DeliveryRecordsSelect<T extends boolean = true> {
   recipient?: T;
   notes?: T;
   deliveredAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "compare-sessions_select".
+ */
+export interface CompareSessionsSelect<T extends boolean = true> {
+  title?: T;
+  kind?: T;
+  status?: T;
+  customer?: T;
+  baseBom?: T;
+  targetBom?: T;
+  bomFile?: T;
+  leftFile?: T;
+  rightFile?: T;
+  snapshot?: T;
+  toDecide?: T;
+  decided?: T;
+  createdBy?: T;
+  finalizedBy?: T;
+  finalizedAt?: T;
+  note?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "compare-decisions_select".
+ */
+export interface CompareDecisionsSelect<T extends boolean = true> {
+  session?: T;
+  rowKey?: T;
+  rowKind?: T;
+  choice?: T;
+  origin?: T;
+  baseRowId?: T;
+  targetRowId?: T;
+  reviewBatchId?: T;
+  reviewAction?: T;
+  reverts?: T;
+  comment?: T;
+  customer?: T;
+  createdBy?: T;
   updatedAt?: T;
   createdAt?: T;
 }

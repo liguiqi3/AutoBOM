@@ -88,7 +88,7 @@ flowchart LR
 
 ### 流水线没有运行时在本机发布 {#local-release}
 
-持续集成有时跑不起来（例如 Actions 的额度或账单问题）。这时维护人可以在本机执行**同一套** semantic-release，产物与流水线产生的完全一样。v1.0.0、v2.0.0、v2.1.0、v2.2.0、v2.3.0、v2.4.0、v2.4.1、v2.5.0、v2.6.0、v2.7.0、v2.8.0、v2.9.0、v2.10.0、v2.11.0、v2.12.0、v2.13.0、v2.14.0、v2.14.1、v2.15.0、v2.16.0、v2.17.0、v2.18.0、v2.19.0 与 v2.19.1 都是这样发布的。步骤：
+持续集成有时跑不起来（例如 Actions 的额度或账单问题）。这时维护人可以在本机执行**同一套** semantic-release，产物与流水线产生的完全一样。v1.0.0、v2.0.0、v2.1.0、v2.2.0、v2.3.0、v2.4.0、v2.4.1、v2.5.0、v2.6.0、v2.7.0、v2.8.0、v2.9.0、v2.10.0、v2.11.0、v2.12.0、v2.13.0、v2.14.0、v2.14.1、v2.15.0、v2.16.0、v2.17.0、v2.18.0、v2.19.0、v2.19.1 与 v2.20.0 都是这样发布的。步骤：
 
 1. 确认 `main` 上的提交都已经在本地验证过（按[持续集成](/contribute/ci)一页的本地检查清单跑完）。
 2. 把 `main` 推送到远端。工具要求本地分支头与远端一致，否则会提示本地分支落后于远端，并且不发版。
@@ -109,6 +109,18 @@ GH_TOKEN=$(gh auth token) pnpm exec semantic-release --no-ci --repositoryUrl git
 5. 执行后 `git fetch origin` 同步跟踪分支，再用 `git ls-remote --tags origin` 与 `gh release view` 核对标签与 Release。
 
 几点要知道：`GH_TOKEN` 只用于调用 GitHub 接口，git 推送走 SSH，所以 `--repositoryUrl` 要给 SSH 地址；发布提交的作者是 `semantic-release-bot`（流水线上是 `github-actions[bot]`）；更新日志标题里的日期按 UTC 记；流水线里的检查（质量、测试、镜像、Odoo）这一次没有在 GitHub 上运行，发布说明里要如实写明。
+
+**SSH 时通时断的时候可以改走 HTTPS**（v2.20.0 就是这样发布的：那天夜里到 GitHub 的 SSH 连接十次里有三四次卡在密钥交换那一步，连上之后的操作也会停住，而 HTTPS 一直是稳的）。`--repositoryUrl` 换成 HTTPS 地址，凭据交给 GitHub 命令行工具自带的助手在进程内提供（不落盘、不弹窗），其余不变：
+
+```bash
+export GIT_CONFIG_COUNT=2
+export GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0=
+export GIT_CONFIG_KEY_1=credential.helper GIT_CONFIG_VALUE_1='!gh auth git-credential'
+export GCM_INTERACTIVE=never GIT_TERMINAL_PROMPT=0
+GH_TOKEN=$(gh auth token) pnpm exec semantic-release --no-ci --repositoryUrl https://github.com/liguiqi3/AutoBOM.git
+```
+
+先连测再决定走哪条：SSH 的 22 与 443 两个端口各连六次都通，就走 SSH；时通时断的先等它恢复，等不到再走 HTTPS——走之前确认 `git ls-remote` 用 HTTPS 连几次都稳、`gh api` 也通。
 
 ## 正式发布之后自动上线 {#auto-deploy}
 
@@ -135,7 +147,7 @@ pnpm commitlint -- --from HEAD~3        # 检查最近三条提交
 echo "feat: something" | pnpm commitlint   # 检查一条信息
 ```
 
-`pnpm install` 之后，Git 的 `commit-msg` 钩子（husky）会自动做这项检查。
+`pnpm install` 之后，Git 的 `commit-msg` 钩子（husky）会自动做这项检查。同时启用的 `pre-commit` 钩子会查暂存的改动里有没有密钥、登录凭据与不该入库的文件（规则见[持续集成](/contribute/ci)的「密钥与敏感信息检查」）；确有理由的例外用 `git commit --no-verify`。
 
 ## 相关页面 {#next}
 

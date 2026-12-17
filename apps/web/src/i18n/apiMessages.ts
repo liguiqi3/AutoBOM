@@ -519,6 +519,21 @@ const exact: Record<string, string> = {
   "这个文件打不开，请确认是有效的 Excel 文件。": "This file cannot be opened. Make sure it is a valid Excel file.",
   "还有差异没定：每一处先选「保留左侧」或「采用右侧」再导出。": "Some differences are still undecided: choose \"Keep left\" or \"Take right\" for each one before exporting.",
   "取舍数据不合法，请刷新页面重新选择。": "The choices are not valid. Please refresh the page and choose again.",
+    // 对比记录与逐行的取舍（清单第 191 节）：打开、取舍、撤销、定稿与导出的原因
+    "对比记录不存在或无权访问。": "The compare record does not exist or cannot be accessed.",
+    "取舍数据不合法：请刷新页面重试。": "The decision is not valid. Please refresh the page and try again.",
+    "这份对比记录已经定稿，不能再改动。": "This compare record is finalized and can no longer be changed.",
+    "这份对比记录引用的 BOM 已经不在了，只能查看。": "The BOM this compare record refers to no longer exists; the record can only be viewed.",
+    "这一行不需要取舍。": "This row needs no decision.",
+    "旧版这一行还没有结论，没有可以沿用的。": "The old version has no decision on this row, so there is nothing to carry over.",
+    "这一行没有沿用成：旧版确认的物料在新版里对不上，或新版这一行已经有了结论；请到复核页处理。": "This row could not be carried over: the material confirmed in the old version has no match in the new version, or the new version already has a decision on this row; handle it on the review page.",
+    "新版这一行已经有结论；要按旧版来，先在复核页重新打开。": "The new version already has a decision on this row; to follow the old version, reopen it on the review page first.",
+    "新版这一行没有候选，请到复核页手工绑定物料。": "The new version has no candidate on this row; bind a material by hand on the review page.",
+    "这一行没有候选：保留原厂可以直接取舍，换料请到复核页手工绑定。": "This row has no candidate: keeping the original part can be decided here; to swap the part, bind a material by hand on the review page.",
+    "这一行的首选是并列的，请先在复核页挑一只。": "The top candidates of this row are tied; pick one on the review page first.",
+    "这一处之后已经有了新的取舍，不能撤销这一条。": "A newer decision has been made on this difference since; this one can no longer be undone.",
+    "只有两个上传文件的对比记录能导出合并结果。": "Only a compare record of two uploaded files can export a merged result.",
+    "这份对比记录引用的文件已经不在对象存储里，导出不了。": "The files this compare record refers to are no longer in the object storage; export is not possible.",
 }
 
 // 客户偏好的两项字段（modules/customers/collections/Customers.ts 的 checks）：原因里点名的是它们，按语言换成后台字段叫法表里的写法
@@ -673,6 +688,9 @@ const patterns: Array<{ pattern: RegExp; text: string | ((groups: string[], loca
   { pattern: /^子 BOM「(.+)」不属于这个客户，不能报价。$/, text: 'Sub-BOM “{0}” does not belong to this customer, so it cannot be quoted.' },
   { pattern: /^子 BOM 的引用形成了循环（(.+)），不能报价。$/, text: 'The sub-BOM references form a cycle ({0}), so the quotation cannot be built.' },
   { pattern: /^子 BOM 的层级超过 (\d+) 层，不能报价。$/, text: 'Sub-BOMs are nested more than {0} level{+s} deep, so the quotation cannot be built.' },
+  // 对比记录定稿时还有没定的（清单第 191 节）：处数与行数
+  { pattern: /^还有 (\d+) 处没定，不能定稿。$/, text: '{0} difference{+s} left to decide; the record cannot be finalized yet.' },
+  { pattern: /^这份 BOM 还有 (\d+) 行待定，不能定稿。$/, text: '{0} row{+s} of this BOM still open; the record cannot be finalized yet.' },
 ]
 
 const isChinese = (message: string) => /[\u3400-\u9fff]/.test(message)

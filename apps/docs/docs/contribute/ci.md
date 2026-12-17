@@ -34,6 +34,7 @@ flowchart LR
 | 类型检查 | `pnpm typecheck`、`pnpm --dir apps/docs typecheck` | TypeScript 严格模式下的类型错误（应用与文档站） |
 | 提交信息规范 | `commitlint` | PR 标题符合 Conventional Commits。squash 合并时标题就是提交信息，而它决定版本号 |
 | 代码规范 | `pnpm lint` | ESLint 错误（存量警告不计失败） |
+| 密钥与敏感信息检查 | `pnpm secrets:check` | 全部跟踪文件里有没有密钥、登录凭据与不该入库的文件（环境文件、私钥、抓包、数据库转储）；本机放了说法词表时再查会进公开仓库的文件里不该有的说法（词表不进仓库，公开仓库的克隆里不查这一类）。规则在 `scripts/secrets-check.mjs`，与提交前的钩子是同一份；**不需要数据库** |
 | 导入器夹具回归 | `pnpm verify:fixtures` | 导入器对历史 BOM 样本的解析结果没有变化，以及源码里的单元测试。**不需要数据库** |
 | Odoo 插件离线检查 | `python3 -I integrations/odoo/tests/test_connector_payload.py`（连同 Python 编译与 XML 良构检查） | Odoo 插件发给 AutoBOM 的请求内容与幂等键。只用标准库、不启动 Odoo；真实 Odoo 里的安装与推送见下面的 `odoo` 作业 |
 | 文档站构建 | `pnpm docs:build` | 文档里的链接、MDX、Mermaid 图是否正确；**死链会让构建失败** |
@@ -165,6 +166,7 @@ gh run view <运行编号> --json jobs       # 每个作业的结论与步骤数
 
 ```bash
 pnpm typecheck && pnpm --dir apps/docs typecheck && pnpm lint
+pnpm secrets:check                        # 密钥与敏感信息，不需要数据库
 pnpm verify:fixtures                        # 不需要数据库
 pnpm docs:build && pnpm build               # 不需要数据库
 pnpm migrate                                # 需要数据库

@@ -2,16 +2,17 @@ import { headers as getHeaders } from 'next/headers'
 import { mkdtemp, rm, writeFile } from 'fs/promises'
 import os from 'os'
 import path from 'path'
+import { z } from 'zod'
 
 import { isSupportedWorkbookExtension, workbookExtensionLabel } from '@autobom/importers/shared/workbook-support'
 
 import { localeOfRequest } from '@/i18n/server'
 import { can, deniedMessage } from '@/lib/access/policy'
 import { getPayloadClient } from '@/lib/payload'
-import { handleRouteError, jsonError } from '@/lib/utils/http'
+import { handleRouteError, jsonError, parseRequestJSON } from '@/lib/utils/http'
 import { PublicError } from '@/lib/utils/errors'
 import { recordAudit } from '@/modules/platform'
-import { CompareFileError, createCompareFilesWorkbook, diffCompareFiles, parseCompareFile } from '@/modules/bom'
+import { CompareFileError, createCompareFilesWorkbook, diffCompareFiles, exportFilesSession, parseCompareFile } from '@/modules/bom'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -19,9 +20,11 @@ export const maxDuration = 60
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const maxBytes = Number(process.env.BOM_UPLOAD_MAX_BYTES || 50 * 1024 * 1024)
 const BAD_CHOICES = '取舍数据不合法，请刷新页面重新选择。'
+const sessionIdSchema = z.object({ sessionId: z.string().min(1) })
 
-// 两个上传文件对比之后的合并结果导出（清单第 188 节）：POST /api/bom/compare/files/export，
-// 还是那两个文件（left、right）加上页面上定好的取舍（decisions，JSON：行标识 → base 保留左侧 / target 采用右侧）。
+// 两个上传文件对比之后的合并结果导出（清单第 188 节）：POST /api/bom/compare/files/export，两种请求：
+//   JSON { sessionId }（清单第 191 节）：按对比记录里保存的两个文件与取舍合并；
+//   multipart：还是那两个文件（left、right）加上页面上定好的取舍（decisions，JSON：行标识 → base 保留左侧 / target 采用右侧）。
 // 服务器把两个文件再解析一遍、用核心包的同一个函数合并，所以导出的就是页面上算的那一份；还有没定的差异时拒绝
 export const POST = async (request: Request) => {
   let tempDir = ''
@@ -31,6 +34,35 @@ export const POST = async (request: Request) => {
     if (!auth.user) return jsonError('请先登录后再导出对比结果。', 401)
     if (!can(auth.user, 'bom.import')) return jsonError(deniedMessage('bom.import'), 403)
     if (!can(auth.user, 'bom.export')) return jsonError(deniedMessage('bom.export'), 403)
+
+    if ((request.headers.get('content-type') || '').includes('application/json')) {
+      const parsed = sessionIdSchema.safeParse(await parseRequestJSON(request))
+      if (!parsed.success) return jsonError('请求参数不合法。', 422, parsed.error.flatten())
+      const exported = await exportFilesSession(payload, { sessionId: parsed.data.sessionId, user: auth.user, locale: await localeOfRequest(request) })
+      await recordAudit(payload, {
+        actor: String(auth.user.id),
+        module: 'export',
+        action: 'export_bom_compare_files',
+        targetType: 'compare-sessions',
+        targetId: parsed.data.sessionId,
+        afterData: {
+          leftFile: exported.leftName,
+          rightFile: exported.rightName,
+          leftRows: exported.leftRows,
+          rightRows: exported.rightRows,
+          differences: exported.differences,
+          filename: exported.filename,
+        },
+      })
+      return new Response(new Uint8Array(exported.buffer), {
+        status: 200,
+        headers: {
+          'Content-Type': XLSX,
+          'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(exported.filename)}`,
+          'Cache-Control': 'no-store',
+        },
+      })
+    }
 
     const formData = await request.formData()
     const left = formData.get('left')

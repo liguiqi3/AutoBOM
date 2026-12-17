@@ -27,6 +27,8 @@ const navGroups: Array<{ labelKey: string; items: NavItem[] }> = [
       ['nav.bomImport', '/bom-import', 'any', 'upload'],
       // 类 Git Diff 的 BOM 对比（换版对比、转换对比、两个文件的对比）：清单第 190 节起是侧栏里的一级入口
       ['nav.bomCompare', '/bom/compare', ['bom.read'], 'compare'],
+      // 对比记录（清单第 191 节）：三个对比页上做过取舍的对比都在这里，定稿的也能重新打开
+      ['nav.bomCompareSessions', '/bom/compare/sessions', ['bom.read'], 'compare'],
       ['nav.materials', '/materials', ['materials.read'], 'database'],
       ['nav.matchingRuns', '/matching-runs', ['bom.read'], 'target'],
       // 项目与客户偏好（阶段 5 N5-01）：按客户范围管理项目主线与默认偏好
@@ -87,7 +89,10 @@ function isActive(pathname: string, href: string, visible: ReadonlySet<string>):
   if (pathname.startsWith(JOB_DETAIL_PREFIX)) {
     return href === (visible.has(ADMIN_ROUTES.importJobs) ? ADMIN_ROUTES.importJobs : '/bom-import')
   }
-  return pathname === href || pathname.startsWith(`${href}/`)
+  if (pathname === href) return true
+  if (!pathname.startsWith(`${href}/`)) return false
+  // 两个入口是前后缀（BOM 对比 /bom/compare 与对比记录 /bom/compare/sessions）：当前页归更长的那个
+  return ![...visible].some((other) => other.length > href.length && (pathname === other || pathname.startsWith(`${other}/`)))
 }
 
 export const SidebarNav = ({ user }: { user?: NavUser }) => {
@@ -117,7 +122,9 @@ export const SidebarNav = ({ user }: { user?: NavUser }) => {
 }
 
 // 路径 → 词典键（详情页文案）
+// 前缀长的排在前面：先匹配到的算。对比记录的路径以对比页的路径开头，要排在它前面
 const detailTitles: Array<[prefix: string, key: string]> = [
+  ['/bom/compare/sessions', 'nav.bomCompareSessions'],
   ['/bom/compare', 'page.bomCompare.title'],
   ['/bom/merge', 'page.bomMerge.title'],
   ['/bom/', 'breadcrumb.bomDetail'],

@@ -66,6 +66,16 @@ export {
 } from '@autobom/core'
 export type { BomDiffEntry, BomDiffResult, BomDiffSummary } from '@autobom/core'
 export type { CompareFileMeta, CompareFileParse } from './services/fileCompare'
+// 对比记录与逐行的取舍（清单第 191 节）：页面用的只有类型，写入都在服务端
+export type {
+  CompareChoice,
+  CompareDecisionChoice,
+  CompareDecisionView,
+  CompareKind,
+  CompareSessionListItem,
+  CompareSessionView,
+  CompareStatus,
+} from './services/compareSessions'
 export type { ImportProfileView } from './services/importProfiles'
 export {
   EXPORT_ALIGNMENTS,

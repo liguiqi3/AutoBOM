@@ -202,7 +202,7 @@ import { AppLink } from '@site/src/components/AppLink';
 | 复核 | `review_claim`、`review_assign`、`review_release`、`review_triage`（复核队列的领取、分派、释放、分诊） |
 | 导出 | `export_bom_result`、`download_file` |
 | 规则 | `create_draft`、`publish`、`archive`，以及规则、真值表、个人规则的增删改 |
-| BOM | `bom_deliver`、`bom_reopen_delivery`、`bom_archive`、`bom_unarchive`、`bom_freeze`、`bom_unfreeze`、`merge_boms`、`split_bom`；外部系统同步 `sync_odoo_bom`、`sync_jira_issue`、`publish_confluence_page`、`sync_external_all`、`sync_external_auto`、`retry_external_auto_sync` |
+| BOM | `bom_deliver`、`bom_reopen_delivery`、`bom_archive`、`bom_unarchive`、`bom_freeze`、`bom_unfreeze`、`merge_boms`、`split_bom`；对比记录 `compare_session_create`、`compare_decide`、`compare_revert`、`compare_finalize`；外部系统同步 `sync_odoo_bom`、`sync_jira_issue`、`publish_confluence_page`、`sync_external_all`、`sync_external_auto`、`retry_external_auto_sync` |
 | BOM 转化 | `import_profile_*`、`export_template_*`、`matching_profile_*`、`conversion_profile_*`（导入 / 导出模板 / 匹配 / 转化方案的增删改）、`create_delivery_package`、`run_scheduled_report`、`api_v1_upload_bom`、`api_v1_convert_bom`、`api_v1_convert_async` |
 | 系统 | `update_system_settings`、`retry_queue_job`、`remove_queue_job`、`flush_job_outbox`、`test_im_channel`、`create_api_key`、`revoke_api_key`、`update_api_key_quota`、`receive_jira_webhook`、`retry_webhook_delivery`、`replay_failed_webhook_deliveries` |
 | 数据维护 | `sweep_storage_objects`（回收孤儿对象）、`prune_job_outbox`、`prune_webhook_deliveries`、`prune_maintenance_runs`、`prune_request_errors`、`prune_api_usage`（清理运行记录；真的删掉了才记） |

@@ -8,15 +8,18 @@ import { ResizableTable } from '@/components/ResizableTable'
 import { ListPager } from '@/components/ListPager'
 import { countText } from '@/i18n/dictionaries'
 import { useLocale, useT } from '@/i18n/I18nProvider'
-import type { ConversionCandidateView, ConversionDiffData, ConversionDiffRow } from '@/modules/bom/client'
+import type { ConversionCandidateView, ConversionDiffData, ConversionDiffRow, CompareSessionView } from '@/modules/bom/client'
 import { formatDateTime } from '@/lib/utils/datetime'
+
+import { CompareSessionBar, CompareSessionHistory } from '../../compare/CompareSessionParts'
 
 
 // 转换对比（清单第 188 节）的页面：左边是客户文件里的原始行，右边是转换后的物料（公司物料库里匹配到的），
 // 换了料的格子高亮。每一行由人定：「采用」= 确认候选（替代），「保留原厂」= 驳回全部候选、沿用客户原来的料号；
 // 没有人工结论时右边显示建议采用的物料。写结论走复核模块现有的逐行与批量接口，写完让服务端重新出数。
 // 第 189 节多了当前行：用「上一处 / 下一处」、键盘或点一行选中一行，窗口底下跟着一块面板列出这一行的候选，
-// 数字键 1–9（或面板上的按钮）确认第几只，r / i / o 与复核台是同一套键；定完一行走到下一行还没定的
+// 数字键 1–9（或面板上的按钮）确认第几只，r / i / o 与复核台是同一套键；定完一行走到下一行还没定的。
+// 第 191 节：采用与保留原厂走这份 BOM 的对比记录——结论还是复核入口写的，取舍记进记录（只追加），都定了可以定稿
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
 const STATES = ['pending', 'unmatched', 'substituted', 'kept', 'ignored', 'waiting'] as const
 const MATERIAL_KEYS = ['materialCode', 'normalizedName', 'manufacturer', 'manufacturerPN', 'defaultPackage'] as const
@@ -62,7 +65,7 @@ const Modal = ({ open, onClose, children, testId }: { open: boolean; onClose: ()
 
 type BatchOutcome = { batchId?: string; changed?: string[]; skipped?: string[]; needsReason?: string[]; needsChoice?: string[] }
 
-export const ConversionDiffWorkbench = ({ data }: { data: ConversionDiffData }) => {
+export const ConversionDiffWorkbench = ({ data, initialSession }: { data: ConversionDiffData; initialSession: CompareSessionView | null }) => {
   const { bomFile, pagination, rows, stats, canReview } = data
   const router = useRouter()
   const locale = useLocale()
@@ -80,6 +83,11 @@ export const ConversionDiffWorkbench = ({ data }: { data: ConversionDiffData }) 
   const [batchSkipped, setBatchSkipped] = useState(0)
   const [batchTied, setBatchTied] = useState(0)
   const [, startTransition] = useTransition()
+  // 对比记录（清单第 191 节）：以服务端给的为准；刚做完一处取舍、服务端还没重新出数的这一会儿用本地的那一份，
+  // 服务端把新的记录送回来（initialSession 换了一个对象）就自然作废
+  const [sessionOverride, setSessionOverride] = useState<{ source: CompareSessionView | null; value: CompareSessionView | null } | null>(null)
+  const session = sessionOverride && sessionOverride.source === initialSession ? sessionOverride.value : initialSession
+  const [finalizing, setFinalizing] = useState(false)
   // 「只看换了料的行」走地址栏，要等服务端重新出数才回来；这里先按点下去的样子显示，免得勾选框弹回去。
   // 记下这一下点的是哪个值、点的时候页面上的值是多少：服务端把新值送回来（与记下的旧值不一样）就自然作废，不用在 effect 里清
   const [diffOverride, setDiffOverride] = useState<{ value: boolean; from: boolean } | null>(null)
@@ -125,14 +133,46 @@ export const ConversionDiffWorkbench = ({ data }: { data: ConversionDiffData }) 
     })
   }
 
+  // 发一个 JSON 的 POST，失败时带着接口回的原因抛出
+  const postJson = async (url: string, body: Record<string, unknown>) => {
+    const response = await fetch(url, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) })
+    const result = (await response.json().catch(() => ({}))) as Record<string, unknown>
+    if (!response.ok || result.success !== true) throw new Error((result.message as string) || t('rw.actionFailed'))
+    return result
+  }
+  // 对比记录（清单第 191 节）：有进行中的就用它，没有就建一条——采用与保留原厂走它，结论由服务端经复核入口写
+  const openSession = async (): Promise<CompareSessionView | null> => {
+    if (session && session.status === 'open' && session.canDecide) return session
+    const created = (await postJson('/api/bom/compare/sessions', { kind: 'conversion', bomFileId: bomFile.id })) as { session?: CompareSessionView }
+    return created.session ?? null
+  }
+
   // 逐行写结论；返回是否成功。失败时刷新一次：行的状态与客户此刻的偏好按服务端最新的来
   const decide = async (row: ConversionDiffRow, body: Record<string, unknown>) => {
     setBusy(true)
     setError('')
     try {
-      const response = await fetch(`/api/bom-rows/${row.id}/review`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) })
-      const result = (await response.json().catch(() => ({}))) as { success?: boolean; message?: string }
-      if (!response.ok || !result.success) throw new Error(result.message || t('rw.actionFailed'))
+      if (body.action === 'confirm_candidate' || body.action === 'reject_all') {
+        const record = await openSession()
+        if (record) {
+          const result = (await postJson(`/api/bom/compare/sessions/${record.id}/decisions`, {
+            rowKey: row.id,
+            choice: body.action === 'reject_all' ? 'keep' : 'accept',
+            ...(body.candidateId ? { candidateId: body.candidateId } : {}),
+            ...(body.comment ? { comment: body.comment } : {}),
+          })) as { session?: CompareSessionView }
+          if (result.session) setSessionOverride({ source: initialSession, value: result.session })
+        } else {
+          await postJson(`/api/bom-rows/${row.id}/review`, body)
+        }
+      } else {
+        await postJson(`/api/bom-rows/${row.id}/review`, body)
+        // 重新打开或忽略之后这一行在记录里不再算定了：补一条撤销（结论已经改了，只撤记录；撤不上不影响结论）
+        const current = session?.decisions[row.id]
+        if (current && current.choice !== 'revert') {
+          await postJson(`/api/bom/compare/sessions/${session.id}/revert`, { decisionId: current.id }).catch(() => undefined)
+        }
+      }
       setChecked((previous) => previous.filter((id) => id !== row.id))
       refresh()
       return true
@@ -238,6 +278,16 @@ export const ConversionDiffWorkbench = ({ data }: { data: ConversionDiffData }) 
       setLastBatch(changed > 0 && result.batchId ? { batchId: result.batchId, action, changed, skipped: result.skipped?.length ?? 0 } : null)
       setBatchSkipped(result.needsReason?.length ?? 0)
       setBatchTied(result.needsChoice?.length ?? 0)
+      // 有进行中的对比记录就把这一批补记进去（清单第 191 节）：结论是刚写的，这里只记；没有记录时不为批量建记录
+      if (changed > 0 && result.batchId && session && session.status === 'open' && session.canDecide) {
+        const recorded = (await postJson(`/api/bom/compare/sessions/${session.id}/decisions/batch`, {
+          rowKeys: result.changed,
+          choice: action === 'reject_all' ? 'keep' : 'accept',
+          origin: 'batch',
+          reviewBatchId: result.batchId,
+        }).catch(() => null)) as { session?: CompareSessionView } | null
+        if (recorded?.session) setSessionOverride({ source: initialSession, value: recorded.session })
+      }
       refresh()
     } catch (error_) {
       setError(messageOf(error_, t('rw.actionFailed')))
@@ -254,9 +304,53 @@ export const ConversionDiffWorkbench = ({ data }: { data: ConversionDiffData }) 
       const result = (await response.json().catch(() => ({}))) as BatchOutcome & { success?: boolean; message?: string }
       if (!response.ok || !result.success) throw new Error(result.message || t('rw.actionFailed'))
       setLastBatch(null)
+      // 这一批补记过的取舍跟着撤掉（只撤记录；结论刚才已经重新打开了）
+      if (session && session.status === 'open') {
+        const reverted = (await postJson(`/api/bom/compare/sessions/${session.id}/revert/batch`, { reviewBatchId: lastBatch.batchId }).catch(() => null)) as { session?: CompareSessionView } | null
+        if (reverted?.session) setSessionOverride({ source: initialSession, value: reverted.session })
+      }
       refresh()
     } catch (error_) {
       setError(messageOf(error_, t('rw.actionFailed')))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // 定稿（清单第 191 节）：这份 BOM 没有待定的行才成；定稿之后这份记录不再改动
+  const finalize = async () => {
+    if (!session || finalizing) return
+    if (!window.confirm(t('cs.finalizeConfirm'))) return
+    setFinalizing(true)
+    setError('')
+    try {
+      const result = (await postJson(`/api/bom/compare/sessions/${session.id}/finalize`, {})) as { session?: CompareSessionView }
+      if (result.session) {
+        // 定稿之后记录只读：编号写进地址栏再让服务端重新出数，刷新之后打开的还是这一条（不带编号的话页面找的是进行中的那一条）
+        const search = new URLSearchParams(window.location.search)
+        search.set('session', result.session.id)
+        router.replace(`/bom/${bomFile.id}/diff?${search.toString()}`)
+        return
+      }
+      refresh()
+    } catch (error_) {
+      setError(messageOf(error_, t('rw.actionFailed')))
+    } finally {
+      setFinalizing(false)
+    }
+  }
+  // 撤销记录里的某一处取舍（取舍记录里的 ↺）：结论没被动过的话服务端一起重新打开，页面以服务端重新出的数为准
+  const revertRecorded = async (decisionId: string) => {
+    if (!session || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const result = (await postJson(`/api/bom/compare/sessions/${session.id}/revert`, { decisionId })) as { session?: CompareSessionView }
+      if (result.session) setSessionOverride({ source: initialSession, value: result.session })
+      refresh()
+    } catch (error_) {
+      setError(messageOf(error_, t('rw.actionFailed')))
+      refresh()
     } finally {
       setBusy(false)
     }
@@ -458,6 +552,17 @@ export const ConversionDiffWorkbench = ({ data }: { data: ConversionDiffData }) 
         </Link>
       </div>
       <p className="cmp-hint">{t('cvd.hint')}</p>
+      {/* 对比记录（清单第 191 节）：进度、这份 BOM 此刻还待定的行数与定稿；做第一处取舍时自动建记录 */}
+      {data.hasRun && (
+        <CompareSessionBar
+          busy={busy || finalizing}
+          onFinalize={() => void finalize()}
+          onRestart={() => setSessionOverride({ source: initialSession, value: null })}
+          openRows={session ? session.openRows : null}
+          restartHref={`/bom/${bomFile.id}/diff`}
+          session={session}
+        />
+      )}
       {!data.hasRun || bomFile.parseStatus !== 'completed' ? (
         <div className="cmp-notice" data-testid="cvd-notice">
           {data.hasRun ? t('cvd.notice.parsing') : t('cvd.notice.noRun')}
@@ -519,6 +624,16 @@ export const ConversionDiffWorkbench = ({ data }: { data: ConversionDiffData }) 
         page={pagination.page}
         params={{ ...(pagination.q ? { q: pagination.q } : {}), ...(pagination.state ? { state: pagination.state } : {}), ...(pagination.onlyDiff ? {} : { diff: '0' }) }}
         totalDocs={pagination.totalDocs}
+      />
+      {/* 取舍记录里一行的叫法：位号与原始 BOM 里的料号（不在这一页上的行只显示行标识） */}
+      <CompareSessionHistory
+        busy={busy}
+        onRevert={(decisionId) => void revertRecorded(decisionId)}
+        rowLabel={(key) => {
+          const row = byId.get(key)
+          return row ? [row.refdes, row.manufacturerPN].filter(Boolean).join(' · ') : ''
+        }}
+        session={session}
       />
 
       {/* 首选并列：对照候选挑一只 */}

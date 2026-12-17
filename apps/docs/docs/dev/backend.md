@@ -44,7 +44,7 @@ flowchart TB
 
 业务代码按域组织在 `apps/web/src/modules/<域>/`，每个模块三件套：
 
-- `collections/`：Payload 集合配置（字段、访问控制、钩子）。全仓库共 58 个业务集合加 1 个全局配置 `system-settings`，全部定义在各模块里（其中 5 个 `staging-*` 暂存集合由 `StagingRecords.ts` 的工厂函数生成），`src/payload.config.ts` 只做汇总。
+- `collections/`：Payload 集合配置（字段、访问控制、钩子）。全仓库共 60 个业务集合加 1 个全局配置 `system-settings`，全部定义在各模块里（其中 5 个 `staging-*` 暂存集合由 `StagingRecords.ts` 的工厂函数生成），`src/payload.config.ts` 只做汇总。
 - `services/`：领域逻辑。路由与 Worker 只做编排，业务规则都在这里。
 - `index.ts`：对外的唯一入口（服务端用，带着集合配置）；有浏览器也要用的类型与纯函数的模块另有 `client.ts`（12 个模块里有 8 个）。客户端组件引用 `index.ts` 会把 Payload 拉进浏览器包，所以守护强制客户端只能引 `client.ts`。
 
@@ -61,7 +61,7 @@ flowchart TB
 
 | 模块 | 职责 | 集合 | 主要服务 | 对应页面与接口 | 被谁依赖 |
 | --- | --- | --- | --- | --- | --- |
-| `bom` | BOM 与行、状态流转与冻结、交付、合并拆分、导出模板、子 BOM 的引用（多级 BOM）、换版对比、转换对比与两个上传文件的对比 | `bom-files`、`bom-rows`、`bom-status-transitions`、`delivery-records`、`bom-export-templates` | `lifecycle`、`mergeSplit`、`conversionExport`、`exportTemplateEngine`、`detail`、`versionDiff`、`subBom`、`conversionDiff`、`fileCompare` | `/bom-import`、`/bom/[id]`、`/bom/[id]/diff`、`/bom/compare`、`/bom/merge`、`/export-templates`；`api/bom`（22 个）、`api/export-templates`、`api/deliveries` | conversion、integrations、Worker |
+| `bom` | BOM 与行、状态流转与冻结、交付、合并拆分、导出模板、子 BOM 的引用（多级 BOM）、换版对比、转换对比与两个上传文件的对比、对比记录与取舍 | `bom-files`、`bom-rows`、`bom-status-transitions`、`delivery-records`、`bom-export-templates`、`compare-sessions`、`compare-decisions` | `lifecycle`、`mergeSplit`、`conversionExport`、`exportTemplateEngine`、`detail`、`versionDiff`、`subBom`、`conversionDiff`、`fileCompare`、`compareSessions` | `/bom-import`、`/bom/[id]`、`/bom/[id]/diff`、`/bom/compare`、`/bom/compare/sessions`、`/bom/merge`、`/export-templates`；`api/bom`（30 个）、`api/export-templates`、`api/deliveries` | conversion、integrations、Worker |
 | `conversion` | 导入任务与暂存、文件库、后台数据导入与回滚、交付包、导入/转化配置 | `import-jobs`、`stored-files`、`bom-import-profiles`、`conversion-profiles`、5 个 `staging-*` 内部集合 | `imports/*`（规则、物料、真值、价格）、`jobs/*`（重试、回滚）、`deliveryPackages`、`legacyMigration` | `/import-jobs/[id]`、`/import-profiles`、`/conversion-profiles`；`api/import-jobs`、`api/import-profiles`、`api/conversion-profiles`、`api/stored-files` | integrations、Worker |
 | `customers` | 客户与项目主数据、客户偏好 | `customers`、`projects` | `projects`、`customerCode` | `/projects`；`api/projects`、`api/customers` | 页面与路由 |
 | `identity` | 账号、角色、登录加固、两步验证、单点登录、通知语言 | `users`、`roles`、`verification-tokens` | `builtInRoles`、`roleGuards`、`roleResolution`、`security`、`loginTurn`、`loginEnumerationGuard`、`notificationLocale` | `/login`、`/account/security`；`api/auth`（17 个）、`api/admin/users` | conversion（旧数据迁移） |
@@ -106,17 +106,17 @@ flowchart TB
 
 ## 三层接口 {#api-tiers}
 
-`src/app` 下共 142 个路由处理文件（`route.ts`），分三层：
+`src/app` 下共 150 个路由处理文件（`route.ts`），分三层：
 
 | 层 | 数量 | 鉴权 | 说明 |
 | --- | --- | --- | --- |
-| 页面用的公共 API（`src/app/api/*`） | 115 | 登录会话 + 权限点 | 工作台页面与脚本用，如 `api/bom`、`api/admin/*`、`api/auth/*` |
+| 页面用的公共 API（`src/app/api/*`） | 123 | 登录会话 + 权限点 | 工作台页面与脚本用，如 `api/bom`、`api/admin/*`、`api/auth/*` |
 | 开放 API（`api/v1/*`） | 24 | API 密钥（无密钥时回退会话） | 给外部 ERP/PLM/CI 程序调用，统一入口 `authenticateV1Request`，带限流、作用域、每日转化额度；OpenAPI 规范在 `/api/v1/openapi.json` |
 | Payload 自带（`(payload)/api`） | 3 | Payload 会话 | REST 聚合路由（`[...slug]`）、GraphQL 与 GraphQL 演练场；集合的 access 函数照常生效，Payload 自带的登录入口已被关闭 |
 
 路由处理函数保持薄，固定形状：
 
-1. 解析入参：JSON 体用 zod schema（53 个路由直接引入 zod；表单路由逐项核对）。
+1. 解析入参：JSON 体用 zod schema（63 个路由文件直接引入 zod；表单路由逐项核对）。
 2. 鉴权：`payload.auth`（会话）或 `authenticateV1Request`（密钥），再 `can(user, 权限点)`；数据范围敏感的操作再过 `canAccessCustomer` 或 `scopeConstraint`。
 3. 调对应业务模块的服务（经它的 `index.ts`），核对、事务、入队、审计都在服务里。
 4. 成功 `jsonOk`（`{ success: true, ... }`），业务失败 `jsonError`，意外错误统一 `handleRouteError`。
@@ -230,7 +230,7 @@ Worker 进程里还有几个不走队列的定时循环：任务外箱中继（�
 ## 配置与启动 {#config}
 
 - **必填项只有两个**：`PAYLOAD_SECRET` 与 `DATABASE_URL`（`lib/env.ts` 的 `assertRequiredEnv`，`payload.config.ts` 在构建配置时调用）——缺失时启动直接失败，不带空配置静默运行。可选项缺失与可疑值走降级告警：`REDIS_URL`（队列不可用）、`S3_ENDPOINT`（退本地存储）、`PAYLOAD_SECRET` 少于 16 位、生产环境没配 `PAYLOAD_SERVER_URL`、生产环境邮件/短信提供方还是 mock、用量时区不合法（回退 UTC）。全部变量见[配置项](/dev/configuration)。
-- 表结构只经迁移创建与升级（52 条迁移，`pnpm migrate`）；按配置推送结构只在 `PAYLOAD_DB_PUSH=true` 且库名以 `_push` 结尾时生效。数据库要事先建好：Payload 默认的「连不上就自己建空库」被关掉了，库名写错时启动直接失败。
+- 表结构只经迁移创建与升级（53 条迁移，`pnpm migrate`）；按配置推送结构只在 `PAYLOAD_DB_PUSH=true` 且库名以 `_push` 结尾时生效。数据库要事先建好：Payload 默认的「连不上就自己建空库」被关掉了，库名写错时启动直接失败。
 - 邮件、短信、IM 群机器人与验证码的提供方在 `apps/web/config/messaging.json` 里选，仓库默认全部 mock（消息记进程内发件箱，不联网）；口令与密钥只放环境变量。
 - **`payload.config` 懒加载**（`lib/payload.ts`）：配置引用全部模块的集合，任何模块或平台文件在顶层引入它都会形成「模块 → 配置 → 模块」的初始化环；`getPayloadClient` 在第一次真正用到 Payload 时才 `import()` 配置并缓存，此后所有模块都已加载完。
 - Web 进程启动时 `src/instrumentation.ts` 只挂 HTTP 指标采集（动态引入，不拖进 Payload 与 BullMQ）。
@@ -245,7 +245,7 @@ Worker 进程里还有几个不走队列的定时循环：任务外箱中继（�
 - **Worker 必须单独运行**：只起 Web 时上传的任务停在「排队中」，复核提醒、每日维护、批量报价与报价导出都不推进；<AppLink to="/admin/ops">运维台</AppLink>能看到外箱的积压。
 - **Payload REST 与 GraphQL 仍开放**：`(payload)/api` 下的聚合路由按集合 access 鉴权，是能力的一部分；Payload 自带的登录入口虽已关闭，`/admin` 面板本身仍是对外暴露的面（由 `proxy.ts` 门禁与会话保护）。
 - **用量时区配错只告警不阻止启动**：`API_USAGE_TIMEZONE` 不是合法时区时回退 UTC，开放 API 的按天统计与每日额度会按 UTC 算自然日。
-- Payload 内部集合（`payload-kv`、`payload-locked-documents`、`payload-preferences`、`payload-migrations`）建在业务集合之外，由 Payload 自管，不计入上面 58 个。
+- Payload 内部集合（`payload-kv`、`payload-locked-documents`、`payload-preferences`、`payload-migrations`）建在业务集合之外，由 Payload 自管，不计入上面 60 个。
 - **发布门槛是提醒，不是审批**：有「规则版本：复制合并、发布、归档」权限点的人自己就能带原因越过仿真门槛，原因写进版本记录与审计，没有第二个人把关。门槛只看匹配率下降与「有没有一份算数的仿真」，不看置信分布。
 - **发布前仿真只读、有上限**：比较的是匹配这一步，不重新导入样本，规则里正则算子的改动要重新导入才看得出；一次最多比较 5,000 行，逐行差异与真值核对的行各至多留 2,000 行（见[现状与路线图](/dev/status-roadmap#gaps)）。
 - **子 BOM 引用的核对只在从工作台设置时排队**：核对写在 `bom-rows` 的变更钩子里，后台表单、Payload REST 与工作台都过这一道；只有工作台那一条路把核对与写入放进同一把咨询锁。经后台或 REST 让两份 BOM 互相引用的两次保存恰好同时到达时可能两个都通过（报价时还有第二道，见[数据模型](/dev/data-model#gaps)）。
@@ -253,7 +253,7 @@ Worker 进程里还有几个不走队列的定时循环：任务外箱中继（�
 ## 相关页面 {#see-also}
 
 - [系统架构](/dev/architecture)：全局分层、运行拓扑与端到端主流程
-- [数据模型](/dev/data-model)：58 个业务集合按域分组、实体关系与状态机
+- [数据模型](/dev/data-model)：60 个业务集合按域分组、实体关系与状态机
 - [导入流水线](/dev/import-pipeline)与[导入文件的格式](/dev/import-formats)：解析与暂存的细节
 - [匹配引擎](/dev/matching-engine)：匹配策略管线
 - [队列与 Worker](/dev/queues)：每条任务的幂等、重试与外箱

@@ -449,7 +449,7 @@ export const userGuideFr: HelpPart = {
             },
             {
               type: 'para',
-              text: "Comparer deux fichiers téléversés : passez à « Charger deux fichiers » en haut de la page de comparaison, choisissez l'ancien fichier à gauche et le nouveau à droite (Excel, .xlsx ou .xlsm) et cliquez sur « Valider et comparer ». Chaque fichier est d'abord vérifié : il doit avoir une colonne des repères et, au choix, une colonne de description ou de référence d'article du fabricant, pour être reconnu comme BOM et analysé en lignes de données ; un fichier qui n'est pas un BOM, n'a aucune ligne de données ou ne peut pas être ouvert est signalé avec son côté. Les différences s'affichent dans la même vue côte à côte, et chaque différence (repères déplacés, modifiée, ajoutée, supprimée) se décide avec « Garder à gauche » ou « Prendre à droite » ; « Garder à gauche pour tous les cas à décider » et « Prendre à droite pour tous les cas à décider » traitent le reste d'un coup. Une fois toutes les différences décidées, « Exporter le résultat fusionné » télécharge un fichier Excel dont la première feuille est le BOM fusionné (chaque ligne marquée inchangée, prendre à droite ou garder à gauche, avec les numéros de ligne des deux fichiers) et dont la deuxième liste les différences. Les fichiers ne sont analysés que pour cette requête : rien n'est enregistré et aucune tâche n'est créée. Comparer demande l'autorisation « BOM : téléverser et convertir », exporter aussi « BOM : export ». « Précédent » et « Suivant » se trouvent au-dessus du tableau ; le clavier est plus rapide : ↑↓ sélectionnent une ligne, 1 garde le côté gauche et 2 prend le côté droit ; après chaque décision, la sélection passe à la suivante non décidée.",
+              text: "Comparer deux fichiers téléversés : passez à « Charger deux fichiers » en haut de la page de comparaison, choisissez l'ancien fichier à gauche et le nouveau à droite (Excel, .xlsx ou .xlsm) et cliquez sur « Valider et comparer ». Chaque fichier est d'abord vérifié : il doit avoir une colonne des repères et, au choix, une colonne de description ou de référence d'article du fabricant, pour être reconnu comme BOM et analysé en lignes de données ; un fichier qui n'est pas un BOM, n'a aucune ligne de données ou ne peut pas être ouvert est signalé avec son côté. Les différences s'affichent dans la même vue côte à côte, et chaque différence (repères déplacés, modifiée, ajoutée, supprimée) se décide avec « Garder à gauche » ou « Prendre à droite » ; « Garder à gauche pour tous les cas à décider » et « Prendre à droite pour tous les cas à décider » traitent le reste d'un coup. Une fois toutes les différences décidées, « Exporter le résultat fusionné » télécharge un fichier Excel dont la première feuille est le BOM fusionné (chaque ligne marquée inchangée, prendre à droite ou garder à gauche, avec les numéros de ligne des deux fichiers) et dont la deuxième liste les différences. Les fichiers ne sont analysés que pour cette requête ; un enregistrement de comparaison est créé avec la première décision et les deux fichiers ne sont stockés qu'à ce moment-là (aucune tâche n'est créée), voir 2.11. Comparer demande l'autorisation « BOM : téléverser et convertir », exporter aussi « BOM : export ». « Précédent » et « Suivant » se trouvent au-dessus du tableau ; le clavier est plus rapide : ↑↓ sélectionnent une ligne, 1 garde le côté gauche et 2 prend le côté droit ; après chaque décision, la sélection passe à la suivante non décidée.",
             },
             {
               type: 'table',
@@ -959,6 +959,31 @@ export const userGuideFr: HelpPart = {
             {
               type: 'para',
               text: "On peut aussi partir du côté d'Odoo : sur un formulaire mrp.bom, cliquez sur Convert with AutoBOM et le plugin Odoo 17 / 18 fourni avec le dépôt appelle AutoBOM pour convertir et réécrit le résultat (les lignes appariées reçoivent le composant normalisé) ; les nomenclatures de plus de 500 lignes passent automatiquement au point de terminaison asynchrone.",
+            },
+          ],
+        },
+        {
+          id: 'ug-compare-records',
+          title: '2.11 Enregistrements de comparaison et décisions',
+          blocks: [
+            {
+              type: 'para',
+              text: "Chaque décision prise sur les trois pages de comparaison (voir 2.3) est enregistrée comme un enregistrement de comparaison : deux versions, un BOM avant et après conversion, ou deux fichiers téléversés. Regarder une comparaison ne crée rien ; l'enregistrement est créé avec la première décision (le report en bloc de la comparaison de versions compte aussi), et une même paire de versions (ou un même BOM) n'a qu'un enregistrement en cours à la fois. L'enregistrement conserve les deux entrées, le résumé de l'instant et chaque décision ; les décisions sont seulement ajoutées, jamais réécrites — changer d'avis est une nouvelle entrée.",
+            },
+            {
+              type: 'list',
+              items: [
+                "Une barre d'état apparaît au-dessus du tableau : en cours / finalisé, décidées / à décider, combien il en reste, et « Finaliser » ; le « Journal des décisions » en bas de la page liste toutes les décisions (décision, type de différence, ligne concernée, décision de revue écrite, par qui et quand), et la dernière décision prise ligne par ligne porte « Annuler cette décision ». Après chaque décision, la sélection passe à la suivante.",
+                "Annulation : ajoute une entrée d'annulation ; rien n'est supprimé. Seules les décisions prises ligne par ligne peuvent être annulées, et la décision de revue qu'elles ont écrite est rouverte aussi lorsque personne n'a touché la ligne depuis ; les entrées enregistrées pour un report ou un traitement par lot ne s'annulent pas ici — modifiez-les sur la page de revue.",
+                "Finaliser : possible seulement quand tout est décidé (sur la comparaison de conversion, quand le BOM n'a plus de ligne ouverte). Un enregistrement finalisé est en lecture seule — les boutons de décision disparaissent de la page et les interfaces refusent les changements ; pour continuer à décider, cliquez sur « Créer un nouvel enregistrement » pour les mêmes données.",
+                "Rouvrir : la barre d'adresse porte l'identifiant de l'enregistrement, donc un rechargement ouvre le même (un enregistrement finalisé aussi) ; sans identifiant, la page cherche celui qui est en cours. La comparaison de versions et la comparaison de conversion sont recalculées à partir des données actuelles avec les décisions enregistrées appliquées ; quand les lignes du BOM ou l'exécution d'appariement ont changé depuis la création de l'enregistrement, la barre d'état indique que les décisions suivent les données telles qu'elles sont maintenant. Deux fichiers téléversés utilisent le résultat enregistré tel quel.",
+                'Liste : « Enregistrements de comparaison » dans la barre latérale liste les enregistrements de votre portée de données, 20 par page, filtrables par type (comparaison de versions, comparaison de conversion, deux fichiers) et par statut (en cours, finalisé) ; « Ouvrir » revient à la page de comparaison correspondante, enregistrements finalisés compris.',
+                'Permissions : voir les enregistrements demande le droit « BOM : consultation » ; les décisions de la comparaison de versions et de la comparaison de conversion demandent le droit « BOM : revue manuelle », celles de deux fichiers téléversés le droit « BOM : téléverser et convertir ». Un compte limité à la consultation voit les enregistrements mais aucun bouton de décision.',
+              ],
+            },
+            {
+              type: 'note',
+              text: "Les collections « Enregistrement de comparaison » et « Décisions de comparaison » du back-office sont en lecture seule ; créer un enregistrement, décider, annuler et finaliser écrivent chacun une entrée d'audit (un report en bloc en écrit une).",
             },
           ],
         },

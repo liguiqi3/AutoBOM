@@ -180,7 +180,9 @@ curl -s -H "X-API-Key: $AUTOBOM_API_KEY" "$BASE/api/v1/boms?limit=5"
 | `GET` | `/api/exports/{id}` | 查询导出任务 | `exports.read` |
 | `GET` | `/api/stored-files/{id}/download` | 下载文件 | 上传人本人；或有 `files.read`；或文件属于客户范围内的数据 |
 | `GET` | `/api/bom/compare` | 换版对比 | `bom.read`；范围 |
-| `POST` | `/api/bom/compare/files`、`/api/bom/compare/files/export` | 两个上传文件先校验再对比；每一处差异定了取舍之后导出合并结果（不保存、不建任务） | 对比 `bom.import`；导出再加 `bom.export` |
+| `POST` | `/api/bom/compare/files`、`/api/bom/compare/files/export` | 两个上传文件先校验再对比（不保存）；带 `save=1` 时存成一条对比记录（两个文件进对象存储）；按记录里保存的两个文件与取舍导出合并结果（不建任务） | 对比 `bom.import`；导出再加 `bom.export` |
+| `POST` / `GET` | `/api/bom/compare/sessions`、`/api/bom/compare/sessions/{id}` | 对比记录：建一份（同一对输入进行中的只有一条）、读进行中的那一条或列表、读点名的一条（定稿的也能读） | 建：换版与转换 `bom.review`；读 `bom.read`；范围 |
+| `POST` | `/api/bom/compare/sessions/{id}/decisions`、`/decisions/batch`、`/revert`、`/revert/batch`、`/finalize`、`/export` | 一处取舍（保留原始 / 确认更改）、整批补记、撤销一处或一批、定稿、两个文件的记录导出合并结果 | 换版与转换 `bom.review`，两个文件 `bom.import`；导出再加 `bom.export` |
 | `POST` | `/api/bom/{id}/carry-over` | 把基准版本的人工结论沿用到新版 | `bom.review`；范围 |
 | `GET` / `POST` | `/api/bom/{id}/lifecycle` | 读状态机；执行交付、重开交付、归档、冻结 | 读 `bom.read`；写 `bom.lifecycle`；范围 |
 | `POST` | `/api/bom/merge`、`/api/bom/{id}/split` | 合并多份、拆分出一份新 BOM | `bom.import`；范围 |
@@ -188,6 +190,8 @@ curl -s -H "X-API-Key: $AUTOBOM_API_KEY" "$BASE/api/v1/boms?limit=5"
 | `GET` | `/api/bom/{id}/sub-bom` | 设置引用用的两个下拉按关键字找（多级 BOM） | `data.maintain`；范围 |
 | `GET` / `POST` / `PATCH` / `DELETE` | `/api/import-profiles`、`/api/export-templates`、`/api/conversion-profiles`（及 `/{id}`） | 导入配置、导出模板、转化方案的增删改查；`/api/export-templates/preview` 实时预览 | 读 `customers.read` 或 `bom.read`；写 `rules.write`；范围 |
 | `GET` / `PATCH` | `/api/import-jobs/{id}`、`/api/matching-runs/{id}` | 任务与匹配运行的详情（Payload REST） | 集合访问控制 |
+
+对比记录（清单第 191 节）的九个接口逐个点名：`POST /api/bom/compare/sessions`（建一份进行中的记录，请求体 `{ kind: version, baseBomId, targetBomId }` 或 `{ kind: conversion, bomFileId }`）、`GET /api/bom/compare/sessions`（带 `base` 与 `target` 或 `bomFile` 时读进行中的那一条、没有就回 `null`；不带参数或带 `page`、`kind`、`status` 时是列表）、`GET /api/bom/compare/sessions/{id}`（读点名的一条，定稿的也能读）、`POST /api/bom/compare/sessions/{id}/decisions`（一处取舍，`{ rowKey, choice }`，`choice` 是 `keep` 保留原始或 `accept` 确认更改）、`POST /api/bom/compare/sessions/{id}/decisions/batch`（整批补记，`{ rowKeys, choice, origin }`）、`POST /api/bom/compare/sessions/{id}/revert`（撤销一处，`{ decisionId }`）、`POST /api/bom/compare/sessions/{id}/revert/batch`（撤销挂在一个复核批次上的取舍）、`POST /api/bom/compare/sessions/{id}/finalize`（定稿）与 `POST /api/bom/compare/sessions/{id}/export`（两个上传文件的记录导出合并结果）。取舍只追加不改写；换版与转换两种的取舍经复核模块的入口写结论，两个上传的文件只记录。还有没定的不能定稿、定稿之后不能再改都是 422 并说明原因；记录不存在或不在自己的数据范围内一律 404。
 
 ### 复核、评论与审批 {#index-review}
 

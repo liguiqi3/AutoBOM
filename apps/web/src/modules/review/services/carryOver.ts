@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { APIError } from 'payload'
 import type { Payload, PayloadRequest, Where } from 'payload'
-import { diffBomVersions, type BomDiffRowInput } from '@autobom/core'
+import { diffBomVersions, type BomDiffKind, type BomDiffRowInput } from '@autobom/core'
 
 import { can, canAccessCustomer, type Actor } from '@/lib/access/policy'
 import { runInTransaction } from '@/lib/payload/transaction'
@@ -64,6 +64,8 @@ export type CarryOverInput = {
   rowIds?: string[]
   // 是否同时沿用「仅位号移动、规格与数量完全未变」的行（默认 false，保守只沿用完全未变化的行）
   includeRefdesMoved?: boolean
+  // 只沿用哪些差异类型（换版对比里逐行取舍「保留原始」时指定变更或位号移动；清单第 191 节）。省略时按 includeRefdesMoved 定
+  kinds?: readonly BomDiffKind[]
 }
 
 export type CarryOverResult = {
@@ -125,6 +127,7 @@ const executeCarryOver = async (
     auditUser?: Actor
     rowIds?: string[]
     includeRefdesMoved?: boolean
+    kinds?: readonly BomDiffKind[]
   },
 ): Promise<CarryOverResult> => {
   const { baseBomId, targetBomId, actorId, auditUser, rowIds, includeRefdesMoved = false } = options
@@ -176,7 +179,7 @@ const executeCarryOver = async (
   const filterSet = rowIds && rowIds.length > 0 ? new Set(rowIds) : null
 
   const diff = diffBomVersions(baseRows.map(toDiffInput), targetRows.map(toDiffInput))
-  const allowedKinds = new Set(includeRefdesMoved ? ['unchanged', 'refdes_moved'] : ['unchanged'])
+  const allowedKinds = new Set<BomDiffKind>(options.kinds ?? (includeRefdesMoved ? ['unchanged', 'refdes_moved'] : ['unchanged']))
 
   type PlannedCarry = {
     targetRowId: string
@@ -363,6 +366,7 @@ export const carryOverReviews = async (payload: Payload, input: CarryOverInput):
     auditUser: input.user,
     rowIds: input.rowIds,
     includeRefdesMoved: input.includeRefdesMoved,
+    kinds: input.kinds,
   })
 }
 

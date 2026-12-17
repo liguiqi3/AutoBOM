@@ -79,6 +79,10 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      # 密钥、登录凭据与不该入库的文件（规则在 scripts/secrets-check.mjs，与提交前的钩子是同一份）
+      - name: 密钥与敏感信息检查
+        run: pnpm secrets:check
+
       - name: 导入器夹具回归
         run: pnpm verify:fixtures
 

@@ -1,6 +1,6 @@
 {
   "name": "autobom",
-  "version": "2.19.1",
+  "version": "2.20.0",
   "license": "Apache-2.0",
   "private": true,
   "type": "module",
@@ -37,6 +37,7 @@
     "seed:e2e": "pnpm --dir apps/web seed:e2e",
     "seed:quotation": "pnpm --dir apps/web seed:quotation",
     "messaging:check": "pnpm --dir apps/web messaging:check",
+    "secrets:check": "node scripts/secrets-check.mjs",
     "backup": "pnpm --dir apps/web backup",
     "restore": "pnpm --dir apps/web restore",
     "loadtest": "pnpm --dir apps/web loadtest",

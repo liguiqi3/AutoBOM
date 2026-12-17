@@ -29,6 +29,7 @@ export const DEPENDENT_LABELS = {
   quotations: L('报价单', 'quotations'),
   quotationProfiles: L('报价条款', 'quotation profiles'),
   projects: L('项目', 'projects'),
+  compareRecords: L('对比记录', 'compare records'),
 } as const satisfies Record<string, BiLabel>
 
 type Dependent = { collection: CollectionSlug; field: string; label: BiLabel }

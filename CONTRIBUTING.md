@@ -41,11 +41,12 @@ pnpm worker                          # 另开一个终端：导入与匹配的�
 ## 提交 Pull Request
 
 1. 从 `main` 拉出分支，建议命名为 `feat/…`、`fix/…`、`docs/…`。
-2. 提交信息遵循 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/)：`feat: …`、`fix(import): …`、`docs: …`，类型前缀用英文，标题与正文用中文。**提交信息决定版本号**，`feat` 升次版本、`fix` 升修订号，没有类型前缀的提交不会触发发布。本地 `git commit` 时 husky 钩子会自动检查。
+2. 提交信息遵循 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/)：`feat: …`、`fix(import): …`、`docs: …`，类型前缀用英文，标题与正文用中文。**提交信息决定版本号**，`feat` 升次版本、`fix` 升修订号，没有类型前缀的提交不会触发发布。本地 `git commit` 时 husky 钩子会自动检查：`commit-msg` 查提交信息，`pre-commit` 查暂存的改动里有没有密钥、登录凭据与不该入库的文件。
 3. 提交前自检：
 
    ```bash
    pnpm typecheck && pnpm lint
+   pnpm secrets:check               # 密钥与敏感信息（不依赖数据库）
    pnpm verify:fixtures              # 改了导入器时必须跑
    pnpm --dir apps/web test:int      # 单元与集成测试
    ```

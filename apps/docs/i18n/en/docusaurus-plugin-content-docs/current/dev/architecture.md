@@ -19,7 +19,7 @@ Companies in hardware development and electronics manufacturing receive BOM spre
 
 It is a **self-hosted web application**: the data lives in your own PostgreSQL and object storage; the interface, the admin panel, exported files and API errors come in six languages; external programs get an open API with keys, rate limiting and usage accounting; the rule library in the repository can be used as is, while the material library, truth table and sample BOMs are the deployer's own data.
 
-Scale (counted in the repository on 2026-12-17): 12 business modules, 58 business collections, 142 route handler files, 46 pages, 6 queues, 38 permission points, 52 migrations; on the test side 159 unit and regression spec files, 82 integration spec files and 57 end-to-end spec files.
+Scale (counted in the repository on 2026-12-17): 12 business modules, 60 business collections, 150 route handler files, 47 pages, 6 queues, 38 permission points, 53 migrations; on the test side 159 unit and regression spec files, 83 integration spec files and 59 end-to-end spec files.
 
 ## One diagram {#at-a-glance}
 
@@ -37,7 +37,7 @@ flowchart TB
   end
   subgraph app[Application process Next.js]
     PAGE[Pages and layouts]
-    API[App routes 142 handler files]
+    API[App routes 150 handler files]
     CMS[Payload admin and Local API]
     MOD[Business modules 12]
     LIB[Platform layer]
@@ -79,7 +79,7 @@ Three sentences:
 | Layer | Technology |
 | --- | --- |
 | Frontend | Next.js 16 (App Router, React 19, strict TypeScript); no UI component framework, styling is one hand-written CSS file |
-| Application and admin | Payload CMS 3: data modelling (58 business collections, 1 global config), Local API, the `/admin` panel; `@payloadcms/db-postgres` and `@payloadcms/richtext-lexical` at the same version |
+| Application and admin | Payload CMS 3: data modelling (60 business collections, 1 global config), Local API, the `/admin` panel; `@payloadcms/db-postgres` and `@payloadcms/richtext-lexical` at the same version |
 | Database | PostgreSQL 16 (`pg_trgm` extension) through `pg`; the schema is created and upgraded only by migrations |
 | Queues | Redis 7 with BullMQ, six queues: import, matching, export, notification, quotation, maintenance |
 | Object storage | Standard S3 interface (the bundled Compose files provide RustFS; any S3-compatible service works); falls back to the local directory `storage/objects/` when not configured |
@@ -182,7 +182,7 @@ The collections and the domain services of one business domain live in the same 
 
 | Module | Responsibility in one sentence | Main pages |
 | --- | --- | --- |
-| `bom` | BOMs and rows, lifecycle (freeze, delivery, archive), version comparison and carry-over, conversion diff, comparing two uploaded files, merge and split, export templates and the export engine | BOM conversion, BOM detail, version comparison, conversion diff, merge BOMs, export templates |
+| `bom` | BOMs and rows, lifecycle (freeze, delivery, archive), version comparison and carry-over, conversion diff, comparing two uploaded files, compare records and decisions, merge and split, export templates and the export engine | BOM conversion, BOM detail, version comparison, conversion diff, compare records, merge BOMs, export templates |
 | `conversion` | Import jobs and staging, the stored-file library, background data imports and rollback, import profiles, conversion profiles, delivery packages | Import job detail, import profiles, conversion profiles |
 | `matching` | Matching runs and candidates, matching profiles, the row-by-row comparison of two rule versions (the computation behind pre-publish simulations), the golden benchmark | Matching runs |
 | `rules` | Rule versions and their lifecycle, classification and package rules, regex operators, personal rules, customer truth tables, the records of pre-publish simulations and the simulation gate | Rules center, my regex rules, the rule groups in the admin panel (rule versions, simulation runs, simulation row diffs) |

@@ -10,7 +10,7 @@ import { AppLink } from '@site/src/components/AppLink';
 
 ## 总体形态 {#overview}
 
-以服务端组件为主、客户端组件做交互。整个应用 183 个 tsx 文件里 74 个以 `use client` 开头；页面文件（46 个 `page.tsx`）几乎全部是服务端组件，交互逻辑抽到同目录的客户端组件（`BomImportForm.tsx`、`ReviewWorkbench.tsx` 这类）。
+以服务端组件为主、客户端组件做交互。整个应用 189 个 tsx 文件里 78 个以 `use client` 开头；页面文件（47 个 `page.tsx`）几乎全部是服务端组件，交互逻辑抽到同目录的客户端组件（`BomImportForm.tsx`、`ReviewWorkbench.tsx` 这类）。
 
 页面与接口的分工：**页面自己不写库**。取数有三条路，各举一个真实例子：
 
@@ -18,11 +18,11 @@ import { AppLink } from '@site/src/components/AppLink';
 2. **服务端组件用 Payload Local API 直接查**（`getPayloadClient()` + `payload.find`）。适合一页聚合多个集合的场合。例：BOM 转化上传页 `app/(workbench)/bom-import/page.tsx` 用一个 `Promise.all` 并行取客户、最近任务、四类配置与项目；工作台总览的统计在 `src/lib/dashboard/stats.ts`，它直连 SQL 做聚合，同一份查询也供 Payload 后台的总览组件（`components/admin/Overview.tsx`）使用。用 Local API 时带上当前用户并显式 `overrideAccess: false`，让集合的访问控制生效（原因与规则见[权限、访问控制与审计](/dev/access-control)）。
 3. **客户端组件 `fetch` 应用自己的 `/api/...` 路由**。写操作与需要交互反馈的读操作走这条路。例：上传表单 `BomImportForm.tsx` POST `/api/bom/import/preview`（上传前的解析预览）与 `/api/bom/import`（提交）；复核台的行结论 POST `/api/bom-rows/{行 ID}/review`。
 
-写操作不发生在页面里：`app/api` 下的路由处理函数收请求、调对应模块的服务（142 个路由文件里有 24 个是 `/api/v1` 开放 API，115 个是页面用的公共 API，3 个是 Payload 自带的接口）。Payload 后台的增删改查走 Payload 自己的 REST，不经过应用路由。
+写操作不发生在页面里：`app/api` 下的路由处理函数收请求、调对应模块的服务（150 个路由文件里有 24 个是 `/api/v1` 开放 API，123 个是页面用的公共 API，3 个是 Payload 自带的接口）。Payload 后台的增删改查走 Payload 自己的 REST，不经过应用路由。
 
 错误兜底的惯例：查询包一层 `.catch(() => 空值)`，统计查不到就按 0 显示，不让整页报错；详情页查不到就 `notFound()`（返回真实的 HTTP 404，见下面的[路由组与布局](#route-groups)）。
 
-渲染模式：46 个页面里 42 个写了 `export const dynamic = 'force-dynamic'`；没写的三个认证页与 Payload 生成的后台页也读 Cookie 与请求参数，实际同样是动态渲染。语言、登录态都由 Cookie 驱动，没有静态生成的内容页。
+渲染模式：47 个页面里 43 个写了 `export const dynamic = 'force-dynamic'`；没写的三个认证页与 Payload 生成的后台页也读 Cookie 与请求参数，实际同样是动态渲染。语言、登录态都由 Cookie 驱动，没有静态生成的内容页。
 
 ```mermaid
 flowchart LR
@@ -68,7 +68,7 @@ flowchart LR
 
 侧栏导航在 `src/components/SidebarNav.tsx` 里定义：一个 `navGroups` 数组声明了四个分组与每个入口的**权限点要求**。侧栏点进去的页面（<AppLink to="/review">复核队列</AppLink>、<AppLink to="/bom-import">BOM 转化</AppLink> 这些）就是下面清单里的工作台页面。四个分组对应词典的 `nav.group.workbench`（工作台）、`nav.group.rules`（规则配置）、`nav.group.pricing`（成本与报价）、`nav.group.admin`（后台管理）。每个入口要么 `'any'`（所有登录人可见），要么列出一组权限点（**全部满足**才显示）——权限点与集合访问控制、路由守卫用的是同一份 `lib/access`（38 个权限点的清单见[权限、访问控制与审计](/dev/access-control)）。规则配置与后台管理两组里指向 Payload 后台的入口，地址统一取自 `lib/adminRoutes.ts` 的 `ADMIN_ROUTES`，不手写。同一个文件还导出 `Breadcrumb`（页头的「站点名 / 当前页」），它按路径反查词典键。
 
-按功能归类的页面清单（46 个 `page.tsx`）：
+按功能归类的页面清单（47 个 `page.tsx`）：
 
 | 分区 | 页面 | 说明 |
 | --- | --- | --- |
@@ -77,7 +77,8 @@ flowchart LR
 | | `review` | 复核队列：按负责人、截止时间列出待复核的 BOM |
 | | `review/[bomId]` | 复核台：在一份 BOM 上逐行确认，全键盘操作 |
 | | `bom/[id]` | BOM 详情：行列表、候选、生命周期、审批、导出与标题下的子 BOM 一栏 |
-| | `bom/compare` | 换版对比：新旧两版并排、逐行、按物料三种视图，旧版结论一键沿用；换了值的格子里逐字标记，「上一处 / 下一处」与键盘逐处走；顶部可切到「上传两个文件」先校验再对比 |
+| | `bom/compare` | 换版对比：新旧两版并排、逐行、按物料三种视图，旧版结论一键沿用；换了值的格子里逐字标记，「上一处 / 下一处」与键盘逐处走；顶部可切到「上传两个文件」先校验再对比；逐行取舍与整批沿用记进对比记录，表格上方是状态栏（进行中 / 已定稿、进度、「定稿」） |
+| | `bom/compare/sessions` | 对比记录列表：按类型与状态筛、每页 20 条，点「打开」回到对应的对比页 |
 | | `bom/[id]/diff` | 转换对比：原始行与转换后的物料左右并排，逐行定替代还是保留原厂；当前行在窗口底下带候选面板，数字键确认第几只 |
 | | `bom/merge` | 合并 BOM：同一客户的多份 BOM 合成一份新 BOM |
 | | `matching-runs` 与 `[id]` | 匹配记录列表与单次运行的候选明细 |
@@ -210,7 +211,7 @@ Payload 后台里的表单校验写在集合钩子里，后台表单与接口共
 
 ## 国际化 {#i18n}
 
-前端的位置：词典在 `src/i18n/dictionaries.ts`（一个文件里六个语言块，3,274 个带命名空间的键）；服务端取词 `getT()`、请求路由取语言 `localeOfRequest()` 在 `src/i18n/server.ts`，客户端 `useT()` / `useLocale()` 在 `src/i18n/I18nProvider.tsx`。语言由两个 Cookie 决定：`autobom-locale`（工作台）与 `payload-lng`（Payload 后台）——工作台的语言切换器把两个都写成同一个值，后台里切换只写后者，取词以它为准，所以前台与后台始终同一种语言。后台的自定义组件用 `components/admin/useAdminLocale.ts` 取语言，要复用依赖 `I18nProvider` 的工作台组件时外面套 `AppLocaleProvider`。
+前端的位置：词典在 `src/i18n/dictionaries.ts`（一个文件里六个语言块，3,664 个带命名空间的键）；服务端取词 `getT()`、请求路由取语言 `localeOfRequest()` 在 `src/i18n/server.ts`，客户端 `useT()` / `useLocale()` 在 `src/i18n/I18nProvider.tsx`。语言由两个 Cookie 决定：`autobom-locale`（工作台）与 `payload-lng`（Payload 后台）——工作台的语言切换器把两个都写成同一个值，后台里切换只写后者，取词以它为准，所以前台与后台始终同一种语言。后台的自定义组件用 `components/admin/useAdminLocale.ts` 取语言，要复用依赖 `I18nProvider` 的工作台组件时外面套 `AppLocaleProvider`。
 
 写死中文会被守护查出来：`src/i18n/wiredText.test.ts` 按文件清单（现在 51 个）检查注释之外不出现汉字；`dictionaryKeys.test.ts` 查词典的键齐全、占位符一致、英文与法、德、韩的取值不夹汉字；`enumKeys.test.ts` 查按取值拼出来的键。新增文案的六语步骤、取词用法表与还没接全的地方都写在[国际化](/dev/i18n)里，本页不重复。
 

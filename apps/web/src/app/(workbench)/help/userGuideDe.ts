@@ -449,7 +449,7 @@ export const userGuideDe: HelpPart = {
             },
             {
               type: 'para',
-              text: 'Zwei hochgeladene Dateien vergleichen: Wechseln Sie oben auf der Vergleichsseite zu „Zwei Dateien hochladen“, wählen Sie links die alte und rechts die neue Datei (Excel, .xlsx oder .xlsm) und klicken Sie auf „Prüfen und vergleichen“. Zuerst wird geprüft: Jede Datei braucht eine RefDes-Spalte und daneben eine Beschreibungs- oder eine Hersteller-Teilenummernspalte, um als BOM erkannt und in Datenzeilen geparst zu werden; eine Datei, die kein BOM ist, keine Datenzeilen hat oder sich nicht öffnen lässt, wird mit ihrer Seite gemeldet. Die Unterschiede erscheinen in derselben Nebeneinander-Ansicht, und jeder Unterschied (RefDes verschoben, geändert, hinzugefügt, entfernt) wird mit „Links behalten“ oder „Rechts übernehmen“ entschieden; „Alle offenen links behalten“ und „Alle offenen rechts übernehmen“ erledigen den Rest auf einmal. Sind alle Unterschiede entschieden, lädt „Ergebnis exportieren“ eine Excel-Datei herunter, deren erstes Blatt das zusammengeführte BOM ist (jede Zeile markiert als unverändert, rechts übernommen oder links behalten, mit den Zeilennummern beider Dateien) und deren zweites die Unterschiede auflistet. Die Dateien werden nur für diese Anfrage geparst: Es wird nichts gespeichert und kein Auftrag erzeugt. Vergleichen erfordert die Berechtigung „BOM: hochladen und konvertieren“, Exportieren zusätzlich „BOM: exportieren“. „Vorherige“ und „Nächste“ stehen über der Tabelle; mit der Tastatur geht es schneller: ↑↓ wählen eine Zeile, 1 behält die linke Seite und 2 übernimmt die rechte Seite; nach jeder Entscheidung springt die Auswahl zum nächsten offenen Unterschied.',
+              text: 'Zwei hochgeladene Dateien vergleichen: Wechseln Sie oben auf der Vergleichsseite zu „Zwei Dateien hochladen“, wählen Sie links die alte und rechts die neue Datei (Excel, .xlsx oder .xlsm) und klicken Sie auf „Prüfen und vergleichen“. Zuerst wird geprüft: Jede Datei braucht eine RefDes-Spalte und daneben eine Beschreibungs- oder eine Hersteller-Teilenummernspalte, um als BOM erkannt und in Datenzeilen geparst zu werden; eine Datei, die kein BOM ist, keine Datenzeilen hat oder sich nicht öffnen lässt, wird mit ihrer Seite gemeldet. Die Unterschiede erscheinen in derselben Nebeneinander-Ansicht, und jeder Unterschied (RefDes verschoben, geändert, hinzugefügt, entfernt) wird mit „Links behalten“ oder „Rechts übernehmen“ entschieden; „Alle offenen links behalten“ und „Alle offenen rechts übernehmen“ erledigen den Rest auf einmal. Sind alle Unterschiede entschieden, lädt „Ergebnis exportieren“ eine Excel-Datei herunter, deren erstes Blatt das zusammengeführte BOM ist (jede Zeile markiert als unverändert, rechts übernommen oder links behalten, mit den Zeilennummern beider Dateien) und deren zweites die Unterschiede auflistet. Die Dateien werden nur für diese Anfrage geparst; ein Vergleichseintrag wird mit der ersten Entscheidung angelegt und erst dann werden die beiden Dateien gespeichert (kein Auftrag wird erzeugt), siehe 2.11. Vergleichen erfordert die Berechtigung „BOM: hochladen und konvertieren“, Exportieren zusätzlich „BOM: exportieren“. „Vorherige“ und „Nächste“ stehen über der Tabelle; mit der Tastatur geht es schneller: ↑↓ wählen eine Zeile, 1 behält die linke Seite und 2 übernimmt die rechte Seite; nach jeder Entscheidung springt die Auswahl zum nächsten offenen Unterschied.',
             },
             {
               type: 'table',
@@ -964,6 +964,31 @@ export const userGuideDe: HelpPart = {
             {
               type: 'para',
               text: 'Es kann auch von der Odoo-Seite ausgehen: Klicken Sie im mrp.bom-Formular von Odoo auf „Convert with AutoBOM“, ruft das mitgelieferte Odoo-17/18-Add-on AutoBOM zur Konvertierung auf und schreibt das Ergebnis zurück (zugeordnete Zeilen erhalten das Standardmaterial); Stücklisten mit mehr als 500 Zeilen wechseln automatisch zum asynchronen Endpunkt.',
+            },
+          ],
+        },
+        {
+          id: 'ug-compare-records',
+          title: '2.11 Vergleichseinträge und Entscheidungen',
+          blocks: [
+            {
+              type: 'para',
+              text: 'Jede Entscheidung, die auf den drei Vergleichsseiten (siehe 2.3) getroffen wird, wird als Vergleichseintrag gesichert: zwei Versionen, ein BOM vor und nach der Konvertierung oder zwei hochgeladene Dateien. Nur ansehen legt nichts an; der Eintrag wird mit der ersten Entscheidung angelegt (die Übernahme en Bloc im Versionsvergleich zählt mit), und für ein und dasselbe Paar von Versionen (oder ein und dieselbe BOM) gibt es höchstens einen Eintrag in Arbeit. Der Eintrag enthält beide Eingaben, die Zusammenfassung von damals und jede Entscheidung; Entscheidungen werden nur ergänzt, nie umgeschrieben — wer es anders will, ergänzt einen Eintrag.',
+            },
+            {
+              type: 'list',
+              items: [
+                'Über der Tabelle erscheint eine Statusleiste: In Arbeit / Finalisiert, entschieden / zu entscheiden, wie viele noch offen sind, und „Finalisieren“; das „Entscheidungsprotokoll“ unten auf der Seite listet jede Entscheidung (Entscheidung, Art des Unterschieds, welche Zeile, welche Prüfentscheidung geschrieben wurde, wer und wann), und die neueste zeilenweise Entscheidung hat „Diese Entscheidung zurücknehmen“. Nach jeder Entscheidung springt die Auswahl zur nächsten.',
+                'Zurücknehmen: ergänzt einen Eintrag; nichts wird gelöscht. Nur zeilenweise Entscheidungen lassen sich zurücknehmen, und die Prüfentscheidung, die sie geschrieben haben, wird wieder geöffnet, wenn die Zeile seitdem niemand angefasst hat; für eine Übernahme oder eine Stapelverarbeitung eingetragene Entscheidungen lassen sich hier nicht zurücknehmen — ändern Sie sie auf der Prüfseite.',
+                'Finalisieren: erst möglich, wenn alles entschieden ist (beim Konvertierungsvergleich, wenn die BOM keine offene Zeile mehr hat). Ein finalisierter Eintrag ist schreibgeschützt — die Entscheidungsschaltflächen verschwinden von der Seite und die Schnittstellen lehnen Änderungen ab; um weiter zu entscheiden, klicken Sie auf „Neuen Eintrag beginnen“, um für dieselben Eingaben einen neuen Eintrag anzulegen.',
+                'Erneut öffnen: Die Adressleiste trägt die Kennung des Eintrags, ein Neuladen öffnet denselben (auch einen finalisierten); ohne Kennung sucht die Seite den Eintrag in Arbeit. Versionsvergleich und Konvertierungsvergleich werden mit den aktuellen Daten neu berechnet und die gesicherten Entscheidungen darauf angewendet; haben sich die BOM-Zeilen oder der Matching-Lauf nach dem Anlegen geändert, weist die Statusleiste darauf hin, dass die Entscheidungen den jetzt aktuellen Daten folgen. Zwei hochgeladene Dateien nutzen das gesicherte Ergebnis unverändert.',
+                'Liste: „Vergleichseinträge“ in der Seitenleiste listet die Einträge Ihres Datenbereichs, 20 pro Seite, filterbar nach Art (Versionsvergleich, Konvertierungsvergleich, zwei Dateien) und Status (In Arbeit, Finalisiert); „Öffnen“ führt zurück zur zugehörigen Vergleichsseite, auch bei finalisierten Einträgen.',
+                'Rechte: Einträge ansehen erfordert die Berechtigung „BOM: Anzeigen“; Entscheidungen im Versionsvergleich und im Konvertierungsvergleich erfordern „BOM: manuelle Prüfung“, Entscheidungen bei zwei hochgeladenen Dateien „BOM: hochladen und konvertieren“. Ein Konto mit nur Anzeigerechten sieht die Einträge, aber keine Entscheidungsschaltflächen.',
+              ],
+            },
+            {
+              type: 'note',
+              text: 'Die Sammlungen „Vergleichseintrag“ und „Vergleichsentscheidung“ im Backoffice sind schreibgeschützt; Eintrag anlegen, entscheiden, zurücknehmen und finalisieren schreiben jeweils einen Audit-Eintrag (eine Übernahme en Bloc schreibt einen).',
             },
           ],
         },

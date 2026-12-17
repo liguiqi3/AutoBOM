@@ -1,0 +1,3 @@
+# 提交之前查一遍暂存的改动：有没有密钥、登录凭据与不该入库的文件（规则在 scripts/secrets-check.mjs，
+# 持续集成里用同一份规则查全部跟踪文件）。确有理由的例外：git commit --no-verify
+node scripts/secrets-check.mjs --staged

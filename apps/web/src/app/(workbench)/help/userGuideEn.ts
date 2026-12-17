@@ -280,7 +280,7 @@ export const userGuideEn: HelpPart = {
             },
             {
               type: 'para',
-              text: 'Compare two uploaded files: switch to "Upload two files" at the top of the compare page, pick the old file on the left and the new one on the right (Excel, .xlsx or .xlsm) and click "Validate and compare". Each file is first checked to be a BOM — it needs a refdes column plus a description or manufacturer part number column — and is then parsed into data rows; a file that is not a BOM, has no data rows or cannot be opened is reported together with its side. The differences are shown in the same side-by-side view, and each difference (refdes moved, changed, added, removed) is decided with "Keep left" or "Take right"; "Keep left for all undecided" and "Take right for all undecided" handle the rest at once. Once every difference is decided, "Export merged result" downloads an Excel file whose first sheet is the merged BOM (each row marked unchanged, take right or keep left, with the row numbers of both files) and whose second sheet lists the differences. The files are parsed for that one request only: nothing is saved and no job is created. Comparing takes the "BOM: upload and convert" permission, exporting also "BOM: export". "Previous" and "Next" sit above the table; the keyboard is quicker: ↑↓ select a row, 1 keeps the left side and 2 takes the right side, and after each decision the selection moves on to the next undecided one.',
+              text: 'Compare two uploaded files: switch to "Upload two files" at the top of the compare page, pick the old file on the left and the new one on the right (Excel, .xlsx or .xlsm) and click "Validate and compare". Each file is first checked to be a BOM — it needs a refdes column plus a description or manufacturer part number column — and is then parsed into data rows; a file that is not a BOM, has no data rows or cannot be opened is reported together with its side. The differences are shown in the same side-by-side view, and each difference (refdes moved, changed, added, removed) is decided with "Keep left" or "Take right"; "Keep left for all undecided" and "Take right for all undecided" handle the rest at once. Once every difference is decided, "Export merged result" downloads an Excel file whose first sheet is the merged BOM (each row marked unchanged, take right or keep left, with the row numbers of both files) and whose second sheet lists the differences. The files are parsed for that one request only; a compare record is created with the first decision, and only then are the two files stored (no job is created), see 2.11. Comparing takes the "BOM: upload and convert" permission, exporting also "BOM: export". "Previous" and "Next" sit above the table; the keyboard is quicker: ↑↓ select a row, 1 keeps the left side and 2 takes the right side, and after each decision the selection moves on to the next undecided one.',
             },
             {
               type: 'table',
@@ -601,6 +601,31 @@ export const userGuideEn: HelpPart = {
             {
               type: 'para',
               text: 'It can also start from the Odoo side: on an mrp.bom form click Convert with AutoBOM and the bundled Odoo 17 / 18 add-on calls AutoBOM to convert and writes the result back (matched rows get the standard material); bills of materials over 500 rows switch to the asynchronous endpoint automatically.',
+            },
+          ],
+        },
+        {
+          id: 'ug-compare-records',
+          title: '2.11 Compare records and decisions',
+          blocks: [
+            {
+              type: 'para',
+              text: 'Every decision made on the three compare pages (see 2.3) is stored as a compare record: two versions, one BOM before and after conversion, or two uploaded files. Just looking at a comparison creates nothing; the record is created with the first decision (bulk carry-over on the version compare counts too), and one pair of versions (or one BOM) has at most one record in progress. The record keeps both inputs, the summary at the time and every decision; decisions are only appended, never rewritten — changing your mind is another entry.',
+            },
+            {
+              type: 'list',
+              items: [
+                'A status bar appears above the table: in progress / finalized, decided / to decide, how many are left, and "Finalize"; the "Decision log" at the bottom of the page lists every decision (decision, kind of difference, which row, which review decision it wrote, who and when), and the latest row-by-row decision has "Undo this decision". After each decision the selection moves on to the next one.',
+                'Undo: appends an undo entry; nothing is deleted. Only row-by-row decisions can be undone, and the review decision they wrote is reopened as well when nobody has touched the row since; entries recorded for a carry-over or a bulk action cannot be undone here — change those in the review workbench.',
+                'Finalize: possible only once everything is decided (on the conversion compare, once the BOM has no open row left). A finalized record is read-only — the decision buttons are gone from the page and the endpoints refuse changes; to keep deciding, click "Start a new record" for the same inputs.',
+                'Reopen: the address bar carries the record ID, so a refresh opens the same record (a finalized one too); without an ID the page looks for the one in progress. Version compare and conversion compare are recomputed from the current data with the stored decisions applied; when the BOM rows or the matching run changed after the record was created, the status bar says the decisions follow the data as it is now. Two uploaded files use the stored result as it is.',
+                'List: "Compare records" in the Workbench group of the sidebar lists the records within your data scope, 20 per page, filterable by kind (version compare, conversion compare, two files) and status (in progress, finalized); "Open" goes back to the matching compare page, finalized records included.',
+                'Permissions: viewing records takes the "BOM: view" permission; decisions on the version compare and the conversion compare take the "BOM: manual review" permission, decisions on two uploaded files take the "BOM: upload and convert" permission. An account with view-only access sees the records but no decision buttons.',
+              ],
+            },
+            {
+              type: 'note',
+              text: 'The "Compare records" and "Compare decisions" collections in the admin panel are read-only; creating a record, deciding, undoing and finalizing each write an audit entry (a bulk carry-over writes one).',
             },
           ],
         },

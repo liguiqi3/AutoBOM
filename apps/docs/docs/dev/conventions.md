@@ -60,6 +60,7 @@ pnpm migrate:create     # 根据集合定义的变化生成迁移
 ```bash
 pnpm typecheck                      # 类型检查
 pnpm lint                           # ESLint
+pnpm secrets:check                  # 密钥与敏感信息（持续集成里的同一个检查，不依赖数据库）
 pnpm --dir apps/web test:int        # 单元 + 集成（需要 .env 里的数据库、Redis 与对象存储可用）
 pnpm --dir apps/web test:ci         # 同上，带覆盖率（CI 用的就是这一条）
 pnpm --dir apps/web verify:fixtures # 导入器对历史样本的回归，不依赖数据库

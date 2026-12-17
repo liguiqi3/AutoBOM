@@ -34,6 +34,43 @@ next-env.d.ts
 # 部署时对邮件、短信设置的覆盖文件（仓库里的 apps/web/config/messaging.json 固定是 mock）
 apps/web/config/messaging.local.json
 
+# 密钥与登录凭据：任何情况下都不入库（提交之前 scripts/secrets-check.mjs 会把暂存的改动再查一遍）
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.kdbx
+*.ppk
+id_rsa
+id_dsa
+id_ecdsa
+id_ed25519
+.netrc
+_netrc
+.pgpass
+.git-credentials
+.ssh/
+.aws/
+.gnupg/
+credentials/
+secrets/
+.secrets/
+
+# 抓包、浏览器会话、数据库转储与备份包
+*.har
+*.dmp
+**/storageState*.json
+**/storage-state*.json
+**/cookies.json
+*.dump
+*.sql.gz
+*.tar.zst
+*.bak
+*.orig
+*.swp
+
 # husky 的运行时目录（pnpm install 时自动生成）
 .husky/_/
 /storage/

@@ -50,6 +50,11 @@ export const StoredFiles: CollectionConfig = {
     },
   ],
   hooks: {
-    beforeDelete: [requireNoDependents([{ collection: 'bom-files', field: 'file', label: DEPENDENT_LABELS.bom }])],
+    // 两个上传文件的对比记录引用着左右两个文件（清单第 191 节）：记录只追加、不能删，文件也就不能删
+    beforeDelete: [requireNoDependents([
+      { collection: 'bom-files', field: 'file', label: DEPENDENT_LABELS.bom },
+      { collection: 'compare-sessions', field: 'leftFile', label: DEPENDENT_LABELS.compareRecords },
+      { collection: 'compare-sessions', field: 'rightFile', label: DEPENDENT_LABELS.compareRecords },
+    ])],
   },
 }

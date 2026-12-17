@@ -34,6 +34,7 @@ Needs no database and reports first.
 | Type checking | `pnpm typecheck`, `pnpm --dir apps/docs typecheck` | Type errors under TypeScript strict mode (app and docs site) |
 | Commit message convention | `commitlint` | The PR title follows Conventional Commits. With a squash merge the title becomes the commit message, and that decides the version number |
 | Code style | `pnpm lint` | ESLint errors (existing warnings do not count as failures) |
+| Secrets and sensitive data | `pnpm secrets:check` | Whether any tracked file holds a secret, a login credential or a file that must not be committed (environment files, private keys, captures, database dumps); when the maintainer keeps a word list on the machine, wording that must not appear in files that go into the public repository is checked as well (the list is not committed, so a clone of the public repository skips that part). The rules live in `scripts/secrets-check.mjs` and are the same ones the pre-commit hook uses; **needs no database** |
 | Importer fixture regression | `pnpm verify:fixtures` | That the importer still parses the historical BOM samples the same way, together with the unit tests in the source code. **Needs no database** |
 | Odoo addon offline check | `python3 -I integrations/odoo/tests/test_connector_payload.py` (together with Python compilation and XML well-formedness) | The request body and idempotency key the Odoo addon sends to AutoBOM. Standard library only, no Odoo runtime; installing and pushing against a real Odoo is covered by the `odoo` job below |
 | Docs build | `pnpm docs:build` | Links, MDX and Mermaid diagrams in the docs are valid; **a broken link fails the build** |
@@ -165,6 +166,7 @@ The docs workflow only triggers when docs change, and CodeQL does not run on pri
 
 ```bash
 pnpm typecheck && pnpm --dir apps/docs typecheck && pnpm lint
+pnpm secrets:check                        # secrets and sensitive data, needs no database
 pnpm verify:fixtures                        # needs no database
 pnpm docs:build && pnpm build               # needs no database
 pnpm migrate                                # needs a database

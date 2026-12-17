@@ -11,7 +11,8 @@ import { cleanupTestUser, seedTestUser, testUser } from '../helpers/seedUser'
 const base = 'http://localhost:3000'
 
 // 两个上传文件的对比（清单第 188 节）：本地两个 Excel 先校验是不是 BOM，再并排看差异；
-// 每一处差异由人定「保留左侧」还是「采用右侧」，都定了才能导出合并结果。文件只在请求里解析，不保存
+// 每一处差异由人定「保留左侧」还是「采用右侧」，都定了才能导出合并结果。
+// 清单第 191 节：每一次对比存成一条对比记录（两个文件进对象存储，取舍只追加），定稿之后只读——保存、重开与定稿在 bomCompareSessions 里
 test.describe('Compare two uploaded BOM files', () => {
   let page: Page
   let dir = ''

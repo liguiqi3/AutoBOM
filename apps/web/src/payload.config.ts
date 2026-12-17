@@ -93,6 +93,9 @@ export default buildConfig({
     bom.BomRows,
     bom.BomStatusTransitions,
     bom.DeliveryRecords,
+    // 对比记录与逐行的取舍（清单第 191 节）：换版对比、转换前后、两个上传的文件
+    bom.CompareSessions,
+    bom.CompareDecisions,
     conversion.ImportJobs,
     matching.MatchingRuns,
     matching.MatchingCandidates,
