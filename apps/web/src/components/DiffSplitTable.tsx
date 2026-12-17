@@ -169,13 +169,14 @@ export const DiffSplitTable = ({ testId, leftTitle, rightTitle, columns, rightCo
     row?.scrollIntoView({ block: 'center' })
   }, [currentKey, prefix])
 
+  // data-side / data-label：手机宽度下样式表把每一行改成左右两列的格子（列名写在格子上），见 styles.css 里 .diff-table 的 media 段
   const renderSide = (side: 'left' | 'right', row: DiffRow) => {
     const value = row[side]
     const sideColumns = side === 'left' ? columns : right
     const blankTone = value.empty === 'added' ? 'diff-blank-added' : value.empty === 'removed' ? 'diff-blank-removed' : ''
     return (
       <>
-        <td className={side === 'right' ? `diff-gutter diff-divider` : 'diff-gutter'}>
+        <td className={side === 'right' ? `diff-gutter diff-divider` : 'diff-gutter'} data-side={side}>
           {value.line ?? ''}
           {value.mark === '+' && <span className="diff-mark-added">+</span>}
           {value.mark === '-' && <span className="diff-mark-removed">−</span>}
@@ -189,6 +190,8 @@ export const DiffSplitTable = ({ testId, leftTitle, rightTitle, columns, rightCo
             <td
               className={`${cellClass(column, value.tones?.[column.key])} ${value.empty ? blankTone : ''}`}
               data-col={column.key}
+              data-label={column.label}
+              data-side={side}
               key={column.key}
               style={column.clamp ? { maxWidth: column.clamp } : undefined}
               title={column.clamp && text ? text : undefined}

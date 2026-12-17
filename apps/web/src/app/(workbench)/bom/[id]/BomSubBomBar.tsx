@@ -118,7 +118,8 @@ const SubBomPicker = ({
 
   return (
     <div style={{ alignItems: 'center', display: 'flex', flexWrap: 'wrap', fontSize: 13, gap: 8 }}>
-      <label style={{ alignItems: 'center', display: 'inline-flex', gap: 8 }}>
+      {/* 手机宽度下「叫法、搜索框、下拉」放不进一行：允许在 label 里面折行（清单第 190 节，不改这一条整个页面会被撑宽） */}
+      <label style={{ alignItems: 'center', display: 'inline-flex', flexWrap: 'wrap', gap: 8, maxWidth: '100%', minWidth: 0 }}>
         <span>{label}</span>
         <input
           aria-label={label}
@@ -143,6 +144,7 @@ const SubBomPicker = ({
             setPicked(option)
             onPick(option)
           }}
+          style={{ maxWidth: '100%' }}
           value={value}
         >
           <option value="">{prompt}</option>

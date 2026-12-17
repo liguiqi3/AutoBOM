@@ -9,6 +9,8 @@ import { requireAuthenticatedUser } from '@/lib/auth/currentUser'
 import { emptyDashboard, jobTypeKeys, loadDashboardStats, percent } from '@/lib/dashboard/stats'
 import { getT } from '@/i18n/server'
 import { formatDateTime } from '@/lib/utils/datetime'
+import { getPayloadClient } from '@/lib/payload'
+import { listComparableBoms, listVersionPairs, type ComparableBomOption } from '@/modules/bom'
 import { loadReviewKpi, type ReviewQueueKpi } from '@/modules/review'
 
 // 复核队列的数字取不到时（查询失败）按 0 显示，与下面总览统计的容错口径一致
@@ -25,6 +27,11 @@ export default async function DashboardPage() {
   // 查询失败时按 0 显示，不让总览整页报错
   const reviewKpi = canReadBom ? await loadReviewKpi(user).catch(() => emptyReviewKpi) : emptyReviewKpi
   const data = await loadDashboardStats(user).catch(() => emptyDashboard)
+  // 类 Git Diff 的 BOM 对比（清单第 190 节）：总览上直接给入口。现成可对比的版本对取得到就列出来（查询失败按没有处理）
+  const comparable: ComparableBomOption[] = canReadBom
+    ? await listComparableBoms(await getPayloadClient(), user).catch(() => [])
+    : []
+  const versionPairs = listVersionPairs(comparable)
   const jobsHref = staff ? ADMIN_ROUTES.importJobs : '/bom-import'
   const firstReview = data.worklist[0] ? `/bom/${data.worklist[0].id}?status=needs_review` : '#worklist'
   // 匹配率取最近一次已完成的运行。还没有这样的运行时（首次匹配进行中，或上一次运行失败）显示「—」，
@@ -61,6 +68,7 @@ export default async function DashboardPage() {
       <div className="inline-action" style={{ marginBottom: 12, gap: 6 }}>
         <Link className="button primary" href="/bom-import">{t('dash.linkUpload')}</Link>
         <Link className="button" href="/materials">{t('dash.linkMaterials')}</Link>
+        {canReadBom && <Link className="button" data-testid="dash-link-compare" href="/bom/compare">{t('nav.bomCompare')}</Link>}
         {staff && <Link className="button" href={ADMIN_ROUTES.importJobs}>{t('dash.linkJobs')}</Link>}
         {staff && <Link className="button" href={ADMIN_ROUTES.auditLogs}>{t('dash.linkAudit')}</Link>}
       </div>
@@ -82,6 +90,44 @@ export default async function DashboardPage() {
           </div>
         </div>
       </div>
+
+      {/* BOM 对比：三种对比的入口与现成可对比的版本对（点一下就并排看差异） */}
+      {canReadBom && (
+        <section className="panel" data-testid="dash-compare" id="compare" style={{ marginBottom: 14 }}>
+          <div className="rq-panel-head">
+            <h3 style={{ margin: 0 }}>{t('dash.compare.title')}</h3>
+            <Link className="button sm" href="/bom/compare">
+              {t('nav.bomCompare')} →
+            </Link>
+          </div>
+          <p className="muted" style={{ fontSize: 12, margin: '8px 0 10px' }}>{t('dash.compare.desc')}</p>
+          <div className="inline-action" style={{ marginBottom: versionPairs.length > 0 ? 10 : 0 }}>
+            <Link className="button sm" href="/bom/compare">{t('dash.compare.versions')}</Link>
+            <Link className="button sm" href="/bom/compare?mode=files">{t('dash.compare.files')}</Link>
+          </div>
+          {versionPairs.length > 0 ? (
+            <ul className="cmp-pair-list">
+              {versionPairs.slice(0, 3).map((pair) => (
+                <li className="cmp-pair-row" data-testid="dash-compare-pair" key={pair.key}>
+                  <span className="cmp-pair-path">
+                    <span className="mono">{pair.base.versionLabel}</span>
+                    <span aria-hidden="true" className="muted"> → </span>
+                    <span className="mono">{pair.target.versionLabel}</span>
+                    <span className="muted cmp-pair-meta">
+                      {pair.target.customerName} · {t('cmp.start.pairs.newVersion')} {formatDateTime(pair.target.createdAt, locale)}
+                    </span>
+                  </span>
+                  <Link className="button sm primary" href={`/bom/compare?base=${encodeURIComponent(pair.base.id)}&target=${encodeURIComponent(pair.target.id)}`}>
+                    {t('dash.compare.open')}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted" style={{ margin: 0 }}>{t('dash.compare.empty')}</p>
+          )}
+        </section>
+      )}
 
       {/* 待办优先：仍有待确认行的 BOM 置顶，「去确认」直达已按待确认筛好的详情页；整张清单在复核队列里按负责人、截止时间推进 */}
       <section className="panel" id="worklist" style={{ marginBottom: 14 }}>
@@ -177,6 +223,9 @@ export default async function DashboardPage() {
                     {bom.customerName} · {t('field.matchRate')} {matchRate(bom.successRate)}
                     {bom.pendingRows > 0 && <> · <Link href={`/bom/${bom.id}?status=needs_review`} style={{ color: 'var(--warn)' }}>{t('status.needs_review')} {bom.pendingRows}</Link></>}
                   </div>
+                  <Link className="muted" data-testid="dash-recent-conversion-diff" href={`/bom/${bom.id}/diff`} style={{ fontSize: 11 }}>
+                    {t('dash.compare.conversion')} →
+                  </Link>
                 </div>
                 <StatusBadge value={bom.parseStatus} />
               </div>

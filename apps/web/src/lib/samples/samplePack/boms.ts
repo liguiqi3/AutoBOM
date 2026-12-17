@@ -1,7 +1,7 @@
 import { findBead, findCapacitor, findInductor, findResistor, findZeroOhm, formatOhms } from './fiction'
 import type { MaterialSpec } from './fiction'
 
-// 四份虚构的客户 BOM：内容在代码里定义，workbooks.ts 把它们写成工作簿。
+// 五份虚构的客户 BOM：内容在代码里定义，workbooks.ts 把它们写成工作簿。
 // 每一行都标了预期的匹配结果（BomExpect），生成器按它自检，用例也按它核对：
 //   pn       写了料号，靠料号精确匹配
 //   param    不写料号，靠封装、阻容感、公差、电压、功率这些参数匹配；relaxed、minimal 是参数匹配的后两档（见 parameters.ts）
@@ -748,5 +748,53 @@ const lakeshoreIoBoard = (catalog: MaterialSpec[]): BomSample => {
   }
 }
 
-// 四份示例：前三份预置进演示环境，顺序就是上传页置顶的顺序
-export const buildBomSamples = (catalog: MaterialSpec[]): BomSample[] => [controlBoard(catalog), powerBoard(catalog), fernwoodAvl(catalog), lakeshoreIoBoard(catalog)]
+// ExampleWorks 的控制板第四版（清单第 190 节）：拿第三版按一份改版单改出来的，给「换版对比」当演示，五种结果都有——
+//   变更：数量变了（R1：4 → 2）、换了料（R5：1kΩ → 1.2kΩ，U9：SOP-8 的运放 → TSSOP-16 的步进驱动）、只写参数的行补上了料号（R16）
+//   位号移动：R14 → R31（同一只料、同一个客户料号，只是位号变了）
+//   删除：公差并列的 R24 / R25、LED3、结构件 MP5；新增：上拉 R29 / R30、电容 C21、脚垫 MP7；其余未变化
+// 客户料号跟着料走、不跟着行序走：留用的行与挪了位号的行沿用第三版的料号，新加的行接着往后编
+// （按行序编号的话删一行后面的全变，对比里全是「客户料号变了」；挪了位号的那一行也会被判成「删一行、加一行」而不是「位号移动」）。
+// 备注不参与对比，所以没有只改备注的行。留在复核队列里（seed:demo 预置成 open）：
+// 第三版里已经确认过的行在这里都是未变化，用来演示「把没变行的人工结论沿用到新版」
+const controlBoardR04 = (catalog: MaterialSpec[]): BomSample => {
+  const t = new Tools(catalog, zh)
+  const mp = hardware(ZH_HARDWARE)
+  const base = controlBoard(catalog)
+  const [main, structure] = base.sheets
+  const customerPN = main.roles.customerPN
+  if (!customerPN) throw new Error('控制板的表头里没有客户料号一列')
+  const pnOf = new Map(main.lines.map((line, index) => [line.refdes, line.item ? `${base.customerPNPrefix}-${1001 + index}` : NOT_APPLICABLE]))
+  let next = 1001 + main.lines.length
+  // 留用的行（或者 from 那一行）的客户料号照抄第三版
+  const keep = (line: BomLine, from = line.refdes): BomLine => ({ ...line, cells: { ...line.cells, [customerPN]: pnOf.get(from) ?? NOT_APPLICABLE } })
+  const added = (line: BomLine): BomLine => ({ ...line, cells: { ...line.cells, [customerPN]: `${base.customerPNPrefix}-${next++}` } })
+  const removed = new Set(['R24', 'R25', 'LED3', 'R14'])
+  const lines: BomLine[] = []
+  for (const line of main.lines) {
+    if (removed.has(line.refdes)) continue
+    if (line.refdes === 'R1') lines.push(keep({ ...line, qty: 2 }))
+    else if (line.refdes === 'R5') lines.push(keep(t.resistor('R5', 2, 1200, '0603', { param: true })))
+    else if (line.refdes === 'R16') lines.push(keep(t.resistor('R16', 2, 10000, '0402')))
+    else if (line.refdes === 'U9') lines.push(keep(t.part('U9', 1, 'VDI-8833T', { note: '改用 TSSOP 封装的步进驱动' })))
+    else lines.push(keep(line))
+  }
+  // 新加的行与挪了位号的行跟在后面（客户改版时通常这样）
+  lines.push(
+    added(t.resistor('R29', 2, 10000, '0603')),
+    added({ ...t.resistor('R30', 1, 4700, '0603', { param: true }), note: '新增上拉' }),
+    added(t.capacitor('C21', 1, 0.1, 50, '0603')),
+    keep(t.resistor('R31', 1, 2200, '0603'), 'R14'),
+  )
+  return {
+    file: 'ExampleWorks_ControlBoard_R04.xlsx',
+    customer: base.customer,
+    customerPNPrefix: base.customerPNPrefix,
+    sheets: [
+      { ...main, lines },
+      { ...structure, lines: [...structure.lines.filter((line) => line.refdes !== 'MP5'), mp('MP7', 4, '脚垫 硅胶 8x8x3mm', '硅胶', '/')] },
+    ],
+  }
+}
+
+// 五份示例：R03、电源板、AVL 与第四版预置进演示环境，顺序就是上传页置顶的顺序（第四版排在最后：演示库里前四份的位置不动）
+export const buildBomSamples = (catalog: MaterialSpec[]): BomSample[] => [controlBoard(catalog), powerBoard(catalog), fernwoodAvl(catalog), lakeshoreIoBoard(catalog), controlBoardR04(catalog)]

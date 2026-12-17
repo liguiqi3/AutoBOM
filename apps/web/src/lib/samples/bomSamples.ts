@@ -31,7 +31,8 @@ export type BomSample = {
 // seed：pnpm seed:demo 要不要把这份示例预先导进演示环境——open（导入并匹配，留在复核队列里）、reviewed（导入，并把匹配上的行确认掉）、none（不预置）
 export type BomSampleSeed = 'open' | 'reviewed' | 'none'
 
-export type BomSampleManifestEntry = { file: string; customer: string | null; rows: number | null; note: string | null; noteEn: string | null; seed: BomSampleSeed }
+// revisionOf：这一份是清单里哪一份的新版本（清单第 190 节）。pnpm seed:demo 把它归到那个版本所属的项目下；清单里没写、或写的那一份不在清单里时，它就是独立的一份
+export type BomSampleManifestEntry = { file: string; customer: string | null; rows: number | null; note: string | null; noteEn: string | null; seed: BomSampleSeed; revisionOf?: string }
 
 export type BomSampleManifest = { recommended: BomSampleManifestEntry[]; excludeDirs: string[]; exclude: string[] }
 
@@ -88,6 +89,7 @@ export const parseBomSampleManifest = (raw: string): BomSampleManifest => {
           const record = item as Record<string, unknown>
           const rows = typeof record.rows === 'number' && Number.isFinite(record.rows) ? record.rows : null
           const seed = text(record.seed)
+          const revisionOf = text(record.revisionOf)
           return {
             file: manifestPath(file),
             customer: text(record.customer),
@@ -95,6 +97,7 @@ export const parseBomSampleManifest = (raw: string): BomSampleManifest => {
             note: text(record.note),
             noteEn: text(record.noteEn),
             seed: seed && seeds.includes(seed as BomSampleSeed) ? (seed as BomSampleSeed) : 'none',
+            ...(revisionOf ? { revisionOf: manifestPath(revisionOf) } : {}),
           }
         })
         .filter((item): item is BomSampleManifestEntry => item !== null)

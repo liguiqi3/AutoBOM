@@ -4,9 +4,12 @@ import type { ReactNode, SVGProps } from 'react'
 // 不引入图标库依赖；新增图标时在 icons 里按同样规格补一项
 export type AppIconName =
   | 'archive'
+  | 'api'
   | 'audit'
   | 'bell'
   | 'check'
+  | 'close'
+  | 'compare'
   | 'console'
   | 'dashboard'
   | 'database'
@@ -17,6 +20,9 @@ export type AppIconName =
   | 'import-jobs'
   | 'layers'
   | 'lock'
+  | 'menu'
+  | 'panel-collapse'
+  | 'panel-expand'
   | 'quote'
   | 'regex'
   | 'roles'
@@ -179,6 +185,40 @@ const icons: Record<AppIconName, ReactNode> = {
       <path d="M2.5 20c.6-3.6 3.3-6 6.5-6s5.9 2.4 6.5 6" />
       <path d="M15.5 4.8a3.5 3.5 0 0 1 0 6.4" />
       <path d="M17.8 14.4c1.9.7 3.2 2.3 3.6 5.6" />
+    </>
+  ),
+  // BOM 对比：左右两栏并排，右栏多出一条（换了的那一行）
+  compare: (
+    <>
+      <rect height="14" rx="2" width="7.5" x="3" y="5" />
+      <rect height="14" rx="2" width="7.5" x="13.5" y="5" />
+      <path d="M5 9h3.5M5 12h3.5M5 15h2M15.5 9h3.5M15.5 12h3.5M15.5 15h2" />
+      <path d="M10.5 12h3" />
+    </>
+  ),
+  // 侧栏：菜单按钮、收起与展开、关闭（清单第 190 节）
+  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  close: <path d="m6 6 12 12M18 6 6 18" />,
+  'panel-collapse': (
+    <>
+      <rect height="15" rx="2" width="18" x="3" y="4.5" />
+      <path d="M9.5 4.5v15" />
+      <path d="m16 9.5-2.5 2.5 2.5 2.5" />
+    </>
+  ),
+  'panel-expand': (
+    <>
+      <rect height="15" rx="2" width="18" x="3" y="4.5" />
+      <path d="M9.5 4.5v15" />
+      <path d="m14.5 9.5 2.5 2.5-2.5 2.5" />
+    </>
+  ),
+  // 开放接口：一对花括号中间一条连线（系统之间对接）
+  api: (
+    <>
+      <path d="M8 4.5c-2 0-2.5 1-2.5 2.5v2c0 1.5-.7 2.5-2 3 1.3.5 2 1.5 2 3v2c0 1.5.5 2.5 2.5 2.5" />
+      <path d="M16 4.5c2 0 2.5 1 2.5 2.5v2c0 1.5.7 2.5 2 3-1.3.5-2 1.5-2 3v2c0 1.5-.5 2.5-2.5 2.5" />
+      <path d="M10 12h4" />
     </>
   ),
 }

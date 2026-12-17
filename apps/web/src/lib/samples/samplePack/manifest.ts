@@ -7,11 +7,12 @@ import type { BomSample } from './boms'
 
 export type SampleSeed = 'open' | 'reviewed' | 'none'
 
-export type SampleManifestEntry = { file: string; customer: string; rows: number; note: string; noteEn: string; seed: SampleSeed }
+// revisionOf：这一份是哪一份的新版本（清单第 190 节）。pnpm seed:demo 把它归到那个版本所属的项目下；没有就是独立的一份
+export type SampleManifestEntry = { file: string; customer: string; rows: number; note: string; noteEn: string; seed: SampleSeed; revisionOf?: string }
 
 export type SampleManifest = { recommended: SampleManifestEntry[]; excludeDirs: string[]; exclude: string[] }
 
-const LISTED: Record<string, { seed: SampleSeed; note: string; noteEn: string }> = {
+const LISTED: Record<string, { seed: SampleSeed; note: string; noteEn: string; revisionOf?: string }> = {
   'ExampleWorks_ControlBoard_R03.xlsx': {
     seed: 'reviewed',
     note: 'ExampleWorks 的控制板，最常见的一套表头。有料号的行、只写参数的阻容、库里没有的结构件都有；匹配上的行已经替你确认过了，首选并列的 3 行（公差 1% 对 5% 的电阻）留给你自己挑',
@@ -32,6 +33,12 @@ const LISTED: Record<string, { seed: SampleSeed; note: string; noteEn: string }>
     note: 'Lakeshore Controls 的接口板：表头上方多一行标题，一部分行写着两个料号（两种封装均可，或是新旧两个品牌的料号）。演示数据里没有预置这一份，选它自己导一次',
     noteEn: 'Lakeshore Controls IO board with a title row above the headers and two part numbers on some rows (either package fits, or an old brand next to a new one). It is not preloaded in the demo data, so import it yourself',
   },
+  'ExampleWorks_ControlBoard_R04.xlsx': {
+    seed: 'open',
+    revisionOf: 'ExampleWorks_ControlBoard_R03.xlsx',
+    note: 'ExampleWorks 控制板的第四版：拿第三版按一份改版单改出来的（数量、换料、删除、新增、位号调整都有），留在复核队列里。和第三版一起用来看「换版对比」',
+    noteEn: 'Fourth revision of the ExampleWorks control board, changed from R03 the way a real change notice would (quantity, part swap, removals, additions and a moved refdes), left in the review queue. Compare it with R03 to see the version compare',
+  },
 }
 
 // 清单：rows 由调用方给（用导入器读生成好的工作簿数出来的行数）。seed 为 none 的也写进去：置顶，只是不预置
@@ -39,7 +46,7 @@ export const buildSampleManifest = (samples: BomSample[], rowCountOf: (file: str
   recommended: samples.flatMap((sample) => {
     const listed = LISTED[sample.file]
     if (!listed) return []
-    return [{ file: sample.file, customer: sample.customer, rows: rowCountOf(sample.file), note: listed.note, noteEn: listed.noteEn, seed: listed.seed }]
+    return [{ file: sample.file, customer: sample.customer, rows: rowCountOf(sample.file), note: listed.note, noteEn: listed.noteEn, seed: listed.seed, ...(listed.revisionOf ? { revisionOf: listed.revisionOf } : {}) }]
   }),
   excludeDirs: [],
   exclude: [],

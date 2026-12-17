@@ -194,7 +194,7 @@ export default async function ReportsPage({
       )}
 
       {tab === 'quality' && (
-        <div style={{ display: 'grid', gap: 16 }}>
+        <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'minmax(0, 1fr)' }}>
           <div className="card" style={{ padding: 16 }}>
             <h3 style={{ marginBottom: 10 }}>{t('rpt.confidenceTitle')}</h3>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
@@ -300,7 +300,7 @@ export default async function ReportsPage({
       )}
 
       {tab === 'deliveries' && (
-        <div style={{ display: 'grid', gap: 16 }}>
+        <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'minmax(0, 1fr)' }}>
           <div className="card" style={{ padding: 16 }}>
             <h3 style={{ marginBottom: 10 }}>{t('rpt.ledgerTitle').replace('{n}', String(ledger.totalDocs))}</h3>
             <ResizableTable storageKey="reports.ledger">

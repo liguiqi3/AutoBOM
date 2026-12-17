@@ -40,7 +40,7 @@ export const ThemeToggle = () => {
       type="button"
     >
       <span aria-hidden="true" className="theme-toggle-icon" />
-      <span>{t(theme === 'dark' ? 'theme.dark' : 'theme.light')}</span>
+      <span className="theme-toggle-label">{t(theme === 'dark' ? 'theme.dark' : 'theme.light')}</span>
     </button>
   )
 }

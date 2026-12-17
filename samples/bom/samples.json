@@ -31,6 +31,15 @@
       "note": "Lakeshore Controls 的接口板：表头上方多一行标题，一部分行写着两个料号（两种封装均可，或是新旧两个品牌的料号）。演示数据里没有预置这一份，选它自己导一次",
       "noteEn": "Lakeshore Controls IO board with a title row above the headers and two part numbers on some rows (either package fits, or an old brand next to a new one). It is not preloaded in the demo data, so import it yourself",
       "seed": "none"
+    },
+    {
+      "file": "ExampleWorks_ControlBoard_R04.xlsx",
+      "customer": "ExampleWorks",
+      "rows": 94,
+      "note": "ExampleWorks 控制板的第四版：拿第三版按一份改版单改出来的（数量、换料、删除、新增、位号调整都有），留在复核队列里。和第三版一起用来看「换版对比」",
+      "noteEn": "Fourth revision of the ExampleWorks control board, changed from R03 the way a real change notice would (quantity, part swap, removals, additions and a moved refdes), left in the review queue. Compare it with R03 to see the version compare",
+      "seed": "open",
+      "revisionOf": "ExampleWorks_ControlBoard_R03.xlsx"
     }
   ],
   "excludeDirs": [],

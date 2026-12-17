@@ -10,7 +10,8 @@ import { type DemoBom, seedDemo } from './lib/demoSeed'
 // 演示数据：pnpm seed:demo。给在线演示与本地试用准备一个「已经有数据」的环境，逻辑在 scripts/lib/demoSeed.ts。
 //   试用账号（AUTOBOM_DEMO_EMAIL / AUTOBOM_DEMO_PASSWORD，没设时是默认值）→ 演示客户与项目
 //   → 规则（json/ 下三个旧规则库合并成一个已发布版本）、物料库、真值表（仓库里随公开仓库提供的虚构示例包 samples/）
-//   → 示例 BOM：示例清单 samples/bom/samples.json 里标了要预置的几份，客户取清单里的 customer，一份 BOM 一个演示项目；
+//   → 示例 BOM：示例清单 samples/bom/samples.json 里标了要预置的几份，客户取清单里的 customer，一份 BOM 一个演示项目
+//     （清单里写了 revisionOf 的那一份是某个版本的新版本，归到它的项目下）；
 //     清单里写了客户但不预置的示例（多料号的 IO 板）只把它的客户建出来，放进试用账号的客户范围
 // 四个位置都可以用环境变量改成自己的文件：AUTOBOM_SAMPLE_BOM_DIR、AUTOBOM_RULES_DIR、AUTOBOM_MATERIALS_FILE、AUTOBOM_TRUTH_FILE
 // （自己的样本是真实业务数据，不随公开仓库提供，本地放回 test_bom/ 与仓库根目录的两个 xlsx 再指过去）
@@ -35,12 +36,16 @@ const main = async () => {
     if (entry.seed === 'none') return
     const filename = path.basename(entry.file)
     // 项目名直接用文件名（不带扩展名）：演示数据是数据，不跟着界面语言变，所以不在这里写某一种语言的「演示项目」字样
-    const base = path.basename(filename, path.extname(filename))
+    // 清单里写了它是哪一份的新版本（revisionOf，清单第 190 节）时归到那一份的项目下：换版对比按「同一个客户、同一个项目」找版本对。
+    // 项目的编号按它在清单里的位置编，所以新示例要加在清单末尾：已经预置过的库里再跑一次，原来的项目不会变
+    const revision = entry.revisionOf ? manifest.entries.find((other) => other.file === entry.revisionOf) : undefined
+    const owner = revision ?? entry
+    const base = path.basename(owner.file, path.extname(owner.file))
     boms.push({
       file: entry.absolutePath,
       label: filename,
       customer: { name: entry.customer, code },
-      project: { name: base, code: `DEMO-P${index + 1}` },
+      project: { name: base, code: `DEMO-P${manifest.entries.indexOf(owner) + 1}` },
       review: entry.seed,
     })
   })

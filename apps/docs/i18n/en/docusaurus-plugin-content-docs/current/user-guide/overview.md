@@ -12,11 +12,11 @@ After you sign in, you land on the **workbench**. This page describes the skelet
 
 The workbench has three parts:
 
-- **Left sidebar**: brand, grouped navigation, version number and service status, and theme switch.
+- **Left sidebar**: brand, grouped navigation, version number and service status, and theme switch. On wide screens (above 1200px) the button at the top right of the sidebar collapses it to a rail of icons; click again to expand. Whether it is collapsed is remembered in your browser and reused next time. Hover an icon to see the name of the entry.
 - **Top bar**: breadcrumb, language switch, the "Help" and "CMS Admin" entries, the current user (avatar initials and email; hover to see the role) and "Sign out".
 - **Content area**: the title, filter bar and table of each page.
 
-When the window width is under 1200px, the sidebar becomes a horizontal navigation bar at the top. On narrow screens, tables hide their secondary columns and the remaining content scrolls horizontally.
+At a window width of 1200px or below the sidebar becomes a drawer that starts closed and takes no page width: open it with the menu button in the top bar; it closes when you navigate, press `Esc` or click the backdrop outside it. At phone width the top bar keeps only the menu button, language, notifications and the account, and "Sign out" moves to the bottom of the drawer. Tables hide their secondary columns on narrow screens and the remaining content scrolls horizontally; on the Overview the metric cards sit two per row; on the BOM detail page the action column is no longer pinned to the right; side-by-side diff tables become one cell per field with the column name written in the cell, so the page itself never scrolls sideways.
 
 ## Navigation structure {#navigation}
 
@@ -25,6 +25,7 @@ The sidebar is organized in four groups, and **the entries change with the permi
 | Group | Entries | Who can see them |
 | --- | --- | --- |
 | Workbench | Overview, BOM Conversion | All signed-in users |
+| Workbench | [BOM compare](/user-guide/bom-detail#version-compare) | Users holding the **BOM: view** permission point (all four built-in roles) |
 | Workbench | [Review Queue](/user-guide/review-queue), [Matching Runs](/user-guide/matching-runs), [Reports and delivery ledger](/user-guide/deliveries-reports) | Users holding the **BOM: view** permission point (all four built-in roles) |
 | Workbench | [Material Search](/user-guide/materials) | Users holding the **Materials: view** permission point (all four built-in roles) |
 | Workbench | [Projects](/user-guide/projects) | Users holding the **Customers: view** permission point |
@@ -55,7 +56,7 @@ Regular users cannot see the "Import Jobs" list, but they can open the detail of
 
 ## Theme and status {#theme}
 
-- **Theme**: at the bottom of the sidebar (on the right of the navigation bar on narrow screens), you can switch between the light and dark themes. This choice is remembered as well.
+- **Theme**: at the bottom of the sidebar (at the bottom of the drawer on narrow screens), you can switch between the light and dark themes. This choice is remembered as well.
 - **Service status**: the small dot next to the version number is the result of the health check. Green means the database, Redis and object storage are all healthy. When it turns red, the `GET /api/health` endpoint tells you exactly which one is abnormal.
 
 ## Common conventions {#conventions}

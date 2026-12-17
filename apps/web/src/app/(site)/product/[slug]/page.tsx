@@ -6,7 +6,7 @@ import { FeatureIcon } from '@/components/FeatureIcon'
 import { SiteCTA } from '@/components/site/SiteCTA'
 import { SiteShell } from '@/components/site/SiteShell'
 import { features, findFeature } from '@/lib/content/features'
-import { productHref } from '@/lib/site'
+import { productHref, docsHrefFor } from '@/lib/site'
 import { getT } from '@/i18n/server'
 
 export const dynamic = 'force-dynamic'
@@ -28,7 +28,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function ProductDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
   const feature = resolve({ slug })
-  const { t } = await getT()
+  const { locale, t } = await getT()
   const index = features.findIndex((item) => item.slug === feature.slug)
   const previous = features[index - 1]
   const next = features[index + 1]
@@ -75,11 +75,16 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
 
       <div className="detail-actions">
         <div className="wrap detail-actions-inner">
-          {feature.entry && (
+          {feature.entry && feature.entry.docs ? (
+            // 指向文档站的入口：按界面语言换成英文站，用普通链接（文档站是静态页面）
+            <a className="button primary lg" href={docsHrefFor(feature.entry.href, locale)}>
+              {t('feat.detail.entry').replace('{label}', t(feature.entry.labelKey))}
+            </a>
+          ) : feature.entry ? (
             <Link className="button primary lg" href={feature.entry.href}>
               {t('feat.detail.entry').replace('{label}', t(feature.entry.labelKey))}
             </Link>
-          )}
+          ) : null}
           <Link className="button lg" href="/product">
             {t('feat.detail.all')}
           </Link>

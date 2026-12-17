@@ -34,6 +34,8 @@ export type {
   ComparableBomOption,
   VersionReviewSnapshot,
 } from './services/versionDiff'
+// 现成可对比的版本对：纯函数（对比页的起始面板在浏览器里算）
+export { listVersionPairs, type VersionPair } from './services/versionPairs'
 export type { ConversionCandidateView, ConversionDiffData, ConversionDiffRow, ConversionDiffQuery } from './services/conversionDiff'
 // 导入规格的结构与常量来自 @autobom/importers/shared/import-spec（零 Node 依赖的子路径；不带 /import-spec 的入口会带进 ExcelJS），
 // 设计器在浏览器端直接用

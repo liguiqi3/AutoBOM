@@ -231,7 +231,7 @@ export default async function MaterialGovernancePage({
       </div>
 
       {tab === 'quality' && (
-        <div style={{ display: 'grid', gap: 16 }}>
+        <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'minmax(0, 1fr)' }}>
           {quality.missingFieldCounts.length > 0 && (
             <div className="card" style={{ padding: 16 }}>
               <h3 style={{ marginBottom: 10 }}>{t('gov.missingTitle')}</h3>
@@ -322,7 +322,7 @@ export default async function MaterialGovernancePage({
           {duplicates.length === 0 ? (
             <p className="muted">{duplicateQuery !== '' ? t('gov.duplicatesSearchNone') : t('gov.duplicatesEmpty')}</p>
           ) : (
-            <div style={{ display: 'grid', gap: 14 }}>
+            <div style={{ display: 'grid', gap: 14, gridTemplateColumns: 'minmax(0, 1fr)' }}>
               {duplicates.map((cluster) => {
                 const primary = cluster.members[0]
                 return (
@@ -389,7 +389,7 @@ export default async function MaterialGovernancePage({
       )}
 
       {tab === 'taxonomy' && (
-        <div style={{ display: 'grid', gap: 16 }}>
+        <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'minmax(0, 1fr)' }}>
           <div className="card" style={{ padding: 16 }}>
             <h3 style={{ marginBottom: 10 }}>{t('gov.taxonomyTitle').replace('{n}', String(categories.length))}</h3>
             <ResizableTable storageKey="governance.taxonomy">

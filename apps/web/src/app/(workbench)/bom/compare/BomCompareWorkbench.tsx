@@ -13,6 +13,8 @@ import { formatDateTime } from '@/lib/utils/datetime'
 import type { BomCompareReport, BomCompareRow, BomMaterialDiffEntry, ComparableBomOption } from '@/modules/bom/client'
 import type { CarryOverResult } from '@/modules/review/client'
 
+import { CompareStartPanel } from './CompareStartPanel'
+
 // 并排视图两侧的列：原始的七个字段
 type SplitField = 'refdes' | 'customerPartNumber' | 'manufacturerPN' | 'description' | 'packageRaw' | 'qty' | 'layer'
 const SPLIT_FIELDS: readonly SplitField[] = ['refdes', 'customerPartNumber', 'manufacturerPN', 'description', 'packageRaw', 'qty', 'layer']
@@ -206,6 +208,9 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
   const [exporting, setExporting] = useState(false)
 
   const runCompare = async (nextBase: string, nextTarget: string) => {
+    // 两个下拉跟着这次对比的版本走：从起始面板的版本对进来时它们原本是空的，地址栏换了而下拉还停在「请选择」
+    setBaseId(nextBase)
+    setTargetId(nextTarget)
     setBusy(true)
     setError('')
     setNotice('')
@@ -492,13 +497,7 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
         </p>
       )}
 
-      {!report && !error && (
-        <section className="card">
-          <p className="muted" style={{ margin: 0 }}>
-            {t('cmp.pickPrompt')}
-          </p>
-        </section>
-      )}
+      {!report && !error && <CompareStartPanel boms={boms} onCompare={runCompare} />}
 
       {report && summary && materialSummary && (
         <>

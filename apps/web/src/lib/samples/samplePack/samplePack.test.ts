@@ -3,6 +3,7 @@ import path from 'node:path'
 
 import type { BomNormalizedRow, NormalizedRecord } from '@autobom/importers'
 import { bomImporter, materialsImporter, truthRecordsImporter } from '@autobom/importers'
+import { diffBomVersions } from '@autobom/core'
 import ExcelJS from 'exceljs'
 import { describe, expect, it } from 'vitest'
 
@@ -87,26 +88,82 @@ describe('示例数据包：物料目录与自检', () => {
     checkSamplePack(catalog, samples)
   })
 
-  it('四份示例：每份都有留给人工处理的行；带料号列的三份有靠料号匹配的行，预置的三份还有只写参数的行；客户只有虚构的那三位', () => {
-    expect(samples.map((sample) => sample.customer)).toEqual(['ExampleWorks', 'ExampleWorks', 'Fernwood Instruments', 'Lakeshore Controls'])
+  it('五份示例：每份都有留给人工处理的行；带料号列的四份有靠料号匹配的行，预置的四份都有只写参数的行；客户只有虚构的那三位', () => {
+    expect(samples.map((sample) => sample.customer)).toEqual(['ExampleWorks', 'ExampleWorks', 'Fernwood Instruments', 'Lakeshore Controls', 'ExampleWorks'])
     for (const [position, sample] of samples.entries()) {
       expect(customerNames).toContain(sample.customer)
       const expects = sample.sheets.flatMap((sheet) => sheet.lines.map((line) => line.expect))
       expect(expects.length).toBeGreaterThan(40)
       expect(expects).toContain('none')
-      // 第二份（电源板）没有料号列，整份都靠参数；其余三份都有靠料号匹配的行
+      // 第二份（电源板）没有料号列，整份都靠参数；其余四份都有靠料号匹配的行
       if (position !== 1) expect(expects).toContain('pn')
       // 第四份（Lakeshore）只演示一个单元格里写多个料号，没有只写参数的行
-      if (position < 3) expect(expects).toContain('param')
+      if (position < 3 || position === 4) expect(expects).toContain('param')
     }
     // 没有料号列的那一份（电源板）整张表不带料号列
     const power = samples.find((sample) => sample.file === 'ExampleWorks_PowerBoard_R01.xlsx')!
     expect(power.sheets.every((sheet) => sheet.roles.pn.length === 0)).toBe(true)
   })
+
+  // 工作台换版对比（modules/bom/services/versionDiff.ts）把每一行交给核心包的换版对比引擎时就是这几个字段；
+  // 这里照同一个写法把示例 BOM 的行交给引擎，核对第三版 → 第四版这份演示里每一种结果都有、行数对得上
+  const diffInputsOf = (sample: (typeof samples)[number]) => {
+    let rowNo = 0
+    return sample.sheets.flatMap((sheet) =>
+      sampleRows(sample, sheet).map((row, index) => {
+        const line = sheet.lines[index]!
+        const cellOf = (header?: string) => {
+          const value = header ? row[header] : undefined
+          return value === undefined || value === null ? '' : String(value)
+        }
+        rowNo += 1
+        return {
+          rowId: `${sample.file}:${sheet.sheetName}:${index}`,
+          rowNo,
+          refdes: line.refdes,
+          customerPartNumber: cellOf(sheet.roles.customerPN),
+          manufacturerPN: sheet.roles.pn.map(cellOf).join(','),
+          description: line.description,
+          packageRaw: cellOf(sheet.roles.package),
+          qty: line.qty,
+          layer: '',
+        }
+      }),
+    )
+  }
+
+  it('控制板的第三版与第四版：换版对比的五种结果都有（变更 4、位号移动 1、新增 4、删除 4，其余 85 行未变化）', () => {
+    const base = samples.find((sample) => sample.file === 'ExampleWorks_ControlBoard_R03.xlsx')!
+    const target = samples.find((sample) => sample.file === 'ExampleWorks_ControlBoard_R04.xlsx')!
+    const { summary, entries } = diffBomVersions(diffInputsOf(base), diffInputsOf(target))
+    expect(summary).toEqual({ baseRowCount: 94, targetRowCount: 94, unchanged: 85, refdesMoved: 1, changed: 4, added: 4, removed: 4 })
+    const ofKind = (kind: string) => entries.filter((entry) => entry.kind === kind)
+    const refdesOf = (entry: (typeof entries)[number]) => String((entry.target ?? entry.base)?.refdes)
+    const set = (values: string[]) => new Set(values)
+    expect(set(ofKind('changed').map(refdesOf))).toEqual(set(['R1', 'R5', 'R16', 'U9']))
+    const fieldsOf = (refdes: string) => ofKind('changed').find((entry) => refdesOf(entry) === refdes)!.changes.map((change) => change.field)
+    // 数量变了；换了料（描述跟着变）；只写参数的行补上了料号；换了封装不同的另一只料
+    expect(fieldsOf('R1')).toEqual(['qty'])
+    expect(fieldsOf('R5')).toEqual(['description'])
+    expect(fieldsOf('R16')).toEqual(['manufacturerPN'])
+    expect(fieldsOf('U9')).toContain('manufacturerPN')
+    expect(fieldsOf('U9')).toContain('packageRaw')
+    // 位号移动：R14 → R31，料与客户料号都没变
+    const moved = ofKind('refdes_moved')
+    expect(moved).toHaveLength(1)
+    expect(String(moved[0]!.base?.refdes)).toBe('R14')
+    expect(String(moved[0]!.target?.refdes)).toBe('R31')
+    expect(moved[0]!.base?.customerPartNumber).toBe(moved[0]!.target?.customerPartNumber)
+    expect(moved[0]!.base?.manufacturerPN).toBe(moved[0]!.target?.manufacturerPN)
+    expect(set(ofKind('added').map(refdesOf))).toEqual(set(['R29', 'R30', 'C21', 'MP7']))
+    expect(set(ofKind('removed').map(refdesOf))).toEqual(set(['R24', 'R25', 'LED3', 'MP5']))
+    // 未变化的行客户料号都没变：第四版的客户料号跟着料走，不是按行序重编的
+    for (const entry of ofKind('unchanged')) expect(entry.changes).toEqual([])
+  })
 })
 
 describe('示例数据包：工作簿的字节', () => {
-  it('生成两次，六份工作簿逐字节相同（元数据与压缩包里每个条目的时间写的都是固定值）', async () => {
+  it('生成两次，七份工作簿逐字节相同（元数据与压缩包里每个条目的时间写的都是固定值）', async () => {
     const first = buildSampleWorkbooks()
     const second = buildSampleWorkbooks()
     expect(first.map((entry) => entry.file)).toEqual(['materials.xlsx', 'truth-table.xlsx', ...samples.map((sample) => `bom/${sample.file}`)])
@@ -140,9 +197,9 @@ describe('示例数据包：提交的文件就是生成器此刻写出来的那�
     const recordsOf = await readCommitted()
     const manifest = buildSampleManifest(samples, (file) => recordsOf(file).length)
     expect(readFileSync(path.join(bomDir, 'samples.json'), 'utf8')).toBe(manifestText(manifest))
-    // 四份都置顶，都写了行数、归属客户与两种文字的说明；前三份预置进演示环境，多料号的那一份不预置，留给试用的人自己导
+    // 五份都置顶，都写了行数、归属客户与两种文字的说明；四份预置进演示环境，多料号的那一份不预置，留给试用的人自己导
     expect(manifest.recommended.map((entry) => entry.file)).toEqual(samples.map((sample) => sample.file))
-    expect(manifest.recommended.map((entry) => entry.seed)).toEqual(['reviewed', 'open', 'open', 'none'])
+    expect(manifest.recommended.map((entry) => entry.seed)).toEqual(['reviewed', 'open', 'open', 'none', 'open'])
     for (const entry of manifest.recommended) {
       expect(entry.rows).toBeGreaterThan(40)
       expect(customerNames).toContain(entry.customer)
@@ -155,9 +212,16 @@ describe('示例数据包：提交的文件就是生成器此刻写出来的那�
     expect(notSeeded[0]?.note).toContain('没有预置')
     expect(notSeeded[0]?.noteEn).toContain('not preloaded')
     expect(notSeeded[0]?.customer).toBe(samples.find((sample) => sample.file === notSeeded[0]?.file)?.customer)
+    // 控制板的第四版是第三版的新版本（清单第 190 节）：清单里写了 revisionOf 的只有它，指的是清单里靠前的某一份，客户相同。
+    // pnpm seed:demo 据此把它归到第三版的项目下；排在清单末尾，已经预置过的库里原来的项目不变
+    const revisions = manifest.recommended.filter((entry) => entry.revisionOf)
+    expect(revisions.map((entry) => [entry.file, entry.revisionOf])).toEqual([['ExampleWorks_ControlBoard_R04.xlsx', 'ExampleWorks_ControlBoard_R03.xlsx']])
+    expect(manifest.recommended[manifest.recommended.length - 1]).toBe(revisions[0])
+    const origin = manifest.recommended.find((entry) => entry.file === revisions[0]?.revisionOf)
+    expect(origin?.customer).toBe(revisions[0]?.customer)
   })
 
-  it('示例目录里只有这几份：物料库、真值表、说明、四份工作簿与清单', () => {
+  it('示例目录里只有这几份：物料库、真值表、说明、五份工作簿与清单', () => {
     expect(readdirSync(packDir).sort()).toEqual(['README.md', 'bom', 'materials.xlsx', 'truth-table.xlsx'])
     expect(readdirSync(bomDir).sort()).toEqual([...samples.map((sample) => sample.file), 'samples.json'].sort())
   })

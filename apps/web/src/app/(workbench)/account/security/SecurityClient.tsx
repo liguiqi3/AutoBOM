@@ -169,7 +169,7 @@ export const SecurityClient = ({
   }
 
   return (
-    <div style={{ display: 'grid', gap: 16 }}>
+    <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'minmax(0, 1fr)' }}>
       {msg && (
         <div className="card" role="status" style={{ borderLeft: '3px solid var(--ok, #16a34a)', padding: 12 }}>
           {msg}

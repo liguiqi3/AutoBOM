@@ -241,6 +241,11 @@
     border-color 0.25s;
 }
 
+/* 占两列的那张（主推的能力）：摘要长一点也放得下。平板两列时占满一行，手机一列时回到一列 */
+.feature-card.featured {
+  grid-column: span 2;
+}
+
 /* 只有两张的那组卡片很宽：图标在左，文字在右，排成一条 */
 .feature-grid.cols-2 .feature-card {
   display: grid;
@@ -1106,9 +1111,13 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* 横向排的那两张回到竖向 */
+  /* 横向排的那两张回到竖向；占两列的那张也回到一列 */
   .feature-grid.cols-2 .feature-card {
     display: flex;
+  }
+
+  .feature-card.featured {
+    grid-column: auto;
   }
 
   .sol-lists {

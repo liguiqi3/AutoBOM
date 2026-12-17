@@ -943,6 +943,259 @@ html:not([lang='zh']) .hero-copy h1 {
   height: 18px;
 }
 
+/* ---- BOM 对比示意（首页专节，纯 HTML/CSS；行与数字同示例数据包里控制板的第三版 → 第四版） ---- */
+/* 两个专节里的示意图沿用首屏的窗口，带着溢出的光晕（hero-visual::before）：节自己裁掉，手机宽度下不把页面撑宽 */
+#compare,
+#api {
+  overflow: hidden;
+}
+
+.diffmock {
+  max-width: 600px;
+}
+
+.diffmock-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.diffmock-table th {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--site-line-soft);
+  color: var(--site-faint);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.diffmock-table thead tr:first-child th {
+  color: var(--site-ink);
+  font-size: 12.5px;
+}
+
+.diffmock-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--site-line-soft);
+  color: var(--site-body);
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.diffmock-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.diffmock-table .mono {
+  font-family: var(--font-mono);
+  color: var(--site-ink);
+}
+
+.diffmock-table .mono-num {
+  font-family: var(--font-mono);
+  text-align: right;
+}
+
+/* 中间那条竖线；新增行在右侧带 +、删除行在左侧带 − */
+.diffmock-sep {
+  width: 22px;
+  padding: 0 !important;
+  border-left: 1px solid var(--site-line);
+  text-align: center;
+}
+
+.diffmock-mark {
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.diffmock-mark.add {
+  color: #16a34a;
+}
+
+.diffmock-mark.del {
+  color: #dc2626;
+}
+
+/* 变了的那几个词：旧版标红并划掉，新版标绿 */
+.diffmock-table del {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: rgba(220, 38, 38, 0.13);
+  color: #b91c1c;
+}
+
+.diffmock-table ins {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: rgba(22, 163, 74, 0.16);
+  color: #15803d;
+  text-decoration: none;
+}
+
+/* 这一行的归类跟在位号下面 */
+.diffmock-badge {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.diffmock-badge.changed,
+.diffmock-badge.refdes_moved {
+  background: rgba(217, 119, 6, 0.13);
+  color: #b45309;
+}
+
+.diffmock-badge.added {
+  background: rgba(22, 163, 74, 0.13);
+  color: #15803d;
+}
+
+.diffmock-badge.removed {
+  background: rgba(220, 38, 38, 0.1);
+  color: #b91c1c;
+}
+
+[data-theme='dark'] .diffmock-table del {
+  background: rgba(248, 113, 113, 0.18);
+  color: #fca5a5;
+}
+
+[data-theme='dark'] .diffmock-table ins {
+  background: rgba(74, 222, 128, 0.18);
+  color: #86efac;
+}
+
+[data-theme='dark'] .diffmock-mark.add {
+  color: #4ade80;
+}
+
+[data-theme='dark'] .diffmock-mark.del {
+  color: #f87171;
+}
+
+[data-theme='dark'] .diffmock-badge.changed,
+[data-theme='dark'] .diffmock-badge.refdes_moved {
+  background: rgba(251, 191, 36, 0.16);
+  color: #fcd34d;
+}
+
+[data-theme='dark'] .diffmock-badge.added {
+  background: rgba(74, 222, 128, 0.16);
+  color: #86efac;
+}
+
+[data-theme='dark'] .diffmock-badge.removed {
+  background: rgba(248, 113, 113, 0.16);
+  color: #fca5a5;
+}
+
+/* 窗口下面的键位提示 */
+.diffmock-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.diffmock-keys kbd {
+  padding: 5px 10px;
+  border: 1px solid var(--site-line);
+  border-bottom-width: 2px;
+  border-radius: 7px;
+  background: var(--site-card);
+  box-shadow: var(--site-shadow-card);
+  color: var(--site-muted);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+/* ---- 开放 API 示意（首页专节）：SDK 的调用片段，下面一排关键词 ---- */
+.api-visual {
+  display: grid;
+  gap: 14px;
+}
+
+.api-code {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.75;
+}
+
+.api-comment {
+  color: #7dd3fc;
+}
+
+.api-chips {
+  margin: 0;
+}
+
+@media (max-width: 1180px) {
+  .diffmock-table th,
+  .diffmock-table td {
+    padding: 7px 6px;
+  }
+
+  /* 这一档窗口只有 400–530 像素宽，放不下归类的那几个字：改用行的左边框颜色表示（变更与位号移动琥珀色、新增绿、删除红） */
+  .diffmock-badge {
+    display: none;
+  }
+
+  .diffmock-table tbody td:first-child {
+    border-left: 3px solid transparent;
+  }
+
+  .diffmock-table tr[data-kind='changed'] td:first-child,
+  .diffmock-table tr[data-kind='refdes_moved'] td:first-child {
+    border-left-color: #d97706;
+  }
+
+  .diffmock-table tr[data-kind='added'] td:first-child {
+    border-left-color: #16a34a;
+  }
+
+  .diffmock-table tr[data-kind='removed'] td:first-child {
+    border-left-color: #dc2626;
+  }
+}
+
+@media (max-width: 980px) {
+  .diffmock,
+  .api-visual {
+    max-width: 620px;
+  }
+}
+
+/* 手机宽度下再收一档内边距，整张表收进窗口（350 像素左右）；万一还差一点，窗口里可以横向滑动 */
+@media (max-width: 640px) {
+  .diffmock .mock-window {
+    overflow-x: auto;
+  }
+
+  .diffmock-table {
+    min-width: 300px;
+  }
+
+  .diffmock-table th,
+  .diffmock-table td {
+    padding: 6px 4px;
+  }
+
+  .diffmock-sep {
+    width: 12px;
+  }
+
+  .api-code {
+    font-size: 11px;
+  }
+}
+
 /* ---- 响应式 ---- */
 
 /* 平板宽度（981–1180）下示意图窗口只有 440–535 像素宽，而表格按原来的单元格内边距要 545 像素：

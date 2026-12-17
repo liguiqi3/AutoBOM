@@ -20,6 +20,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const stepIcons: AppIconName[] = ['dashboard', 'upload', 'table', 'check', 'download']
+// 「看一次 BOM 对比」的四步：进总览的面板、看差异、沿用结论、再打开转换对比
+const compareIcons: AppIconName[] = ['compare', 'target', 'check', 'table']
 // 登录页支持 ?email= 预填账号（只预填，不自动提交）：从这一页过去少敲一次
 const loginHref = (email: string) => `/login?email=${encodeURIComponent(email)}`
 
@@ -90,7 +92,27 @@ export default async function DemoPage() {
         </div>
       </section>
 
-      <section className="section" id="samples">
+      {/* BOM 对比（清单第 190 节）：演示库里预置了控制板的第三版与第四版，这一节写明从哪里进、进去看什么 */}
+      <section className="section" id="compare">
+        <div className="wrap">
+          <SectionHead eyebrow={t('site.demo.compare.eyebrow')} title={t('site.demo.compare.title')} />
+          <ol className="demo-steps">
+            {compareIcons.map((icon, index) => (
+              <li className="demo-step" key={icon}>
+                <span className="step-top">
+                  <span className="icon-tile">
+                    <AppIcon name={icon} />
+                  </span>
+                  <span className="step-no mono-num">{String(index + 1).padStart(2, '0')}</span>
+                </span>
+                <p>{t(`site.demo.compare.${index + 1}`)}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      <section className="section alt" id="samples">
         <div className="wrap">
           <SectionHead desc={t('site.demo.samples.desc')} eyebrow={t('site.demo.samples.eyebrow')} title={t('site.demo.samples.title')} />
           {recommended.length === 0 ? (
@@ -111,7 +133,7 @@ export default async function DemoPage() {
         </div>
       </section>
 
-      <section className="section alt" id="good-to-know">
+      <section className="section" id="good-to-know">
         <div className="wrap split">
           <div className="demo-notice">
             <span className="eyebrow">{t('site.demo.notice.title')}</span>

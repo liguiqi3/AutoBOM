@@ -9,6 +9,7 @@ export const DOCS_LINKS = {
   userGuide: docsHref('user-guide/overview'),
   devGuide: docsHref('dev/architecture'),
   api: docsHref('api/overview'),
+  openApi: docsHref('api/open-api'),
   deploy: docsHref('deploy/docker-compose'),
   deployProduction: docsHref('deploy/production'),
   contribute: docsHref('contribute/github-flow'),

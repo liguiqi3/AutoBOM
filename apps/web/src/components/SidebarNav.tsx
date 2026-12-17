@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
 import { AppIcon, type AppIconName } from '@/components/AppIcon'
+import { useSidebar } from '@/components/ShellChrome'
 import { useT } from '@/i18n/I18nProvider'
 import { can } from '@/lib/access/policy'
 import type { Permission } from '@/lib/access/permissions'
@@ -24,6 +25,8 @@ const navGroups: Array<{ labelKey: string; items: NavItem[] }> = [
       // 复核队列按数据范围列出匹配完成的 BOM；领取、分派、分诊的入口在页面里按各自的权限点显示
       ['nav.reviewQueue', '/review', ['bom.read'], 'check'],
       ['nav.bomImport', '/bom-import', 'any', 'upload'],
+      // 类 Git Diff 的 BOM 对比（换版对比、转换对比、两个文件的对比）：清单第 190 节起是侧栏里的一级入口
+      ['nav.bomCompare', '/bom/compare', ['bom.read'], 'compare'],
       ['nav.materials', '/materials', ['materials.read'], 'database'],
       ['nav.matchingRuns', '/matching-runs', ['bom.read'], 'target'],
       // 项目与客户偏好（阶段 5 N5-01）：按客户范围管理项目主线与默认偏好
@@ -90,6 +93,8 @@ function isActive(pathname: string, href: string, visible: ReadonlySet<string>):
 export const SidebarNav = ({ user }: { user?: NavUser }) => {
   const pathname = usePathname() || ''
   const t = useT()
+  // 收起之后入口只留图标，名字放进悬停提示
+  const { collapsed } = useSidebar()
   const groups = navGroups
     .map((group) => ({ ...group, items: group.items.filter((item) => canSee(item[2], user)) }))
     .filter((group) => group.items.length > 0)
@@ -100,7 +105,7 @@ export const SidebarNav = ({ user }: { user?: NavUser }) => {
         <div key={group.labelKey}>
           <span className="nav-group-label">{t(group.labelKey)}</span>
           {group.items.map(([labelKey, href, , icon]) => (
-            <Link className={isActive(pathname, href, visible) ? 'active' : ''} href={href} key={href}>
+            <Link className={isActive(pathname, href, visible) ? 'active' : ''} href={href} key={href} title={collapsed ? t(labelKey) : undefined}>
               <AppIcon className="nav-icon" name={icon} />
               <span className="nav-label">{t(labelKey)}</span>
             </Link>
@@ -146,6 +151,7 @@ const rootTitles: Record<string, string> = {
   '/matching-profiles': 'nav.matchingProfiles',
   '/conversion-profiles': 'nav.conversionProfiles',
   '/bom-import': 'nav.bomImport',
+  '/bom/compare': 'nav.bomCompare',
   '/materials': 'nav.materials',
   '/matching-runs': 'nav.matchingRuns',
   '/help': 'page.help.title',
