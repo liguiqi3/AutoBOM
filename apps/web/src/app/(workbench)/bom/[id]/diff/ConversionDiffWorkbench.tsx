@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from 'react'
 
-import { DiffSplitTable, type DiffColumn, type DiffRow, type DiffTone } from '@/components/DiffSplitTable'
+import { DiffNav, DiffSplitTable, diffCellNodes, useDiffKeys, useDiffNav, type DiffColumn, type DiffRow, type DiffTone } from '@/components/DiffSplitTable'
 import { ResizableTable } from '@/components/ResizableTable'
 import { ListPager } from '@/components/ListPager'
 import { countText } from '@/i18n/dictionaries'
@@ -14,10 +14,14 @@ import { formatDateTime } from '@/lib/utils/datetime'
 
 // 转换对比（清单第 188 节）的页面：左边是客户文件里的原始行，右边是转换后的物料（公司物料库里匹配到的），
 // 换了料的格子高亮。每一行由人定：「采用」= 确认候选（替代），「保留原厂」= 驳回全部候选、沿用客户原来的料号；
-// 没有人工结论时右边显示建议采用的物料。写结论走复核模块现有的逐行与批量接口，写完让服务端重新出数
+// 没有人工结论时右边显示建议采用的物料。写结论走复核模块现有的逐行与批量接口，写完让服务端重新出数。
+// 第 189 节多了当前行：用「上一处 / 下一处」、键盘或点一行选中一行，窗口底下跟着一块面板列出这一行的候选，
+// 数字键 1–9（或面板上的按钮）确认第几只，r / i / o 与复核台是同一套键；定完一行走到下一行还没定的
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
 const STATES = ['pending', 'unmatched', 'substituted', 'kept', 'ignored', 'waiting'] as const
 const MATERIAL_KEYS = ['materialCode', 'normalizedName', 'manufacturer', 'manufacturerPN', 'defaultPackage'] as const
+// 候选面板里最多列几只（数字键 1–9 各对一只）
+const PANEL_CANDIDATES = 9
 const STATUS_CLASS: Record<(typeof STATES)[number], string> = {
   pending: 'warn',
   unmatched: 'danger',
@@ -27,6 +31,10 @@ const STATUS_CLASS: Record<(typeof STATES)[number], string> = {
   waiting: '',
 }
 const messageOf = (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback)
+// 有了人工结论、可以撤销的行
+const isDecided = (row: ConversionDiffRow) => (row.state === 'substituted' || row.state === 'kept' || row.state === 'ignored') && row.decision !== null
+// 还能定结论的行（逐行与批量都只对这两种状态）
+const isOpen = (row: ConversionDiffRow) => row.state === 'pending' || row.state === 'unmatched'
 
 // 弹窗：开着的时候用 showModal（有遮罩、按 Esc 关得上），关上的时候 close
 const Modal = ({ open, onClose, children, testId }: { open: boolean; onClose: () => void; children: ReactNode; testId?: string }) => {
@@ -81,6 +89,9 @@ export const ConversionDiffWorkbench = ({ data }: { data: ConversionDiffData }) 
   // 客户要求替代料重点复核时，确认一只替代料要先写依据（与复核台同一口径）
   const reviewRequired = data.substitutePolicy === 'require_approval'
   const byId = useMemo(() => new Map(rows.map((row) => [row.id, row])), [rows])
+  // 当前行（「上一处 / 下一处」与键盘走到的那一行；没用过的时候没有）。窗口底下的候选面板列的就是它
+  const nav = useDiffNav(rows.map((row) => row.id))
+  const current = nav.index === null ? undefined : rows[nav.index]
 
   // 筛选与翻页都走地址栏：分享出去的链接打开是同一屏。
   // 以「上一次请求出去的参数」为底、只改这一次点的那几项：连着点两下（点了「全部」紧接着关掉「只看换了料的行」）时，
@@ -134,8 +145,36 @@ export const ConversionDiffWorkbench = ({ data }: { data: ConversionDiffData }) 
     }
   }
 
+  // 定完一行之后走到下一行还没定的（待定、未匹配，绕回来找）；本页都定了、或者没用键盘的时候就停在原地
+  const decideAndStep = async (row: ConversionDiffRow, body: Record<string, unknown>) => {
+    const ok = await decide(row, body)
+    if (ok && nav.index !== null) {
+      const start = rows.findIndex((item) => item.id === row.id)
+      for (let offset = 1; offset <= rows.length; offset += 1) {
+        const next = rows[(start + offset) % rows.length]
+        if (isOpen(next)) {
+          nav.setKey(next.id)
+          break
+        }
+      }
+    }
+    return ok
+  }
+
   const topOf = (row: ConversionDiffRow) => row.candidates.find((candidate) => candidate.isSelected) ?? row.candidates[0] ?? null
-  // 采用：首选并列时先让人挑一只；首选是替代料且客户要求重点复核时先写依据
+  // 确认一只候选：是替代料且客户要求重点复核时先写依据
+  const confirmCandidate = (row: ConversionDiffRow, candidateId: string) => {
+    const candidate = row.candidates.find((item) => item.candidateId === candidateId)
+    if (!candidate) return
+    if (reviewRequired && candidate.substituteSource) {
+      setReasonText('')
+      setReasonError('')
+      setReasonFor({ row, candidateId })
+      return
+    }
+    void decideAndStep(row, { action: 'confirm_candidate', candidateId })
+  }
+  // 采用：首选并列时先让人挑一只
   const accept = (row: ConversionDiffRow) => {
     if (row.topTied && row.candidates.length > 1) {
       const topScore = row.candidates[0].score
@@ -144,33 +183,17 @@ export const ConversionDiffWorkbench = ({ data }: { data: ConversionDiffData }) 
       return
     }
     const top = topOf(row)
-    if (!top) return
-    if (reviewRequired && top.substituteSource) {
-      setReasonText('')
-      setReasonError('')
-      setReasonFor({ row, candidateId: top.candidateId })
-      return
-    }
-    void decide(row, { action: 'confirm_candidate', candidateId: top.candidateId })
+    if (top) confirmCandidate(row, top.candidateId)
   }
-  const keep = (row: ConversionDiffRow) => void decide(row, { action: 'reject_all' })
-  const ignore = (row: ConversionDiffRow) => void decide(row, { action: 'ignore_row' })
-  const undo = (row: ConversionDiffRow) => void decide(row, { action: 'reopen' })
+  const keep = (row: ConversionDiffRow) => void decideAndStep(row, { action: 'reject_all' })
+  const ignore = (row: ConversionDiffRow) => void decideAndStep(row, { action: 'ignore_row' })
+  const undo = (row: ConversionDiffRow) => void decideAndStep(row, { action: 'reopen' })
 
   const confirmPicked = () => {
     if (!picker || !picker.chosen || busy) return
-    const candidate = picker.candidates.find((item) => item.candidateId === picker.chosen)
-    if (!candidate) return
-    if (reviewRequired && candidate.substituteSource) {
-      const row = picker.row
-      setPicker(null)
-      setReasonText('')
-      setReasonError('')
-      setReasonFor({ row, candidateId: candidate.candidateId })
-      return
-    }
+    const { row, chosen } = picker
     setPicker(null)
-    void decide(picker.row, { action: 'confirm_candidate', candidateId: picker.chosen })
+    confirmCandidate(row, chosen)
   }
   // 写依据的弹窗里点「确认」：空白不算依据；提交成功才关
   const submitReason = async () => {
@@ -269,18 +292,21 @@ export const ConversionDiffWorkbench = ({ data }: { data: ConversionDiffData }) 
   const tableRows: DiffRow[] = rows.map((row) => {
     const converted = row.converted
     const dash = converted ? '' : '—'
-    const decided = (row.state === 'substituted' || row.state === 'kept' || row.state === 'ignored') && row.decision !== null
+    const decided = isDecided(row)
     const reviewHref = `/review/${bomFile.id}?row=${row.id}`
+    // 左边的描述对右边的物料名称、左边的原厂料号对右边的：两段文字差得不远时，把变了的那几个词单独标出来。
+    // 只给有转换结果的待定、已替代的行标（保留原厂、已忽略的行右边本来就不是对照关系）
+    const marks = converted && (row.state === 'pending' || row.state === 'substituted') ? { name: diffCellNodes(row.description, converted.normalizedName), pn: diffCellNodes(row.manufacturerPN, converted.manufacturerPN) } : null
     return {
       key: row.id,
-      select: canReview && (row.state === 'pending' || row.state === 'unmatched') ? { checked: checked.includes(row.id), label: t('cvd.selectRow'), toggle: () => setChecked((previous) => (previous.includes(row.id) ? previous.filter((id) => id !== row.id) : [...previous, row.id])) } : null,
+      select: canReview && isOpen(row) ? { checked: checked.includes(row.id), label: t('cvd.selectRow'), toggle: () => setChecked((previous) => (previous.includes(row.id) ? previous.filter((id) => id !== row.id) : [...previous, row.id])) } : null,
       left: {
         line: row.rowNo,
         cells: {
           refdes: row.refdes,
           customerPartNumber: row.customerPartNumber,
-          manufacturerPN: row.manufacturerPN,
-          description: row.description,
+          manufacturerPN: marks?.pn.left ?? row.manufacturerPN,
+          description: marks?.name.left ?? row.description,
           packageRaw: row.packageRaw,
           qty: row.qty === null ? '' : row.qty,
           layer: row.layer,
@@ -290,9 +316,9 @@ export const ConversionDiffWorkbench = ({ data }: { data: ConversionDiffData }) 
         line: row.rowNo,
         cells: {
           materialCode: converted?.materialCode || dash,
-          normalizedName: converted?.normalizedName || dash,
+          normalizedName: converted?.normalizedName ? (marks?.name.right ?? converted.normalizedName) : dash,
           manufacturer: converted?.manufacturer || dash,
-          manufacturerPN: converted?.manufacturerPN || dash,
+          manufacturerPN: converted?.manufacturerPN ? (marks?.pn.right ?? converted.manufacturerPN) : dash,
           defaultPackage: converted?.defaultPackage || dash,
           state: (
             <>
@@ -342,6 +368,43 @@ export const ConversionDiffWorkbench = ({ data }: { data: ConversionDiffData }) 
       ),
     }
   })
+
+  // 键盘（焦点在输入框里、有弹窗开着时不响应）：↑↓ 走到上一行 / 下一行，数字 1–9 确认当前行的第几只候选，
+  // r 保留原厂、i 忽略、o 撤销（与复核台是同一套键），空格 勾选，Enter 打开它的复核页
+  const canDecideCurrent = current !== undefined && canReview && !busy && isOpen(current)
+  useDiffKeys((key, event) => {
+    if (key === 'ArrowDown' || key === 'ArrowUp') {
+      if (rows.length === 0) return
+      event.preventDefault()
+      nav.move(key === 'ArrowDown' ? 1 : -1)
+      return
+    }
+    if (!current) return
+    if (key === ' ') {
+      if (!canReview || !isOpen(current)) return
+      event.preventDefault()
+      setChecked((previous) => (previous.includes(current.id) ? previous.filter((id) => id !== current.id) : [...previous, current.id]))
+      return
+    }
+    if (busy) return
+    if (/^[1-9]$/.test(key)) {
+      if (!canDecideCurrent) return
+      const candidate = current.candidates[Number(key) - 1]
+      if (candidate) confirmCandidate(current, candidate.candidateId)
+    } else if (key === 'r' && canDecideCurrent) void decideAndStep(current, { action: 'reject_all' })
+    else if (key === 'i' && canDecideCurrent) void decideAndStep(current, { action: 'ignore_row' })
+    else if (key === 'o' && canReview && isDecided(current)) void decideAndStep(current, { action: 'reopen' })
+    else if (key === 'Enter') router.push(`/review/${bomFile.id}?row=${current.id}`)
+  })
+  // 当前行面板里列出的候选（最多九只，数字键各对一只）；面板上的「确认」在能定结论的时候才可用
+  const panelCandidates = current ? current.candidates.slice(0, PANEL_CANDIDATES) : []
+  const candidateLabels: Array<[keyof ConversionCandidateView, string]> = [
+    ['materialCode', t('cvd.col.materialCode')],
+    ['normalizedName', t('cvd.col.materialName')],
+    ['manufacturer', t('cvd.col.manufacturer')],
+    ['manufacturerPN', t('cmp.field.manufacturerPN')],
+    ['defaultPackage', t('cmp.field.packageRaw')],
+  ]
 
   const batchLabel = lastBatch ? t(`review.${lastBatch.action}`) : ''
   const chips: Array<{ key: string; label: string; count: number; active: boolean }> = [
@@ -430,12 +493,20 @@ export const ConversionDiffWorkbench = ({ data }: { data: ConversionDiffData }) 
       )}
       {batchSkipped > 0 && <div className="cmp-done">{countText(locale, 'rw.sub.batchSkipped', batchSkipped)}</div>}
       {batchTied > 0 && <div className="cmp-done">{countText(locale, 'rw.tied.batchSkipped', batchTied)}</div>}
+      {rows.length > 0 && (
+        <div className="cmp-bar">
+          <DiffNav count={rows.length} index={nav.index} next={t('diff.nav.next')} onMove={nav.move} position={t('diff.nav.position')} prev={t('diff.nav.prev')} start={t('diff.nav.start')} />
+          <span className="cmp-hint">{t('diff.hint.conversionKeys')}</span>
+        </div>
+      )}
       <ResizableTable storageKey="bom.conversion-diff" testId="cvd-table">
         <DiffSplitTable
           actionsTitle={t('cvd.col.action')}
           columns={leftColumns}
+          currentKey={nav.key}
           emptyText={t('cvd.empty')}
           leftTitle={t('cvd.left.title')}
+          onRowClick={nav.setKey}
           rightColumns={rightColumns}
           rightTitle={t('cvd.right.title')}
           rows={tableRows}
@@ -546,6 +617,56 @@ export const ConversionDiffWorkbench = ({ data }: { data: ConversionDiffData }) 
           </form>
         )}
       </Modal>
+
+      {/* 当前行的候选面板：贴在窗口底下，当前行滚到哪里都看得见。确认某一只走和行内「采用」一样的两道关（并列先挑、替代料先写依据） */}
+      {current && (
+        <div className="cvd-current" data-testid="cvd-current">
+          <div className="cvd-current-head">
+            <span className="cvd-current-title">{t('cvd.current.title')}</span>
+            <span>
+              {t('cmp.field.refdes')} <code>{current.refdes}</code>
+            </span>
+            <span>
+              {t('cmp.field.manufacturerPN')} <code>{current.manufacturerPN || '—'}</code>
+            </span>
+            <span className="cmp-toolbar-note">{current.description}</span>
+            <span className={`status ${STATUS_CLASS[current.state]}`}>{t(`cvd.state.${current.state}`)}</span>
+            <span className="cmp-toolbar-note">
+              {current.candidateCount === 0 ? t('cvd.current.none') : countText(locale, 'cvd.current.count', current.candidateCount)}
+            </span>
+          </div>
+          {panelCandidates.length > 0 && (
+            <ol className="cvd-current-list">
+              {panelCandidates.map((candidate, index) => {
+                const chosen = current.converted !== null && candidate.id === current.converted.id
+                return (
+                  <li className={chosen || candidate.isSelected ? 'cvd-current-pick' : undefined} key={candidate.candidateId}>
+                    <button className="button sm" data-testid={`cvd-candidate-${current.id}-${index + 1}`} disabled={!canDecideCurrent} onClick={() => confirmCandidate(current, candidate.candidateId)} title={t('rw.confirmKey').replace('{key}', String(index + 1))} type="button">
+                      <kbd>{index + 1}</kbd>
+                      {t('rw.confirm')}
+                    </button>
+                    {candidateLabels.map(([field, label]) => (
+                      <span key={field} title={label}>
+                        {field === 'materialCode' || field === 'manufacturerPN' ? <code>{candidate[field]}</code> : candidate[field]}
+                      </span>
+                    ))}
+                    <span className="cmp-toolbar-note">
+                      {t('cvd.pick.score')} {candidate.score}
+                    </span>
+                    {candidate.substituteSource && (
+                      <span className="status warn" title={t('rw.sub.badgeHint')}>
+                        {t('rw.sub.badge')}
+                      </span>
+                    )}
+                    {chosen && <span className="status ok">{t('cvd.current.chosen')}</span>}
+                    {candidate.isSelected && !chosen && <span className="status info">{t('rw.selectedCandidate')}</span>}
+                  </li>
+                )
+              })}
+            </ol>
+          )}
+        </div>
+      )}
     </div>
   )
 }

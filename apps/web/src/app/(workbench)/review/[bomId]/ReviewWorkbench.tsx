@@ -25,6 +25,7 @@ import { useLocale, useT } from '@/i18n/I18nProvider'
 import { countText } from '@/i18n/dictionaries'
 import { formatDateTime } from '@/lib/utils/datetime'
 import { formatParameterValue } from '@/lib/utils/format'
+import { isActivatable, isTypingTarget } from '@/lib/utils/keyboard'
 import type { PaginationQuery } from '@/lib/utils/pagination'
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
@@ -120,13 +121,6 @@ const TiedSpecCompare = ({ candidates }: { candidates: WorkbenchCandidate[] }) =
       </table>
     </ResizableTable>
   )
-}
-
-// 焦点在输入框、文本域、下拉框里时不响应快捷键（那是打字的地方）
-const isTypingTarget = (target: EventTarget | null) => {
-  const element = target as HTMLElement | null
-  if (!element) return false
-  return element.tagName === 'INPUT' || element.tagName === 'TEXTAREA' || element.tagName === 'SELECT' || element.isContentEditable
 }
 
 const messageOf = (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback)
@@ -522,6 +516,8 @@ export const ReviewWorkbench = ({
     const onKey = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey) return
       if (isTypingTarget(event.target)) return
+      // 焦点在按钮、勾选框、链接上时，空格与回车是点它：交给浏览器（点过一行的勾选框之后，↑↓ 与数字键照常响应）
+      if ((event.key === ' ' || event.key === 'Enter') && isActivatable(event.target)) return
       if (batchDialogRef.current?.open || helpDialogRef.current?.open || reasonDialogRef.current?.open) return
       const key = event.key
       if (key === 'ArrowDown' || key === 'ArrowUp') {

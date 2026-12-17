@@ -2,9 +2,9 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState } from 'react'
 
-import { DiffSplitTable, type DiffColumn, type DiffRow, type DiffTone } from '@/components/DiffSplitTable'
+import { DiffNav, DiffSplitTable, diffCellNodes, useDiffKeys, useDiffNav, type DiffCellValue, type DiffColumn, type DiffRow, type DiffTone } from '@/components/DiffSplitTable'
 import { ResizableTable } from '@/components/ResizableTable'
 import { StatusBadge } from '@/components/StatusBadge'
 import { useLocale, useT } from '@/i18n/I18nProvider'
@@ -341,7 +341,7 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
     }
   }
 
-  // 并排视图：左旧右新，换了值的格子左侧偏红、右侧偏绿；新增行只有右侧（绿），删除行只有左侧（红）
+  // 并排视图：左旧右新，换了值的格子左侧偏红、右侧偏绿（格子里面变了的那几个词再单独标出来）；新增行只有右侧（绿），删除行只有左侧（红）
   const splitFields: readonly SplitField[] = allFields
     ? ['refdes', 'customerPartNumber', 'manufacturerPN', 'description', 'packageRaw', 'layer', 'qty']
     : ['refdes', 'manufacturerPN', 'description', 'packageRaw', 'qty']
@@ -357,8 +357,13 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
     const value = side[key]
     return value === null || value === undefined ? '' : String(value)
   }
+  // 并排视图的当前行（「上一处 / 下一处」与键盘走到的那一行；没用过的时候没有）
+  const nav = useDiffNav(filteredRows.map((row, index) => `${row.kind}-${row.target?.rowId || row.base?.rowId || index}`))
+  const currentRow = nav.index === null ? undefined : filteredRows[nav.index]
   const splitRows: DiffRow[] = filteredRows.map((row, index) => {
-    const cellsOf = (side: BomCompareRow['base'] | BomCompareRow['target']) => Object.fromEntries(SPLIT_FIELDS.map((key) => [key, splitCell(side, key)])) as Record<string, ReactNode>
+    const cellsOf = (side: BomCompareRow['base'] | BomCompareRow['target']) => Object.fromEntries(SPLIT_FIELDS.map((key) => [key, splitCell(side, key)])) as Record<string, DiffCellValue>
+    const leftCells = cellsOf(row.base)
+    const rightCells = cellsOf(row.target)
     const leftTones: Record<string, DiffTone> = {}
     const rightTones: Record<string, DiffTone> = {}
     if (row.kind === 'added') {
@@ -369,6 +374,9 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
       for (const change of row.changes) {
         leftTones[change.field] = 'removed'
         rightTones[change.field] = 'added'
+        const nodes = diffCellNodes(change.before, change.after)
+        leftCells[change.field as SplitField] = nodes.left
+        rightCells[change.field as SplitField] = nodes.right
       }
     }
     const targetRowId = row.target?.rowId ?? ''
@@ -376,8 +384,8 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
     return {
       key: `${row.kind}-${targetRowId || row.base?.rowId || index}`,
       kind: row.kind,
-      left: { line: row.base?.rowNo ?? '', mark: row.kind === 'removed' ? '-' : undefined, cells: cellsOf(row.base), tones: leftTones },
-      right: { line: row.target?.rowNo ?? '', mark: row.kind === 'added' ? '+' : undefined, cells: cellsOf(row.target), tones: rightTones },
+      left: { line: row.base?.rowNo ?? '', mark: row.kind === 'removed' ? '-' : undefined, cells: leftCells, tones: leftTones },
+      right: { line: row.target?.rowNo ?? '', mark: row.kind === 'added' ? '+' : undefined, cells: rightCells, tones: rightTones },
       actions: (
         <>
           <span className={`status ${KIND_TONE[row.kind]}`}>{t(`cmp.kind.${row.kind}`)}</span>
@@ -394,6 +402,21 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
         </>
       ),
     }
+  })
+  // 并排视图的键盘：↑↓ 走到上一处 / 下一处，c 沿用当前这一行之后走到下一行，Enter 打开它的复核页（焦点在输入框里时不响应）
+  const currentTargetRowId = currentRow?.target?.rowId ?? ''
+  const canCarryCurrent = Boolean(currentRow) && canReview && Boolean(currentTargetRowId) && (currentRow?.canCarryOver || currentRow?.canCarryOverIfMoved)
+  useDiffKeys((key, event) => {
+    if (view !== 'split') return
+    if (key === 'ArrowDown' || key === 'ArrowUp') {
+      if (filteredRows.length === 0) return
+      event.preventDefault()
+      nav.move(key === 'ArrowDown' ? 1 : -1)
+      return
+    }
+    if (!currentRow) return
+    if (key === 'c' && canCarryCurrent && !carrying) void carryOne(currentTargetRowId).then(() => nav.move(1))
+    else if (key === 'Enter' && currentTargetRowId) router.push(`/review/${report?.target.id}?row=${currentTargetRowId}`)
   })
   const optionLabel = (item: ComparableBomOption) => {
     const stamp = item.createdAt ? formatDateTime(item.createdAt, locale) : ''
@@ -576,12 +599,18 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
 
           {view === 'split' && (
             <>
+              <div className="cmp-bar">
+                <DiffNav count={filteredRows.length} index={nav.index} next={t('diff.nav.next')} onMove={nav.move} position={t('diff.nav.position')} prev={t('diff.nav.prev')} start={t('diff.nav.start')} />
+                <span className="cmp-hint">{t('diff.hint.compareKeys')}</span>
+              </div>
               <ResizableTable storageKey="bom.compare.split" testId="cmp-table">
                 <DiffSplitTable
                   actionsTitle={t('cmp.split.actions')}
                   columns={splitColumns}
+                  currentKey={nav.key}
                   emptyText={onlyDiff ? t('cmp.kind.unchanged') : t('rq.empty')}
                   leftTitle={t('cmp.base')}
+                  onRowClick={nav.setKey}
                   rightTitle={t('cmp.target')}
                   rows={splitRows}
                   testId="cmp-table"

@@ -132,6 +132,58 @@ test.describe('Compare two uploaded BOM files', () => {
     expect([2, 3, 4].map((row) => differences.getRow(row).getCell(1).value)).toEqual(['Refdes moved', 'Changed', 'Added'])
   })
 
+  // 清单第 189 节：格子里面变了的那几个词单独标出来；「上一处 / 下一处」与键盘（↑↓ 选行、1 保留左侧、2 采用右侧），定完一处走到下一处没定的
+  test('changed words are marked inside a cell, and the keyboard walks through the differences', async () => {
+    await page.goto(`${base}/bom/compare?mode=files`)
+    await page.getByTestId('fc-left-file').setInputFiles(oldFile)
+    await page.getByTestId('fc-right-file').setInputFiles(newFile)
+    await page.getByTestId('fc-run').click()
+
+    const table = page.getByTestId('fc-table')
+    await expect(table.locator('tbody tr[data-kind]')).toHaveCount(3)
+    // 换了料的那一行：原厂料号只差最后一个字母，两侧各标出那一个字母，格子里的文字还是原来的
+    const changed = table.locator('tbody tr[data-kind="changed"]')
+    await expect(changed.locator('td[data-col="manufacturerPN"]').nth(0).locator('mark.diff-seg-del')).toHaveText('B')
+    await expect(changed.locator('td[data-col="manufacturerPN"]').nth(0)).toHaveText('PN-B')
+    await expect(changed.locator('td[data-col="manufacturerPN"]').nth(1).locator('mark.diff-seg-ins')).toHaveText('X')
+    await expect(changed.locator('td[data-col="manufacturerPN"]').nth(1)).toHaveText('PN-X')
+    // 位号移动的那一行：只在右侧标出多出来的「, R9」，左侧没有标出来的部分
+    const moved = table.locator('tbody tr[data-kind="refdes_moved"]')
+    await expect(moved.locator('td[data-col="refdes"]').nth(1).locator('mark.diff-seg-ins')).toHaveText(', R9')
+    await expect(moved.locator('mark.diff-seg-del')).toHaveCount(0)
+    // 两边一样的格子（描述）不标
+    await expect(changed.locator('td[data-col="description"] mark')).toHaveCount(0)
+
+    // 没用键盘、也没点过行：没有当前行
+    const pos = page.getByTestId('diff-nav-pos')
+    await expect(pos).toHaveText('No row selected')
+    await expect(table.locator('tbody tr[data-current="true"]')).toHaveCount(0)
+    await page.keyboard.press('ArrowDown')
+    await expect(pos).toHaveText('1 / 3')
+    await expect(table.locator('tbody tr[data-current="true"]')).toHaveAttribute('data-kind', 'refdes_moved')
+    // 行的键是文件里的第几行（右文件从 0 数起，前缀 R）：位号移动的行是 R1、换了料的是 R2、新增的是 R3
+    // 2 采用右侧：位号移动的这一行定了，走到下一处没定的（换了料的那一行）
+    await page.keyboard.press('2')
+    await expect(page.getByTestId('fc-take-R1')).toHaveClass(/primary/)
+    await expect(pos).toHaveText('2 / 3')
+    await expect(table.locator('tbody tr[data-current="true"]')).toHaveAttribute('data-kind', 'changed')
+    // 1 保留左侧：走到新增的那一行
+    await page.keyboard.press('1')
+    await expect(page.getByTestId('fc-keep-R2')).toHaveClass(/primary/)
+    await expect(pos).toHaveText('3 / 3')
+    await expect(table.locator('tbody tr[data-current="true"]')).toHaveAttribute('data-kind', 'added')
+    // 都定了以后停在原地，可以导出
+    await page.keyboard.press('2')
+    await expect(page.getByTestId('fc-export')).toBeEnabled()
+    await expect(pos).toHaveText('3 / 3')
+    // 「上一处」回到换料的那一行；点一行也能选中
+    await page.getByTestId('diff-nav-prev').click()
+    await expect(pos).toHaveText('2 / 3')
+    await moved.locator('td[data-col="description"]').first().click()
+    await expect(pos).toHaveText('1 / 3')
+    await expect(table.locator('tbody tr[data-current="true"]')).toHaveAttribute('data-kind', 'refdes_moved')
+  })
+
   test('an anonymous visitor is sent to sign in', async () => {
     const anonymous = await page.context().browser()!.newContext()
     const response = await anonymous.request.post(`${base}/api/bom/compare/files`, { headers: { Origin: base }, multipart: { left: { name: 'a.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from('x') }, right: { name: 'b.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from('x') } } })

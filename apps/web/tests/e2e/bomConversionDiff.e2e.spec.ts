@@ -15,7 +15,10 @@ test.describe('BOM conversion diff', () => {
   let page: Page
   let cleanup: (() => Promise<void>) | null = null
   let bomId = ''
+  let customerId = ''
   let rows: Record<string, string> = {}
+  // 夹具里物料编码的前缀：最后一条用例给 R2 再加一只候选（物料 A）时要按它找物料
+  const marker = `e2e-cvd-${Date.now().toString(36)}`
 
   const row = (refdes: string) => page.getByTestId(`cvd-table-row-${rows[refdes]}`)
   const stateOf = (refdes: string) => row(refdes).locator('.status').first()
@@ -24,9 +27,10 @@ test.describe('BOM conversion diff', () => {
     await seedTestUser()
     const payload = await getPayload({ config })
     const reviewer = await payload.find({ collection: 'users', where: { email: { equals: testUser.email } }, limit: 1, overrideAccess: true })
-    const seeded = await seedConversionDiff(`e2e-cvd-${Date.now().toString(36)}`, String(reviewer.docs[0].id))
+    const seeded = await seedConversionDiff(marker, String(reviewer.docs[0].id))
     cleanup = seeded.cleanup
     bomId = seeded.seed.bomId
+    customerId = seeded.seed.customerId
     rows = seeded.seed.rows
     const context = await browser.newContext()
     page = await context.newPage()
@@ -168,5 +172,85 @@ test.describe('BOM conversion diff', () => {
     await expect(stateOf('R1')).toHaveText('Pending')
     await expect(stateOf('R2')).toHaveText('Pending')
     await expect(page.getByTestId('cvd-undo-bar')).toHaveCount(0)
+  })
+
+  // 清单第 189 节：格子里面变了的那几个词单独标出来；当前行（「上一处 / 下一处」、键盘、点一行）在窗口底下带一块候选面板，
+  // 数字键确认第几只、r / i / o 与复核台是同一套键、空格勾选，定完走到下一行还没定的。候选是夹具的（按所属的运行一起清掉），没有新建物料
+  test('the current row has a candidate panel and the keyboard decides without the mouse', async () => {
+    // 给 R2 再加一只候选（物料 A、名次 2）：数字 2 确认的就是它，与建议采用的第一只（物料 B）分得开
+    const payload = await getPayload({ config })
+    const run = await payload.find({ collection: 'matching-runs', where: { bomFile: { equals: bomId } }, limit: 1, depth: 0, overrideAccess: true })
+    const materialA = await payload.find({ collection: 'materials', where: { materialCode: { equals: `${marker}-A` } }, limit: 1, depth: 0, overrideAccess: true })
+    await payload.create({
+      collection: 'matching-candidates',
+      data: { bomRow: rows.R2, matchingRun: run.docs[0].id, customer: customerId, material: materialA.docs[0].id, rank: 2, score: 80, matchSource: 'pn', reviewStatus: 'pending', isSelected: false },
+      overrideAccess: true,
+    })
+
+    await page.goto(`${base}/bom/${bomId}/diff`)
+    await page.getByTestId('cvd-only-diff').click()
+    await expect(page).toHaveURL(/diff=0/)
+    const table = page.getByTestId('cvd-table')
+    await expect(table.locator('tbody tr')).toHaveCount(6)
+    // 原始料号与建议采用的料号只差最后一个字母：两侧各标出那一个字母；保留原厂的行不标
+    await expect(row('R2').locator('td[data-col="manufacturerPN"]').nth(0).locator('mark.diff-seg-del')).toHaveText('A')
+    await expect(row('R2').locator('td[data-col="manufacturerPN"]').nth(1).locator('mark.diff-seg-ins')).toHaveText('B')
+    await expect(row('R5').locator('mark')).toHaveCount(0)
+
+    const pos = page.getByTestId('diff-nav-pos')
+    const panel = page.getByTestId('cvd-current')
+    await expect(pos).toHaveText('No row selected')
+    await expect(panel).toHaveCount(0)
+    // ↓ 选中第一行：面板列的是这一行的候选（一只，英文用单数）
+    await page.keyboard.press('ArrowDown')
+    await expect(pos).toHaveText('1 / 6')
+    await expect(table.locator('tbody tr[data-current="true"]')).toHaveAttribute('data-testid', `cvd-table-row-${rows.R1}`)
+    await expect(panel).toContainText('R1')
+    await expect(panel).toContainText('1 candidate')
+    await expect(panel).not.toContainText('1 candidates')
+    // ↓ 第二行有两只候选，面板上各有一个带数字的「确认」
+    await page.keyboard.press('ArrowDown')
+    await expect(pos).toHaveText('2 / 6')
+    await expect(panel).toContainText('2 candidates')
+    await expect(panel.getByTestId(`cvd-candidate-${rows.R2}-1`)).toBeEnabled()
+    await expect(panel.getByTestId(`cvd-candidate-${rows.R2}-2`)).toBeEnabled()
+    // 数字 2 确认第二只：转换后的物料是那一只（物料 A，正好就是原始料号对应的料），不是建议的第一只（物料 B）。
+    // 确认的就是原来的料，这一行按口径记成保留原厂
+    await page.keyboard.press('2')
+    await expect(stateOf('R2')).toHaveText('Original kept')
+    await expect(row('R2').locator('td[data-col="materialCode"]')).toContainText('-A')
+    await expect(row('R2').locator('td[data-col="materialCode"]')).not.toContainText('-B')
+    // 定完走到下一行还没定的：后面几行都有了结论，绕回第一行
+    await expect(pos).toHaveText('1 / 6')
+    await expect(table.locator('tbody tr[data-current="true"]')).toHaveAttribute('data-testid', `cvd-table-row-${rows.R1}`)
+    // r 保留原厂，o 撤销
+    await page.keyboard.press('r')
+    await expect(stateOf('R1')).toHaveText('Original kept')
+    await page.keyboard.press('o')
+    await expect(stateOf('R1')).toHaveText('Pending')
+    // 空格勾选当前行、再按一下取消。先点一下这一行：焦点还在上面点过的「只看换了料的行」勾选框上时，空格是去勾它（交给浏览器）
+    await row('R1').locator('td[data-col="refdes"]').first().click()
+    await expect(table.locator('tbody tr[data-current="true"]')).toHaveAttribute('data-testid', `cvd-table-row-${rows.R1}`)
+    await page.keyboard.press(' ')
+    await expect(row('R1').locator('input[type="checkbox"]')).toBeChecked()
+    await expect(page.getByTestId('cvd-batch-keep')).toContainText('(1 row)')
+    await expect(page.getByTestId('cvd-batch-keep')).not.toContainText('(1 rows)')
+    await page.keyboard.press(' ')
+    await expect(row('R1').locator('input[type="checkbox"]')).not.toBeChecked()
+    // i 忽略，o 撤销
+    await page.keyboard.press('i')
+    await expect(stateOf('R1')).toHaveText('Ignored')
+    await page.keyboard.press('o')
+    await expect(stateOf('R1')).toHaveText('Pending')
+    // 在搜索框里按键是打字，不选行
+    await page.getByTestId('cvd-search').focus()
+    await page.keyboard.press('ArrowDown')
+    await expect(pos).toHaveText('1 / 6')
+    // 点一行也能选中；面板里结论选的那一只标着「Chosen」
+    await row('R2').locator('td[data-col="refdes"]').first().click()
+    await expect(pos).toHaveText('2 / 6')
+    await expect(panel).toContainText('Chosen')
+    // 有了结论的行，面板上的「确认」不可用
+    await expect(panel.getByTestId(`cvd-candidate-${rows.R2}-1`)).toBeDisabled()
   })
 })

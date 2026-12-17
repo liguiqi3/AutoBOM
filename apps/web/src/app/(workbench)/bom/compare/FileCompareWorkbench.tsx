@@ -2,7 +2,7 @@
 import Link from 'next/link'
 import { useState, type FormEvent } from 'react'
 
-import { DiffSplitTable, type DiffColumn, type DiffRow, type DiffTone } from '@/components/DiffSplitTable'
+import { DiffNav, DiffSplitTable, diffCellNodes, useDiffKeys, useDiffNav, type DiffCellValue, type DiffColumn, type DiffRow, type DiffTone } from '@/components/DiffSplitTable'
 import { ResizableTable } from '@/components/ResizableTable'
 import { countText } from '@/i18n/dictionaries'
 import { useLocale, useT } from '@/i18n/I18nProvider'
@@ -135,10 +135,30 @@ export const FileCompareWorkbench = ({ canImport, canExport }: { canImport: bool
     clamp: field === 'description' ? 200 : undefined,
   }))
   const visible = (diff?.entries ?? []).filter((entry) => !onlyDiff || entryNeedsChoice(entry))
+
+  // 当前行（「上一处 / 下一处」与键盘走到的那一行；没用过键盘、也没点过行的时候没有）。
+  // 定了一处之后，从这一行往后走到下一处没定的（绕回来找），都定了就停在原地。只用鼠标的人不会看到当前行
+  const nav = useDiffNav(visible.map(diffEntryKey))
+  const stepAfter = (key: string, choice: DiffChoice) => {
+    choose(key, choice)
+    if (nav.index === null || visible.length === 0) return
+    const start = visible.findIndex((entry) => diffEntryKey(entry) === key)
+    const applied = { ...choices, [key]: choice }
+    for (let offset = 1; offset <= visible.length; offset += 1) {
+      const at = (start + offset) % visible.length
+      if (resolutionOf(visible[at], applied) === 'undecided') {
+        nav.setKey(diffEntryKey(visible[at]))
+        return
+      }
+    }
+  }
+
   const tableRows: DiffRow[] = visible.map((entry) => {
     const key = diffEntryKey(entry)
     const resolution = resolutionOf(entry, choices)
-    const cellsOf = (side: SideRow) => Object.fromEntries(FIELDS.map((field) => [field, cellText(side, field)])) as Record<string, string>
+    const cellsOf = (side: SideRow) => Object.fromEntries(FIELDS.map((field) => [field, cellText(side, field)])) as Record<string, DiffCellValue>
+    const leftCells = cellsOf(entry.base)
+    const rightCells = cellsOf(entry.target)
     const leftTones: Record<string, DiffTone> = {}
     const rightTones: Record<string, DiffTone> = {}
     if (entry.kind === 'added') {
@@ -149,20 +169,24 @@ export const FileCompareWorkbench = ({ canImport, canExport }: { canImport: bool
       for (const change of entry.changes) {
         leftTones[change.field] = 'removed'
         rightTones[change.field] = 'added'
+        // 换了值的格子：两段文字差得不远时，把变了的那几个词单独标出来（像 Git Diff 一行之内的差异）
+        const nodes = diffCellNodes(change.before, change.after)
+        leftCells[change.field as Field] = nodes.left
+        rightCells[change.field as Field] = nodes.right
       }
     }
     return {
       key,
       kind: entry.kind,
-      left: { line: entry.base?.rowNo ?? '', mark: entry.kind === 'removed' ? '-' : undefined, cells: cellsOf(entry.base), tones: leftTones },
-      right: { line: entry.target?.rowNo ?? '', mark: entry.kind === 'added' ? '+' : undefined, cells: cellsOf(entry.target), tones: rightTones },
+      left: { line: entry.base?.rowNo ?? '', mark: entry.kind === 'removed' ? '-' : undefined, cells: leftCells, tones: leftTones },
+      right: { line: entry.target?.rowNo ?? '', mark: entry.kind === 'added' ? '+' : undefined, cells: rightCells, tones: rightTones },
       actions: entryNeedsChoice(entry) ? (
         <>
           <span className={`status ${resolution === 'undecided' ? 'warn' : resolution === 'base' ? 'info' : 'ok'}`}>{t(`fc.resolution.${resolution}`)}</span>
-          <button className={`button sm ${resolution === 'base' ? 'primary' : ''}`} data-testid={`fc-keep-${key}`} onClick={() => choose(key, 'base')} title={t('fc.act.keepTitle')} type="button">
+          <button className={`button sm ${resolution === 'base' ? 'primary' : ''}`} data-testid={`fc-keep-${key}`} onClick={() => stepAfter(key, 'base')} title={t('fc.act.keepTitle')} type="button">
             {t('fc.act.keep')}
           </button>
-          <button className={`button sm ${resolution === 'target' ? 'primary' : ''}`} data-testid={`fc-take-${key}`} onClick={() => choose(key, 'target')} title={t('fc.act.takeTitle')} type="button">
+          <button className={`button sm ${resolution === 'target' ? 'primary' : ''}`} data-testid={`fc-take-${key}`} onClick={() => stepAfter(key, 'target')} title={t('fc.act.takeTitle')} type="button">
             {t('fc.act.take')}
           </button>
           {resolution !== 'undecided' && (
@@ -173,6 +197,19 @@ export const FileCompareWorkbench = ({ canImport, canExport }: { canImport: bool
         </>
       ) : null,
     }
+  })
+  const currentRow = nav.index === null ? undefined : tableRows[nav.index]
+  // 键盘：↑↓ 走到上一处 / 下一处，1 保留左侧、2 采用右侧（焦点在输入框里时不响应）
+  useDiffKeys((key, event) => {
+    if (key === 'ArrowDown' || key === 'ArrowUp') {
+      if (tableRows.length === 0) return
+      event.preventDefault()
+      nav.move(key === 'ArrowDown' ? 1 : -1)
+      return
+    }
+    if (!currentRow || currentRow.kind === 'unchanged') return
+    if (key === '1') stepAfter(currentRow.key, 'base')
+    else if (key === '2') stepAfter(currentRow.key, 'target')
   })
 
   const summary = diff?.summary
@@ -265,14 +302,20 @@ export const FileCompareWorkbench = ({ canImport, canExport }: { canImport: bool
               </button>
             )}
           </div>
+          <div className="cmp-bar">
+            <DiffNav count={visible.length} index={nav.index} next={t('diff.nav.next')} onMove={nav.move} position={t('diff.nav.position')} prev={t('diff.nav.prev')} start={t('diff.nav.start')} />
+            <span className="cmp-hint">{t('diff.hint.fileKeys')}</span>
+          </div>
           <p className="cmp-hint">{undecided > 0 ? countText(locale, 'fc.hint.undecided', undecided) : t('fc.hint.done')}</p>
 
           <ResizableTable storageKey="bom.compare.files" testId="fc-table">
             <DiffSplitTable
               actionsTitle={t('fc.col.action')}
               columns={columns}
+              currentKey={nav.key}
               emptyText={onlyDiff ? t('fc.empty.diff') : t('rq.empty')}
               leftTitle={t('fc.side.left')}
+              onRowClick={nav.setKey}
               rightTitle={t('fc.side.right')}
               rows={tableRows}
               testId="fc-table"

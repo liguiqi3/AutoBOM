@@ -109,11 +109,13 @@ export const BomMergeWorkbench = ({
   return (
     <form onSubmit={submit}>
       <div className="panel" style={{ marginBottom: 14, padding: 14 }}>
-        <div className="filters" style={{ alignItems: 'flex-end', gap: 12 }}>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 220 }}>
-            <span className="muted" style={{ fontSize: 12 }}>{t('merge.customer')}</span>
+        {/* 四个字段排成按内容定宽的几列（与上传页同一套网格），不各占一整行 */}
+        <div className="form-grid">
+          <div className="field">
+            <label htmlFor="merge-customer">{t('merge.customer')}</label>
             <select
               data-testid="merge-customer"
+              id="merge-customer"
               onChange={(event) => changeCustomer(event.target.value)}
               value={customerId}
             >
@@ -121,21 +123,23 @@ export const BomMergeWorkbench = ({
                 <option key={c.id} value={c.id}>{c.name}</option>
               ))}
             </select>
-          </label>
-          <label style={{ display: 'flex', flex: '1 1 240px', flexDirection: 'column', gap: 4 }}>
-            <span className="muted" style={{ fontSize: 12 }}>{t('merge.label')}</span>
+          </div>
+          <div className="field">
+            <label htmlFor="merge-label">{t('merge.label')}</label>
             <input
               data-testid="merge-label"
+              id="merge-label"
               onChange={(event) => setVersionLabel(event.target.value)}
               placeholder={t('merge.labelPlaceholder')}
               required
               value={versionLabel}
             />
-          </label>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 180 }}>
-            <span className="muted" style={{ fontSize: 12 }}>{t('merge.project')}</span>
+          </div>
+          <div className="field">
+            <label htmlFor="merge-project">{t('merge.project')}</label>
             <select
               data-testid="merge-project"
+              id="merge-project"
               onChange={(event) => setProjectId(event.target.value)}
               value={projectId}
             >
@@ -144,18 +148,20 @@ export const BomMergeWorkbench = ({
                 <option key={p.id} value={p.id}>{p.name}</option>
               ))}
             </select>
-          </label>
+          </div>
+          <div className="field">
+            <label htmlFor="merge-notes">{t('merge.notes')}</label>
+            <input
+              data-testid="merge-notes"
+              id="merge-notes"
+              onChange={(event) => setNotes(event.target.value)}
+              placeholder={t('merge.notes')}
+              value={notes}
+            />
+          </div>
         </div>
 
         <div style={{ alignItems: 'center', display: 'flex', flexWrap: 'wrap', gap: 14, marginTop: 12 }}>
-          <input
-            aria-label={t('merge.notes')}
-            data-testid="merge-notes"
-            onChange={(event) => setNotes(event.target.value)}
-            placeholder={t('merge.notes')}
-            style={{ flex: '1 1 280px' }}
-            value={notes}
-          />
           <label style={{ alignItems: 'center', display: 'inline-flex', fontSize: 13, gap: 6 }}>
             <input
               checked={runMatching}

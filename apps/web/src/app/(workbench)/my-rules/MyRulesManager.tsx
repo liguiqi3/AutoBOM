@@ -242,7 +242,8 @@ export const MyRulesManager = ({
             </select>
           </div>
         )}
-        <div className="field" style={{ flex: '1 1 220px' }}>
+        {/* 搜索框按内容定宽，不跟着筛选条铺开 */}
+        <div className="field" style={{ flex: '0 1 320px' }}>
           <label htmlFor="my-rules-q">{t('common.search')}</label>
           <input
             id="my-rules-q"

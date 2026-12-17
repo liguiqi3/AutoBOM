@@ -2,7 +2,9 @@ name: Docs · 文档站
 
 # 把文档站（apps/docs，Docusaurus）构建并发布到 GitHub Pages：<https://<账号>.github.io/<仓库名>/
 #   PR、向 main 推送         只构建，确认文档没有死链
-#   main 上文档有变化、发布新版本、手动触发   构建并发布
+#   main 上文档有变化、手动触发   构建并发布
+# 发布新版本不单独触发：发布提交会更新 docs/releases/ 下的更新日志与 package.json，属于「文档有变化」，走上面的推送。
+#   （按 Release 事件触发时工作流跑在标签上，Pages 环境默认只允许默认分支部署，会在发布那一步被拒。）
 # 应用内的 /docs 不走这里：它由 CI 的 quality 作业随应用一起构建。
 # 说明见 apps/docs/docs/contribute/ci.md
 
@@ -23,9 +25,6 @@ on:
       - '.github/workflows/docs.yml'
       - 'package.json'
       - 'pnpm-lock.yaml'
-  # semantic-release 发布新版本时，文档站同步更新到该版本
-  release:
-    types: [published]
   workflow_dispatch:
 
 permissions:

@@ -1381,10 +1381,16 @@ tbody tr:hover {
   justify-content: start;
 }
 
-/* 多行文本占满一行 */
+/* 多行文本独占一行（后面的字段从下一行开始），框本身也不跟着版面铺开：
+   清单第 189 节全站排查时，匹配方案编辑器的「优选制造商（每行一个）」在 1440 宽下铺到了 992px */
 .form-grid > .field:has(textarea),
 .et-basic-grid > .field:has(textarea) {
   grid-column: 1 / -1;
+}
+
+.form-grid > .field > textarea,
+.et-basic-grid > .field > textarea {
+  max-width: 480px;
 }
 
 /* 不带标签的操作行（按钮）贴着同一行里输入框的底边 */
@@ -1396,6 +1402,17 @@ tbody tr:hover {
 .form-grid > .field > select,
 .et-basic-grid > .field > select {
   max-width: 360px;
+}
+
+/* 跨满整行的单行输入框（各编辑器的「用途说明」、导出模板的「文件名模板」）也不跟着版面铺开（清单第 189 节全站排查时查到的） */
+.form-grid > .field > input:not([type='checkbox']):not([type='radio']):not([type='file']),
+.et-basic-grid > .field > input:not([type='checkbox']):not([type='radio']):not([type='file']) {
+  max-width: 480px;
+}
+
+/* 编辑器里选 BOM、选预览数据来源的下拉：选项是文件名，会比较长，给到 480 封顶 */
+.et-list-bar select {
+  max-width: 480px;
 }
 
 .auth-main .form-grid {
@@ -1515,9 +1532,11 @@ tbody tr:hover {
     display: none;
   }
 
-  /* 筛选条：窄屏下字段按最小宽度起算、均分剩余空间，避免「重置」被单独挤到下一行 */
+  /* 筛选条：窄屏下字段按最小宽度起算、均分剩余空间，避免「重置」被单独挤到下一行；
+     只有一个字段时（批量报价面板的客户下拉）不占满整条：单行的下拉与输入框最宽 480 */
   .filter-bar .field {
     flex: 1 1 140px;
+    max-width: 480px;
   }
 
   .sidebar-footer {
@@ -3914,6 +3933,50 @@ select:not([multiple]):not([size]) {
   background: var(--panel);
 }
 
+/* 格子里变了的那几个词（清单第 189 节）：左侧多出来的标红加删除线，右侧多出来的标绿；压在整格的底色之上 */
+.diff-table td .diff-seg {
+  border-radius: 2px;
+  font-weight: 600;
+  padding: 0 1px;
+}
+
+.diff-table td .diff-seg-del {
+  background: color-mix(in srgb, var(--danger) 30%, transparent);
+  color: var(--danger);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.diff-table td .diff-seg-ins {
+  background: color-mix(in srgb, var(--ok) 34%, transparent);
+  color: var(--ok-strong, var(--ok));
+}
+
+/* 当前行（键盘或「上一处 / 下一处」走到的那一行）：上下各一条线，不动格子的底色 */
+.table-wrap .diff-table tbody tr.diff-current > td {
+  box-shadow: inset 0 2px 0 var(--brand), inset 0 -2px 0 var(--brand);
+}
+
+.table-wrap .diff-table tbody tr.diff-current > td.diff-gutter {
+  color: var(--brand);
+  font-weight: 700;
+}
+
+/* 「上一处 / 下一处」与「第几 / 共几处」 */
+.diff-nav {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+}
+
+.diff-nav-pos {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  min-width: 72px;
+  text-align: center;
+  white-space: nowrap;
+}
+
 /* 三个对比页共用的小件：竖着排的一叠、横着排的一条、计数小标签、勾选框文字、提示与结果条。密度与工作台其它页面一致 */
 .cmp-stack {
   display: grid;
@@ -4085,6 +4148,64 @@ select:not([multiple]):not([size]) {
   color: var(--muted);
   font-size: 12px;
   grid-column: 2;
+}
+
+/* 转换对比页的当前行面板：贴在窗口底下跟着走（表很长、当前行滚到中间时也看得见它的候选与数字键） */
+.cvd-current {
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  bottom: 0;
+  box-shadow: 0 -4px 14px rgba(15, 23, 42, 0.14);
+  display: grid;
+  gap: 6px;
+  padding: 8px 12px;
+  position: sticky;
+  z-index: 5;
+}
+
+.cvd-current-head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  gap: 4px 12px;
+}
+
+.cvd-current-title {
+  font-weight: 700;
+}
+
+.cvd-current-list {
+  display: grid;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  max-height: 30vh;
+  overflow: auto;
+  padding: 0;
+}
+
+.cvd-current-list li {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  gap: 4px 12px;
+}
+
+/* 结论选的那一只、运行里选中的那一只：字加重 */
+.cvd-current-list li.cvd-current-pick {
+  font-weight: 600;
+}
+
+.cvd-current-list kbd {
+  background: var(--panel-soft);
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  font-size: 11px;
+  margin-right: 4px;
+  padding: 0 5px;
 }
 
 /* 上传两个文件的对比（/bom/compare?mode=files）：选文件的一行、校验结果。控件按内容定宽，不跟着版面铺开 */

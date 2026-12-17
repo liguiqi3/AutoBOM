@@ -164,6 +164,50 @@ test.describe('BOM version compare & carry-over', () => {
     }
   })
 
+  // 清单第 189 节：格子里面变了的那几个词单独标出来；「上一处 / 下一处」与键盘（↑↓ 选行、c 沿用此行、Enter 打开复核页），点一行也能选中。
+  // 另造一对（旧版 R1 有人工结论、新版 R1 还没有），键盘沿用只动这一行
+  test('the split view marks the changed words and walks through the differences with the keyboard', async () => {
+    const payload = await getPayload({ config })
+    const reviewer = await payload.find({ collection: 'users', where: { email: { equals: testUser.email } }, limit: 1, overrideAccess: true })
+    const third = await seedComparePair(`${marker}-keys`, String(reviewer.docs[0].id))
+    try {
+      await page.goto(`${base}/bom/compare?base=${third.seed.baseBomId}&target=${third.seed.targetBomId}`)
+      const table = page.getByTestId('cmp-table')
+      await expect(table.locator('tbody tr[data-kind]')).toHaveCount(3)
+      // 换了料的那一格只差最后一个字母：两侧各标出那一个字母
+      const changed = table.locator('tbody tr[data-kind="changed"]')
+      await expect(changed.locator('td[data-col="manufacturerPN"]').nth(0).locator('mark.diff-seg-del')).toHaveText('A')
+      await expect(changed.locator('td[data-col="manufacturerPN"]').nth(1).locator('mark.diff-seg-ins')).toHaveText('B')
+
+      const pos = page.getByTestId('diff-nav-pos')
+      await expect(pos).toHaveText('No row selected')
+      await page.keyboard.press('ArrowDown')
+      await expect(pos).toHaveText('1 / 3')
+      // 到了头绕回最后一处
+      await page.keyboard.press('ArrowUp')
+      await expect(pos).toHaveText('3 / 3')
+      await expect(table.locator('tbody tr[data-current="true"]')).toHaveAttribute('data-kind', 'removed')
+      // 筛选变了之后当前行还是那一行（位置跟着表变）
+      await page.getByTestId('cmp-only-diff').uncheck()
+      await expect(table.locator('tbody tr[data-kind]')).toHaveCount(4)
+      await expect(pos).toHaveText(/\d \/ 4/)
+      await expect(table.locator('tbody tr[data-current="true"]')).toHaveAttribute('data-kind', 'removed')
+      // 点未变化的那一行选中它，按 c 沿用此行
+      const carryable = table.locator('tbody tr[data-kind="unchanged"]')
+      await carryable.locator('td[data-col="refdes"]').first().click()
+      await expect(table.locator('tbody tr[data-current="true"]')).toHaveAttribute('data-kind', 'unchanged')
+      await page.keyboard.press('c')
+      await expect(page.getByRole('status')).toContainText('decisions: 1')
+      await expect(carryable.getByRole('button', { name: 'Carry over this row' })).toHaveCount(0)
+      // Enter 打开当前行的复核页（换了料的那一行）
+      await changed.locator('td[data-col="refdes"]').first().click()
+      await page.keyboard.press('Enter')
+      await expect(page).toHaveURL(new RegExp(`/review/${third.seed.targetBomId}\\?row=`))
+    } finally {
+      await third.cleanup()
+    }
+  })
+
   test('the by-material view groups rows per material with quantities, refdes and swaps', async () => {
     await page.goto(`${base}/bom/compare?base=${baseBomId}&target=${targetBomId}`)
     await page.getByTestId('cmp-view-materials').click()

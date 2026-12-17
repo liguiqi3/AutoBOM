@@ -106,7 +106,9 @@ A separate workflow handles the docs site (`apps/docs`):
 | Event | What happens |
 | --- | --- |
 | PR, or push to `main` with docs changes | Build only, to confirm there are no broken links |
-| Docs changed on `main`, a new version released, manual trigger | Build a standalone version and publish it to **GitHub Pages** at `https://<account>.github.io/<repository>/` |
+| Docs changed on `main`, manual trigger | Build a standalone version and publish it to **GitHub Pages** at `https://<account>.github.io/<repository>/` |
+
+Publishing a new version is not a separate trigger: the release commit updates the changelog under `docs/releases/` and `package.json`, which counts as "docs changed".
 
 Private repositories on the Free plan do not have Pages, so the publishing step is skipped. The `/docs` inside the app does not use this workflow; it is built together with the app.
 
