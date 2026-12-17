@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="res_config_settings_view_form_autobom" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.autobom</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="mrp.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//app[@name='mrp']" position="inside">
+                <block title="AutoBOM PLM Integration" name="autobom_plm_setting_container">
+                    <setting string="AutoBOM Server" help="Connect Odoo MRP/PLM to AutoBOM Public API v1">
+                        <field name="autobom_base_url"/>
+                        <field name="autobom_api_key" password="True"/>
+                        <field name="autobom_customer_code"/>
+                        <field name="autobom_auto_create_products"/>
+                    </setting>
+                </block>
+            </xpath>
+        </field>
+    </record>
+</odoo>

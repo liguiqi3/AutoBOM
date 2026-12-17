@@ -1,0 +1,143 @@
+---
+title: Materials and material governance APIs
+description: Material search suggestions, the data quality report with duplicate detection, category and manufacturer master data, submitting and deciding material change requests, and merging duplicate materials — parameters, responses, permissions and the state machine
+sidebar_position: 5.5
+---
+
+Day-to-day maintenance of material master data happens in the collection forms of the admin panel. The endpoints below serve the workbench pages and scripts: search suggestions, data quality, categories and manufacturers, change requests with approval, and merges. All of them use the login session (for scripts see [Authentication endpoints](/api/auth#api-clients)) and take JSON bodies.
+
+## Search suggestions {#search}
+
+`GET /api/materials/search?q=GRM188`
+
+For dropdowns such as binding the "expected material" of a truth entry, and for picking a material in the "New material change request" dialog. Returns a few fields, at most 10 items; an empty `q` returns an empty array. You have to be signed in; the permission point is "Materials: view" (enforced through the collection's access control).
+
+```json
+{ "success": true, "docs": [{ "id": "…", "materialCode": "…", "normalizedName": "…", "manufacturerPN": "…", "category": "…", "categoryNode": "…", "manufacturer": "…", "manufacturerRef": "…", "defaultPackage": "…", "lifecycleStatus": "active", "isActive": true }] }
+```
+
+It matches material code, normalized name and manufacturer PN by "contains" (case-insensitive), sorted by material code. Besides the code, the name and the PN, every item carries the category, category node, manufacturer, manufacturer record, default package, lifecycle and active flag from the master record (the two relations are record IDs, empty strings when unset), so that the update request form can be prefilled with the current values without a second request. For paging or filtering by category use the open API's `GET /api/v1/materials` (see the [Open API usage specification](/api/open-api#list-materials)) or the `materials` collection through Payload REST (see [Payload REST](/api/payload-rest)).
+
+## Data quality report {#quality}
+
+`GET /api/materials/quality?category=Capacitors&limit=50&maxScore=80`, needs "Materials: view".
+
+| Parameter | Meaning |
+| --- | --- |
+| `category` | Evaluate this category only (optional) |
+| `limit` | How many items to list at most, default 50, maximum 200 |
+| `maxScore` | List only materials scoring no higher than this (optional) |
+
+```json
+{
+  "success": true,
+  "quality": { "evaluatedCount": 200, "averageScore": 82.5, "gradeCounts": { "A": 40, "B": 90, "C": 50, "D": 20 }, "missingFieldCounts": [{ "field": "defaultPackage", "label": "Package", "count": 61 }], "items": [] },
+  "duplicates": [{ "normalizedKey": "GRM188R71C104KAALD", "basis": "manufacturerPN", "count": 2, "members": [] }]
+}
+```
+
+- The score checks each field of the parameter template of the material's category node (when no node is set, the template of the category with the same name): grades A / B / C / D, and `missingFieldCounts` lists the fields that are missing most often. `items` holds the lowest-scoring materials (`id`, `materialCode`, `normalizedName`, `category`, `manufacturer`, `manufacturerPN`, `defaultPackage`, `lifecycleStatus`, `score`, `grade`, `missingFields`, `matchedParams`, `requiredParams`), lowest score first. `evaluatedCount` is the number of materials sampled, not the number of `items`.
+- `duplicates` groups active materials by their normalised manufacturer PN (spaces and `-` `_` `/` removed, upper case) and lists the clusters where one PN maps to several materials, at most 30 clusters.
+
+## Categories {#categories}
+
+Categories form a multi-level tree; every level may define a parameter template, and a child category inherits the templates of its parents.
+
+| Endpoint | Permission point | Description |
+| --- | --- | --- |
+| `GET /api/materials/categories` | Materials: view | The whole tree: each item has `id`, `code`, `name`, `parentId`, `description`, `sortOrder`, `isActive`, `ownTemplate` (defined on this level) and `effectiveTemplate` (merged along the parent chain) |
+| `POST /api/materials/categories` | Materials: edit | Creates a category, returns `201` |
+
+```json
+{ "code": "CAP-CERAMIC", "name": "Ceramic capacitors", "parent": "…", "description": "SMD ceramic capacitors", "parameterTemplate": [], "sortOrder": 10 }
+```
+
+`code` (at most 80) and `name` (at most 120) are required; `parent` may be empty; `sortOrder` defaults to 0; a new category is active.
+
+## Manufacturers {#manufacturers}
+
+| Endpoint | Permission point | Description |
+| --- | --- | --- |
+| `GET /api/materials/manufacturers?q=Murata&tier=preferred` | Materials: view | Sorted by name, at most 200 items; `q` matches name or code, `tier` is `preferred` / `standard` / `restricted`. Returns `{ manufacturers, total }` |
+| `POST /api/materials/manufacturers` | Materials: edit | Creates a manufacturer, returns `201` |
+
+```json
+{ "code": "MURATA", "name": "Murata", "aliases": ["村田"], "country": "JP", "website": "https://www.murata.com", "tier": "preferred", "notes": "" }
+```
+
+`code` (at most 80) and `name` (at most 160) are required; `tier` defaults to `standard`. The tier feeds the brand bonus and the material filters used during matching.
+
+## Material change requests {#change-requests}
+
+Changes to material master data can go through an approval: any account with "Materials: view" may submit a request, and somebody else with "Materials: edit" decides it; the approval and the data change are written in the same transaction. The [Material data governance](/user-guide/material-governance#requests) page of the workbench has the screens for submitting and deciding, and the page calls the same two endpoints.
+
+### Submitting a request {#create-change-request}
+
+`POST /api/materials/change-requests`, needs "Materials: view", returns `201`.
+
+```json
+{ "requestType": "update", "targetMaterialId": "…", "proposedChanges": { "defaultPackage": "0603", "lifecycleStatus": "active" }, "reason": "Package was wrong" }
+```
+
+| Field | Meaning |
+| --- | --- |
+| `requestType` | `create` (new material), `update` (change), `deprecate` (retire), `merge` (merge a duplicate) |
+| `targetMaterialId` | Required except for `create`: the material to change (or the one kept after a merge) |
+| `duplicateMaterialId` | Required for `merge`: the duplicate material folded into the target |
+| `proposedChanges` | The fields to change. Only `materialCode`, `normalizedName`, `category`, `categoryNode`, `manufacturer`, `manufacturerRef`, `manufacturerPN`, `defaultPackage`, `lifecycleStatus` and `isActive` are accepted; other keys are dropped. `null` for a text or relation field becomes an empty string (it means "clear" on an update); numbers are stored as text; `lifecycleStatus` is `active` / `trial` / `eol` / `unknown`; `isActive` is a boolean |
+| `reason` | Required, at most 2000 characters |
+
+The request is checked when it is submitted; anything wrong returns `422` (a material that does not exist is `404`) and no request is left behind:
+
+- `create` needs the material code and the normalized name, and the code must not be taken by another material; `update` needs at least one field that differs from the current value, and the code it changes to must not be taken;
+- values have to be valid: the lifecycle is one of the four values, the active flag is a boolean, text and relation fields cannot hold an object;
+- the records given as `categoryNode` and `manufacturerRef` have to exist;
+- the target of `deprecate` must not be inactive already; the duplicate of `merge` must differ from the target and must not be inactive already.
+
+An update request keeps only the fields that differ from the current values, with surrounding whitespace removed from text; optional fields left empty on a create request are not written into the proposed changes. After submitting, the other active accounts with "Materials: edit" (at most 500) get an in-app notification and an email.
+
+### Deciding a request {#decide-change-request}
+
+`POST /api/materials/change-requests/{id}/decide`, needs "Materials: edit".
+
+```json
+{ "action": "approve", "note": "Checked against the datasheet" }
+```
+
+- `note` is at most 1000 characters and is required for a rejection. A request that does not exist returns `404`; a request that was already decided cannot be decided again (`422`) — when two people decide the same request almost at the same time, the second request waits for the first to commit and is then refused with this response.
+- **You cannot decide your own request** (`403`): an account without the "Roles: manage" permission point is refused when it decides a request it submitted itself; the system administrator is not subject to this.
+- Before approving, the request is checked again for changes since it was submitted. When there are any, the response is `422` and the request stays pending (it can still be rejected): the code of the new material was taken in the meantime, the category node or manufacturer record named in the proposed changes was deleted, or the target material was deleted (the foreign key then clears the relation on the request).
+- On approval the change is applied by type: `create` creates the material (`appliedMaterialId` points at it), `update` changes the target, `deprecate` sets it inactive with lifecycle `eol`, `merge` runs the merge described below. The request is set to `approved` / `rejected` with the decider and the time, and an audit entry is written. The requester gets an in-app notification; a rejection is emailed as well.
+- At the moment of approval, before the material is touched, the values of the proposed fields from before the change are stored on the request as `previousChanges` (for update and deprecate requests, in the same form as `proposedChanges`) and in the audit record of that decision: before and after as a pair, each with `materialId` (the material that was changed: the target for update and create, the duplicate that was merged away for merge) and `changes` (the value of each field); a merge also carries `merge` (the duplicate, the number of aliases and of parameters copied over); on the before side of a create request there are no field values. What is stored is the value actually replaced at the moment of approval — when the material was changed directly after the request was submitted, the value at approval counts. Rejected requests store nothing.
+- Returns `{ request, appliedMaterialId }`.
+
+The state machine has three states: `pending` → `approved` or `rejected`, no way back. Request records are read-only through REST and the admin form (create, update and delete are all closed): submitting and deciding both go through the endpoints above, and the "Material change requests" form in the admin panel is for viewing only.
+
+### Listing {#list-change-requests}
+
+`GET /api/materials/change-requests?status=pending&page=1&limit=20`, needs "Materials: view": newest first as `{ requests, total, page, limit }`, each request with its target material populated. `status` is `pending` / `approved` / `rejected` (any other value means no filter); `page` starts at 1; `limit` defaults to 100 and is at most 100. The request documents carry `proposedChanges` and `previousChanges` (the latter only on approved update and deprecate requests; empty otherwise).
+
+## Merging duplicate materials {#merge}
+
+`POST /api/materials/merge`, needs "Materials: edit". Merges directly without approval (use the change request above when an approval trail is needed).
+
+```json
+{ "primaryId": "…", "duplicateId": "…", "reason": "The same part number was entered twice" }
+```
+
+| Step | What happens |
+| --- | --- |
+| Primary material `primaryId` | The one kept after the merge |
+| Duplicate material `duplicateId` | **Not deleted**: set inactive with lifecycle `eol`, so the candidates and manual reviews of historical BOMs can still trace back to it |
+| Aliases | The code and the part number of the duplicate become aliases of the primary (types "legacy name" and "manufacturer PN"); the aliases the duplicate already had are all copied over, deduplicated by type and value |
+| Parameters | The structured parameters of the duplicate fill the gaps of the primary: **values the primary already has are kept**, only empty fields are filled |
+
+Returns `{ primaryId, duplicateId, copiedAliases, copiedParameters }` and writes the audit `merge_materials`. The same ID twice (`422`), a duplicate that is already inactive (`422`) or a missing material (`404`) are refused.
+
+## Permission summary {#permissions}
+
+| Endpoint | Permission point |
+| --- | --- |
+| `search`, `quality`, reading categories and manufacturers, listing change requests, submitting a change request | Materials: view |
+| Maintaining categories and manufacturers, deciding change requests, merging materials | Materials: edit |
+| Deciding your own request | additionally Roles: manage (the system administrator) |

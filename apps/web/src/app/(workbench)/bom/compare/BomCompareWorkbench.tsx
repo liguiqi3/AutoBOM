@@ -1,0 +1,344 @@
+'use client'
+
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { useMemo, useState } from 'react'
+
+import { ResizableTable } from '@/components/ResizableTable'
+import { StatusBadge } from '@/components/StatusBadge'
+import { useLocale, useT } from '@/i18n/I18nProvider'
+import { countText } from '@/i18n/dictionaries'
+import { formatDateTime } from '@/lib/utils/datetime'
+import type { BomCompareReport, BomCompareRow, ComparableBomOption } from '@/modules/bom/client'
+import type { CarryOverResult } from '@/modules/review/client'
+
+type Props = {
+  boms: ComparableBomOption[]
+  initialBaseId: string
+  initialTargetId: string
+  initialReport: BomCompareReport | null
+  initialError: string
+  canReview: boolean
+}
+
+const replace = (text: string, values: Record<string, string | number>) => {
+  let out = text
+  for (const [key, value] of Object.entries(values)) out = out.replaceAll(`{${key}}`, String(value))
+  return out
+}
+
+const refdesOf = (row: BomCompareRow['base'] | BomCompareRow['target']) => String(row?.refdes || '') || '—'
+const descOf = (row: BomCompareRow['base'] | BomCompareRow['target']) => String(row?.description || '') || '—'
+const pnOf = (row: BomCompareRow['base'] | BomCompareRow['target']) => String(row?.manufacturerPN || row?.customerPartNumber || '') || '—'
+const qtyOf = (row: BomCompareRow['base'] | BomCompareRow['target']) => (row && row.qty !== null && row.qty !== undefined ? String(row.qty) : '—')
+
+const decisionLabel = (row: BomCompareRow['base'], t: (key: string) => string) => {
+  const action = row?.review?.action
+  if (!action) return ''
+  const key = `status.${action}`
+  const label = t(key)
+  const name = row?.review?.selectedMaterialCode || row?.review?.selectedMaterialName || ''
+  return label === key ? action : name ? `${label} · ${name}` : label
+}
+
+export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, initialReport, initialError, canReview }: Props) => {
+  const t = useT()
+  const locale = useLocale()
+  const router = useRouter()
+  const [baseId, setBaseId] = useState(initialBaseId)
+  const [targetId, setTargetId] = useState(initialTargetId)
+  const [report, setReport] = useState<BomCompareReport | null>(initialReport)
+  const [error, setError] = useState(initialError)
+  const [busy, setBusy] = useState(false)
+  const [onlyDiff, setOnlyDiff] = useState(true)
+  const [onlyCarryable, setOnlyCarryable] = useState(false)
+  const [includeMoved, setIncludeMoved] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [carrying, setCarrying] = useState(false)
+
+  const runCompare = async (nextBase: string, nextTarget: string) => {
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const params = new URLSearchParams({ base: nextBase, target: nextTarget })
+      const res = await fetch(`/api/bom/compare?${params.toString()}`)
+      const data = (await res.json().catch(() => ({}))) as { report?: BomCompareReport; message?: string }
+      if (!res.ok || !data.report) throw new Error(data.message || `HTTP ${res.status}`)
+      setReport(data.report)
+      router.replace(`/bom/compare?${params.toString()}`)
+    } catch (err) {
+      setReport(null)
+      setError(err instanceof Error ? err.message : t('cmp.failed'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const submitCompare = (event: React.FormEvent) => {
+    event.preventDefault()
+    if (baseId && targetId) runCompare(baseId, targetId)
+  }
+
+  const swap = () => {
+    const prevBase = baseId
+    setBaseId(targetId)
+    setTargetId(prevBase)
+    if (prevBase && targetId) runCompare(targetId, prevBase)
+  }
+
+  const eligibleUnchanged = report?.rows.filter((row) => row.canCarryOver) ?? []
+  const eligibleMoved = report?.rows.filter((row) => row.canCarryOverIfMoved) ?? []
+  const carryCount = includeMoved ? eligibleUnchanged.length + eligibleMoved.length : eligibleUnchanged.length
+
+  const filteredRows = useMemo(() => {
+    if (!report) return []
+    return report.rows.filter((row) => {
+      if (onlyDiff && row.kind === 'unchanged') return false
+      if (onlyCarryable && !row.canCarryOver && !row.canCarryOverIfMoved) return false
+      return true
+    })
+  }, [report, onlyDiff, onlyCarryable])
+
+  const carryOver = async () => {
+    if (!report || !canReview || carryCount === 0) return
+    const confirmed = window.confirm(countText(locale, 'cmp.carry.confirm', carryCount))
+    if (!confirmed) return
+    setCarrying(true)
+    setNotice('')
+    setError('')
+    try {
+      const res = await fetch(`/api/bom/${report.target.id}/carry-over`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ baseBomId: report.base.id, includeRefdesMoved: includeMoved }),
+      })
+      const data = (await res.json().catch(() => ({}))) as { carryOver?: CarryOverResult; message?: string }
+      if (!res.ok || !data.carryOver) throw new Error(data.message || `HTTP ${res.status}`)
+      const result = data.carryOver
+      setNotice(replace(t('cmp.carry.done'), { carried: result.carriedCount, skipped: result.skippedCount, open: result.openRows }))
+      await runCompare(report.base.id, report.target.id)
+      setNotice(replace(t('cmp.carry.done'), { carried: result.carriedCount, skipped: result.skippedCount, open: result.openRows }))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('cmp.carry.failed'))
+    } finally {
+      setCarrying(false)
+    }
+  }
+
+  const summary = report?.summary
+  const optionLabel = (item: ComparableBomOption) => {
+    const stamp = item.createdAt ? formatDateTime(item.createdAt, locale) : ''
+    const project = item.projectName ? ` · ${item.projectName}` : ''
+    return `${item.versionLabel}${project} · ${countText(locale, 'cmp.optionRows', item.rowCount)} · ${stamp}`
+  }
+
+  const kpis = summary
+    ? [
+        { label: t('cmp.kind.unchanged'), value: summary.unchanged },
+        { label: t('cmp.kind.refdes_moved'), value: summary.refdesMoved },
+        { label: t('cmp.kind.changed'), value: summary.changed },
+        { label: t('cmp.kind.added'), value: summary.added },
+        { label: t('cmp.kind.removed'), value: summary.removed },
+        { label: t('cmp.kpi.carryable'), value: summary.carryEligibleUnchanged + summary.carryEligibleMoved },
+      ]
+    : []
+
+  return (
+    <>
+      <form className="panel form-grid" data-testid="bom-compare-form" onSubmit={submitCompare}>
+        <div className="field">
+          <label htmlFor="cmp-base">{t('cmp.base')}</label>
+          <select data-testid="cmp-base" id="cmp-base" name="base" onChange={(event) => setBaseId(event.target.value)} value={baseId}>
+            <option value="">{t('cmp.pickPrompt')}</option>
+            {boms.map((item) => (
+              <option key={item.id} value={item.id}>
+                {optionLabel(item)}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="cmp-target">{t('cmp.target')}</label>
+          <select data-testid="cmp-target" id="cmp-target" name="target" onChange={(event) => setTargetId(event.target.value)} value={targetId}>
+            <option value="">{t('cmp.pickPrompt')}</option>
+            {boms.map((item) => (
+              <option key={item.id} value={item.id}>
+                {optionLabel(item)}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div style={{ alignItems: 'flex-end', display: 'flex', gap: 8 }}>
+          <button className="primary" data-testid="cmp-run" disabled={busy || !baseId || !targetId || baseId === targetId} type="submit">
+            {busy ? t('common.busy') : t('cmp.run')}
+          </button>
+          <button data-testid="cmp-swap" disabled={busy || !baseId || !targetId} onClick={swap} type="button">
+            {t('cmp.swap')}
+          </button>
+        </div>
+      </form>
+
+      {error && (
+        <p className="status danger" role="alert" style={{ display: 'block', marginBottom: 12 }}>
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p className="status ok" role="status" style={{ display: 'block', marginBottom: 12 }}>
+          {notice}
+        </p>
+      )}
+
+      {!report && !error && (
+        <section className="card">
+          <p className="muted" style={{ margin: 0 }}>
+            {t('cmp.pickPrompt')}
+          </p>
+        </section>
+      )}
+
+      {report && summary && (
+        <>
+          <div className="metric-grid" style={{ marginBottom: 14 }}>
+            {kpis.map((kpi) => (
+              <div className="card" key={kpi.label}>
+                <span className="muted">{kpi.label}</span>
+                <div className="metric-value mono-num">{kpi.value}</div>
+              </div>
+            ))}
+          </div>
+
+          <div className="filter-bar" style={{ alignItems: 'flex-end', marginBottom: 12 }}>
+            <label className="inline-check">
+              <input checked={onlyDiff} data-testid="cmp-only-diff" onChange={(event) => setOnlyDiff(event.target.checked)} type="checkbox" />
+              <span>{t('cmp.filter.diffOnly')}</span>
+            </label>
+            <label className="inline-check">
+              <input checked={onlyCarryable} data-testid="cmp-only-carryable" onChange={(event) => setOnlyCarryable(event.target.checked)} type="checkbox" />
+              <span>{t('cmp.filter.carryable')}</span>
+            </label>
+            {canReview && (
+              <>
+                <label className="inline-check">
+                  <input checked={includeMoved} data-testid="cmp-include-moved" disabled={eligibleMoved.length === 0} onChange={(event) => setIncludeMoved(event.target.checked)} type="checkbox" />
+                  <span>{replace(t('cmp.carry.includeMoved'), { n: eligibleMoved.length })}</span>
+                </label>
+                <button
+                  className="primary"
+                  data-testid="cmp-carry"
+                  disabled={carrying || carryCount === 0}
+                  onClick={carryOver}
+                  style={{ marginLeft: 'auto' }}
+                  type="button"
+                >
+                  {countText(locale, 'cmp.carry.btn', carryCount)}
+                </button>
+                <Link className="button" data-testid="cmp-open-review" href={`/review/${report.target.id}`}>
+                  {t('cmp.openTargetReview')}
+                </Link>
+              </>
+            )}
+          </div>
+
+          <ResizableTable storageKey="bom.compare.rows">
+            <table data-testid="cmp-table">
+              <thead>
+                <tr>
+                  <th>{t('cmp.col.kind')}</th>
+                  <th>{t('cmp.col.rows')}</th>
+                  <th>{t('cmp.field.refdes')}</th>
+                  <th>{t('cmp.field.manufacturerPN')}</th>
+                  <th>{t('cmp.field.description')}</th>
+                  <th>{t('cmp.field.qty')}</th>
+                  <th>{t('cmp.col.changes')}</th>
+                  <th>{t('cmp.col.baseReview')}</th>
+                  <th>{t('cmp.col.targetStatus')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredRows.map((row, index) => {
+                  const rowKey = `${row.kind}-${row.target?.rowId ?? row.base?.rowId ?? index}`
+                  const refdesCell =
+                    row.kind === 'refdes_moved' ? (
+                      <>
+                        <span>{refdesOf(row.target)}</span>
+                        {row.addedRefdes.length > 0 && <span className="status ok" style={{ marginLeft: 6 }}>+{row.addedRefdes.join(' ')}</span>}
+                        {row.removedRefdes.length > 0 && <span className="status danger" style={{ marginLeft: 6 }}>-{row.removedRefdes.join(' ')}</span>}
+                      </>
+                    ) : (
+                      refdesOf(row.target ?? row.base)
+                    )
+                  return (
+                    <tr data-kind={row.kind} data-testid={`cmp-row-${rowKey}`} key={rowKey}>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        <span className={`status ${row.kind === 'unchanged' ? 'ok' : row.kind === 'added' ? 'ok' : row.kind === 'removed' ? 'danger' : 'warn'}`}>
+                          {t(`cmp.kind.${row.kind}`)}
+                        </span>
+                        {row.canCarryOver && <span className="status ok" style={{ marginLeft: 4 }} title={t('cmp.kpi.carryable')}>✓</span>}
+                        {row.canCarryOverIfMoved && <span className="status warn" style={{ marginLeft: 4 }} title={t('cmp.kpi.carryable')}>~</span>}
+                      </td>
+                      <td className="mono-num" style={{ whiteSpace: 'nowrap' }}>
+                        {row.base?.rowNo ?? '—'} → {row.target?.rowNo ?? '—'}
+                      </td>
+                      <td className="mono" style={{ whiteSpace: 'nowrap' }}>
+                        {refdesCell}
+                      </td>
+                      <td className="mono" style={{ maxWidth: 200 }} title={pnOf(row.target ?? row.base)}>
+                        {pnOf(row.target ?? row.base)}
+                      </td>
+                      <td style={{ maxWidth: 280 }} title={descOf(row.target ?? row.base)}>
+                        {descOf(row.target ?? row.base)}
+                      </td>
+                      <td className="mono-num">
+                        {row.kind === 'changed' && row.base && qtyOf(row.base) !== qtyOf(row.target) ? `${qtyOf(row.base)} → ${qtyOf(row.target)}` : qtyOf(row.target ?? row.base)}
+                      </td>
+                      <td style={{ maxWidth: 320 }}>
+                        {row.changes.length === 0 ? (
+                          <span className="muted">—</span>
+                        ) : (
+                          <ul style={{ margin: 0, paddingLeft: 16 }}>
+                            {row.changes.map((change) => (
+                              <li key={change.field}>
+                                <strong>{t(`cmp.field.${change.field}`)}</strong>: <span className="muted">{change.before || '∅'}</span> → <span>{change.after || '∅'}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </td>
+                      <td style={{ maxWidth: 220 }} title={row.base?.review?.comment || undefined}>
+                        {row.base ? decisionLabel(row.base, t) || <span className="muted">—</span> : <span className="muted">—</span>}
+                      </td>
+                      <td>
+                        {row.target ? (
+                          <span style={{ alignItems: 'center', display: 'inline-flex', gap: 6 }}>
+                            <StatusBadge value={row.target.currentStatus} />
+                            <Link className="muted" href={`/bom/${report.target.id}?q=${encodeURIComponent(refdesOf(row.target))}`}>
+                              {t('field.detail')}
+                            </Link>
+                          </span>
+                        ) : (
+                          <span className="muted">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })}
+                {filteredRows.length === 0 && (
+                  <tr>
+                    <td className="muted" colSpan={9} style={{ padding: 24, textAlign: 'center' }}>
+                      {onlyDiff ? t('cmp.kind.unchanged') : t('rq.empty')}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </ResizableTable>
+          <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>
+            {report.base.versionLabel} ({report.base.rowCount}) → {report.target.versionLabel} ({report.target.rowCount})
+          </p>
+        </>
+      )}
+    </>
+  )
+}

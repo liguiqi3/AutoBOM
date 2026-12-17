@@ -1,0 +1,100 @@
+import type { CollectionConfig } from 'payload'
+
+import { allow } from '@/lib/access/policy'
+import { L, N } from '@/lib/payload/labels'
+
+// 开放 API Key（平台蓝图 3.7 / N8-01）：
+// 仅存前缀（keyPrefix）与 SHA-256 哈希（keyHash，对外永不回读），完整明文密钥只在签发响应里返回一次。
+// 写入统一经 modules/platform/services/apiKeys.ts 落库并留审计。
+export const API_KEY_SCOPE_OPTIONS = [
+  { label: L('BOM：读取', 'BOMs: read'), value: 'boms:read' },
+  { label: L('BOM：写入', 'BOMs: write'), value: 'boms:write' },
+  { label: L('物料：读取', 'Materials: read'), value: 'materials:read' },
+  { label: L('物料：写入', 'Materials: write'), value: 'materials:write' },
+  { label: L('交付台账：读取', 'Deliveries: read'), value: 'deliveries:read' },
+  { label: L('交付包：生成', 'Deliveries: write'), value: 'deliveries:write' },
+  { label: L('统计报表：读取', 'Reports: read'), value: 'reports:read' },
+  { label: L('Webhook：管理', 'Webhooks: manage'), value: 'webhooks:manage' },
+] as const
+
+export type ApiKeyScope = (typeof API_KEY_SCOPE_OPTIONS)[number]['value']
+
+export const ApiKeys: CollectionConfig = {
+  slug: 'api-keys',
+  labels: N('API 密钥', 'API key', 'API Keys'),
+  defaultSort: '-createdAt',
+  admin: {
+    useAsTitle: 'name',
+    group: L('系统', 'System'),
+    listSearchableFields: ['name', 'keyPrefix'],
+    defaultColumns: ['name', 'keyPrefix', 'owner', 'isActive', 'rateLimitPerMinute', 'lastUsedAt', 'expiresAt'],
+  },
+  access: {
+    read: allow('admin.access'),
+    create: () => false,
+    update: () => false,
+    delete: () => false,
+  },
+  fields: [
+    { name: 'name', label: L('名称', 'Name'), type: 'text', required: true },
+    { name: 'keyPrefix', label: L('密钥前缀', 'Key prefix'), type: 'text', required: true, index: true },
+    {
+      name: 'keyHash',
+      label: L('密钥哈希', 'Key hash'),
+      type: 'text',
+      required: true,
+      unique: true,
+      index: true,
+      access: { read: () => false },
+      admin: { hidden: true },
+    },
+    {
+      name: 'scopes',
+      label: L('作用域', 'Scopes'),
+      type: 'select',
+      hasMany: true,
+      required: true,
+      options: [...API_KEY_SCOPE_OPTIONS],
+    },
+    {
+      name: 'owner',
+      label: L('绑定账号', 'Owner'),
+      type: 'relationship',
+      relationTo: 'users',
+      required: true,
+      index: true,
+      admin: { description: L('API Key 继承该账号的角色权限与客户范围', 'Inherits this user role permissions and customer scope') },
+    },
+    {
+      name: 'allowedCustomers',
+      label: L('额外客户范围限制', 'Restricted customers'),
+      type: 'relationship',
+      relationTo: 'customers',
+      hasMany: true,
+      admin: { description: L('留空沿用绑定账号范围；填写则与账号范围取交集', 'Leave empty to inherit owner scope; otherwise intersected') },
+    },
+    {
+      name: 'rateLimitPerMinute',
+      label: L('每分钟限流次数', 'Rate limit / min'),
+      type: 'number',
+      defaultValue: 120,
+      min: 10,
+      max: 10000,
+      required: true,
+    },
+    {
+      name: 'dailyConversionQuota',
+      label: L('每日转化额度', 'Daily conversion quota'),
+      type: 'number',
+      min: 1,
+      max: 1000000,
+      admin: {
+        description: L('每天最多受理多少次 BOM 转化（自然日按 API_USAGE_TIMEZONE，默认 Asia/Shanghai）；留空表示不限制', 'How many BOM conversions this key may start per day (calendar day in API_USAGE_TIMEZONE, Asia/Shanghai by default); leave empty for unlimited'),
+      },
+    },
+    { name: 'isActive', label: L('启用', 'Active'), type: 'checkbox', defaultValue: true, index: true },
+    { name: 'expiresAt', label: L('过期时间', 'Expires at'), type: 'date' },
+    { name: 'lastUsedAt', label: L('最近使用', 'Last used at'), type: 'date' },
+    { name: 'lastUsedIp', label: L('最近来源 IP', 'Last used IP'), type: 'text' },
+  ],
+}

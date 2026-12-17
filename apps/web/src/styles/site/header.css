@@ -1,0 +1,228 @@
+/* ============================================================
+   官网顶栏：吸顶、毛玻璃，内容与版心对齐；当前页面的导航项高亮
+   ============================================================ */
+
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  border-bottom: 1px solid var(--site-line-soft);
+  background: color-mix(in srgb, var(--site-paper) 86%, transparent);
+  backdrop-filter: blur(16px) saturate(1.6);
+  -webkit-backdrop-filter: blur(16px) saturate(1.6);
+}
+
+.site-header-inner {
+  display: flex;
+  height: var(--site-nav-h);
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.site-header .brand {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+}
+
+.site-header .brand-mark {
+  width: 32px;
+  height: 32px;
+  font-size: 12px;
+}
+
+.site-header .brand-name {
+  color: var(--site-ink);
+  font-size: 17px;
+  letter-spacing: -0.01em;
+}
+
+.site-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.site-nav a {
+  position: relative;
+  display: inline-flex;
+  height: 36px;
+  align-items: center;
+  padding: 0 13px;
+  border-radius: 8px;
+  color: var(--site-body);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+
+.site-nav a:hover {
+  background: var(--site-wash);
+  color: var(--site-ink);
+  text-decoration: none;
+}
+
+/* 当前页面：墨色加粗，底下一条品牌色的短线 */
+.site-nav a[aria-current='page'] {
+  color: var(--site-ink);
+  font-weight: 600;
+}
+
+.site-nav a[aria-current='page']::after {
+  content: '';
+  position: absolute;
+  right: 13px;
+  bottom: 5px;
+  left: 13px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--site-brand);
+}
+
+.site-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 语言与主题控件沿用工作台的组件，在官网里统一成胶囊高度 */
+.site-actions .theme-toggle,
+.site-actions select {
+  height: 36px;
+  border-radius: 999px;
+  font-size: 13px;
+  background: var(--site-card);
+  border-color: var(--site-line);
+  color: var(--site-ink);
+}
+
+.site-actions select {
+  min-width: 108px;
+  padding: 0 28px 0 12px;
+  cursor: pointer;
+}
+
+.site-actions .button {
+  min-height: 38px;
+  padding: 0 18px;
+  font-size: 14px;
+}
+
+/* 窄屏把导航收进一个无需客户端脚本的折叠菜单 */
+.site-menu {
+  display: none;
+  position: relative;
+}
+
+.site-menu summary {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid var(--site-line-strong);
+  border-radius: 999px;
+  color: var(--site-ink);
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+  list-style: none;
+}
+
+.site-menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.site-menu nav {
+  position: absolute;
+  top: 46px;
+  right: 0;
+  z-index: 50;
+  display: grid;
+  min-width: 200px;
+  gap: 2px;
+  padding: 10px;
+  border: 1px solid var(--site-line);
+  border-radius: 14px;
+  background: var(--site-card);
+  box-shadow: var(--site-shadow-lift);
+}
+
+.site-menu nav a {
+  display: block;
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: var(--site-ink);
+  font-size: 14.5px;
+  text-decoration: none;
+}
+
+.site-menu nav a:hover,
+.site-menu nav a[aria-current='page'] {
+  background: var(--site-wash);
+  color: var(--site-brand);
+  text-decoration: none;
+}
+
+.site-menu-tools {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--site-line-soft);
+}
+
+.site-menu-tools .theme-toggle {
+  height: 34px;
+  border-radius: 999px;
+}
+
+/* ---- 响应式 ---- */
+
+@media (max-width: 1100px) {
+  .site-nav a {
+    padding: 0 10px;
+    font-size: 13.5px;
+  }
+
+  .site-nav a[aria-current='page']::after {
+    right: 10px;
+    left: 10px;
+  }
+}
+
+@media (max-width: 980px) {
+  .site-nav {
+    display: none;
+  }
+
+  .site-menu {
+    display: block;
+  }
+
+  .site-actions .button:not(.primary) {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  /* 顶栏只留品牌、语言与菜单：主题切换与注册入口收进菜单，否则会把页面撑宽 */
+  .site-actions > .theme-toggle,
+  .site-actions > .button {
+    display: none;
+  }
+
+  .site-actions select {
+    min-width: 0;
+    max-width: 96px;
+  }
+
+  .site-header .brand-name {
+    font-size: 16px;
+  }
+}

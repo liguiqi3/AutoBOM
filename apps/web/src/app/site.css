@@ -1,0 +1,22 @@
+/* ============================================================
+   公共页面样式的入口：官网（首页、产品、解决方案、部署与支持）、登录 / 注册 / 找回密码
+   按职责拆在 styles/site/ 下，这里只决定加载顺序（后面的可以覆盖前面的）：
+     tokens  设计令牌（纸面、墨色、间距、圆角、阴影；深浅主题）
+     base    外壳、排版、按钮、眉题、分节、图标底座、标签、行动号召
+     header  顶栏与窄屏菜单
+     footer  页脚
+     home    首页各节
+     pages   子页面（页头、产品、能力详情、解决方案、部署与支持）
+     demo    在线演示页（试用账号、五步走一遍、示例清单），以及首页首屏的「在线试用」链接
+     auth    登录 / 注册 / 找回密码
+   独立于工作台样式表，只复用 styles.css 里的主题变量与表单 / 面板基础样式
+   ============================================================ */
+
+@import '../styles/site/tokens.css';
+@import '../styles/site/base.css';
+@import '../styles/site/header.css';
+@import '../styles/site/footer.css';
+@import '../styles/site/home.css';
+@import '../styles/site/pages.css';
+@import '../styles/site/demo.css';
+@import '../styles/site/auth.css';

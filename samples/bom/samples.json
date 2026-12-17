@@ -1,0 +1,38 @@
+{
+  "recommended": [
+    {
+      "file": "ExampleWorks_ControlBoard_R03.xlsx",
+      "customer": "ExampleWorks",
+      "rows": 94,
+      "note": "ExampleWorks 的控制板，最常见的一套表头。有料号的行、只写参数的阻容、库里没有的结构件都有；匹配上的行已经替你确认过了，首选并列的 3 行（公差 1% 对 5% 的电阻）留给你自己挑",
+      "noteEn": "ExampleWorks control board with the most common headers: rows with an MPN, parameter-only passives and a few mechanical parts that are not in the library. Matched rows are already confirmed; the 3 rows with a tied top candidate (a 1% against a 5% resistor) are left for you to choose",
+      "seed": "reviewed"
+    },
+    {
+      "file": "ExampleWorks_PowerBoard_R01.xlsx",
+      "customer": "ExampleWorks",
+      "rows": 81,
+      "note": "ExampleWorks 的电源板，客户没有给料号、整张表只写参数，留在复核队列里。阻容感靠参数都对上了；分不出的并列候选、库里没有的容量、参数不够的 IC 要人来判断",
+      "noteEn": "ExampleWorks power board without an MPN column, left in the review queue: passives are all found by parameters; tied candidates, a capacitance that is not in the library and ICs with too few parameters are left to the reviewer",
+      "seed": "open"
+    },
+    {
+      "file": "Fernwood_MainBoard_AVL_R02.xlsx",
+      "customer": "Fernwood Instruments",
+      "rows": 95,
+      "note": "Fernwood Instruments 的 AVL：英文表头与英文描述。有不写料号、靠描述里的器件关键词找回来的行",
+      "noteEn": "AVL from Fernwood Instruments with English headers and descriptions, including rows without an MPN that are found by the device keyword in the description",
+      "seed": "open"
+    },
+    {
+      "file": "Lakeshore_IOBoard_MultiPN_R01.xlsx",
+      "customer": "Lakeshore Controls",
+      "rows": 48,
+      "note": "Lakeshore Controls 的接口板：表头上方多一行标题，一部分行写着两个料号（两种封装均可，或是新旧两个品牌的料号）。演示数据里没有预置这一份，选它自己导一次",
+      "noteEn": "Lakeshore Controls IO board with a title row above the headers and two part numbers on some rows (either package fits, or an old brand next to a new one). It is not preloaded in the demo data, so import it yourself",
+      "seed": "none"
+    }
+  ],
+  "excludeDirs": [],
+  "exclude": []
+}

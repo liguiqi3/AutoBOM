@@ -1,0 +1,105 @@
+name: Docs · 文档站
+
+# 把文档站（apps/docs，Docusaurus）构建并发布到 GitHub Pages：<https://<账号>.github.io/<仓库名>/
+#   PR、向 main 推送         只构建，确认文档没有死链
+#   main 上文档有变化、发布新版本、手动触发   构建并发布
+# 应用内的 /docs 不走这里：它由 CI 的 quality 作业随应用一起构建。
+# 说明见 apps/docs/docs/contribute/ci.md
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/docs/**'
+      - 'docs/**'
+      - '.github/workflows/docs.yml'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/docs/**'
+      - 'docs/**'
+      - '.github/workflows/docs.yml'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+  # semantic-release 发布新版本时，文档站同步更新到该版本
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 发布按顺序进行，不互相打断
+concurrency:
+  group: docs-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build · 构建文档站
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+
+      # 站点地址按「账号 + 仓库名」推出，fork 后无需改配置；DOCS_APP_URL 指向应用的公网地址（可选，仓库变量）
+      - name: 构建文档站
+        env:
+          DOCS_BASE_URL: ${{ vars.DOCS_BASE_URL || format('/{0}/', github.event.repository.name) }}
+          DOCS_URL: ${{ vars.DOCS_URL || format('https://{0}.github.io', github.event.repository.owner.login) }}
+          DOCS_ORG: ${{ github.event.repository.owner.login }}
+          DOCS_PROJECT: ${{ github.event.repository.name }}
+          DOCS_REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+          DOCS_APP_URL: ${{ vars.DOCS_APP_URL }}
+        run: pnpm --dir apps/docs build:site
+
+      - name: 产物检查
+        run: test -f apps/docs/build/index.html
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: docs-site
+          path: apps/docs/build
+          retention-days: 7
+
+  deploy:
+    name: Deploy · 发布到 GitHub Pages
+    needs: build
+    # PR 只构建不发布；私有仓库在免费计划上没有 Pages，跳过发布
+    if: github.event_name != 'pull_request' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: docs-site
+          path: site
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

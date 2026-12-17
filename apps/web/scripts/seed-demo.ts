@@ -1,0 +1,82 @@
+import 'dotenv/config'
+
+import path from 'node:path'
+
+import { demoCredentials } from '../src/lib/demo/account'
+import { getPayloadClient } from '../src/lib/payload'
+import { readBomSampleManifest } from '../src/lib/samples/bomSamples'
+import { type DemoBom, seedDemo } from './lib/demoSeed'
+
+// 演示数据：pnpm seed:demo。给在线演示与本地试用准备一个「已经有数据」的环境，逻辑在 scripts/lib/demoSeed.ts。
+//   试用账号（AUTOBOM_DEMO_EMAIL / AUTOBOM_DEMO_PASSWORD，没设时是默认值）→ 演示客户与项目
+//   → 规则（json/ 下三个旧规则库合并成一个已发布版本）、物料库、真值表（仓库里随公开仓库提供的虚构示例包 samples/）
+//   → 示例 BOM：示例清单 samples/bom/samples.json 里标了要预置的几份，客户取清单里的 customer，一份 BOM 一个演示项目；
+//     清单里写了客户但不预置的示例（多料号的 IO 板）只把它的客户建出来，放进试用账号的客户范围
+// 四个位置都可以用环境变量改成自己的文件：AUTOBOM_SAMPLE_BOM_DIR、AUTOBOM_RULES_DIR、AUTOBOM_MATERIALS_FILE、AUTOBOM_TRUTH_FILE
+// （自己的样本是真实业务数据，不随公开仓库提供，本地放回 test_bom/ 与仓库根目录的两个 xlsx 再指过去）
+// 幂等，重复执行不产生重复数据；耗时主要在物料库（第一次导入）与 BOM 的匹配。
+// 演示数据只该在专门做演示的库里跑：合并后的规则版本会发布出去，成为匹配采用的版本
+const root = path.resolve(process.cwd(), '../..')
+
+const asciiCode = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+
+const main = async () => {
+  const payload = await getPayloadClient()
+  const credentials = demoCredentials()
+
+  const manifest = await readBomSampleManifest()
+  // 清单里写了归属客户的示例，客户都要建出来（不预置的那一份也算）：上传页选用示例时要把客户切到它名下，试用账号的范围里得先有它
+  const customers: Array<{ name: string; code: string }> = []
+  const boms: DemoBom[] = []
+  manifest.entries.forEach((entry, index) => {
+    if (!entry.customer) return
+    const code = `DEMO-${asciiCode(entry.customer) || `C${index + 1}`}`
+    if (!customers.some((customer) => customer.code === code)) customers.push({ name: entry.customer, code })
+    if (entry.seed === 'none') return
+    const filename = path.basename(entry.file)
+    // 项目名直接用文件名（不带扩展名）：演示数据是数据，不跟着界面语言变，所以不在这里写某一种语言的「演示项目」字样
+    const base = path.basename(filename, path.extname(filename))
+    boms.push({
+      file: entry.absolutePath,
+      label: filename,
+      customer: { name: entry.customer, code },
+      project: { name: base, code: `DEMO-P${index + 1}` },
+      review: entry.seed,
+    })
+  })
+  if (manifest.entries.length === 0) console.error(`[seed:demo] 示例目录里没有清单（${manifest.dir}），不预置示例 BOM`)
+
+  const result = await seedDemo({
+    payload,
+    email: credentials.email,
+    password: credentials.password,
+    customers,
+    boms,
+    ruleFiles: ['base_class.json', 'Package_All_Lib.json', 'base_patterns.json'].map((name) =>
+      path.join(process.env.AUTOBOM_RULES_DIR || path.join(root, 'json'), name),
+    ),
+    materialsFile: process.env.AUTOBOM_MATERIALS_FILE || path.join(root, 'samples', 'materials.xlsx'),
+    truthFile: process.env.AUTOBOM_TRUTH_FILE || path.join(root, 'samples', 'truth-table.xlsx'),
+  })
+  console.log(
+    JSON.stringify(
+      {
+        demoEmail: result.account.email,
+        // 口令不在这里回显：它来自环境变量 AUTOBOM_DEMO_PASSWORD，没设时是 lib/demo/account.ts 里的默认值
+        account: result.account,
+        ruleVersion: result.ruleVersion,
+        boms: result.boms,
+        durationsMs: result.durationsMs,
+      },
+      null,
+      2,
+    ),
+  )
+}
+
+main()
+  .then(() => process.exit(0))
+  .catch((error: unknown) => {
+    console.error(error)
+    process.exit(1)
+  })

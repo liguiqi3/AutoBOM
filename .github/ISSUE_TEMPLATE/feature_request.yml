@@ -1,0 +1,46 @@
+name: 功能建议
+description: 希望增加或改进某个功能时使用
+title: '[Feature] '
+labels: ['enhancement']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢你的想法。涉及接口、数据结构或较大改动的建议，请先在这里讨论方向，确认后再动手实现。
+  - type: textarea
+    id: problem
+    attributes:
+      label: 要解决的问题
+      description: 现在的做法哪里不方便、容易出错或者做不到？尽量结合实际的工作场景来说明。
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望的方案
+      description: 你希望它怎么工作？
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 考虑过的其它做法
+      description: 可选。其它可以接受的方案，或者现在的临时办法。
+  - type: textarea
+    id: context
+    attributes:
+      label: 补充信息
+      description: 可选。截图、参考链接、哪些用户会受益。
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我搜索过已有的 Issue，没有重复的建议。
+          required: true
+  - type: checkboxes
+    id: contribution
+    attributes:
+      label: 是否愿意自己实现
+      options:
+        - label: 我愿意提交 Pull Request 来实现它。

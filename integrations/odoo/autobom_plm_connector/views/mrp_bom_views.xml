@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- 17 的部件清单是 <tree>、18 改成了 <list>：xpath 按两种标签都匹配，装在哪一版都不会找不到节点。
+         转化前这一行原来选的物料（x_autobom_source_product_id）默认收起，需要追溯时再展开 -->
+    <record id="view_mrp_bom_form_autobom" model="ir.ui.view">
+        <field name="name">mrp.bom.form.autobom</field>
+        <field name="model">mrp.bom</field>
+        <field name="inherit_id" ref="mrp.mrp_bom_form_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="before">
+                <header>
+                    <button name="action_autobom_convert"
+                            type="object"
+                            string="Convert with AutoBOM"
+                            class="btn-primary"/>
+                    <!-- 大清单提交给 AutoBOM 后台之后出现：任务还没跑完时点一下就把结果取回来（定时任务也会自动做） -->
+                    <button name="action_autobom_apply_result"
+                            type="object"
+                            string="Apply AutoBOM Result"
+                            invisible="not x_autobom_job_id"/>
+                </header>
+            </xpath>
+            <xpath expr="//field[@name='code']" position="after">
+                <field name="x_autobom_id"/>
+                <field name="x_autobom_match_rate"/>
+                <field name="x_autobom_job_id" invisible="not x_autobom_job_id"/>
+            </xpath>
+            <xpath expr="//field[@name='bom_line_ids']/*[self::list or self::tree]//field[@name='product_qty']" position="after">
+                <field name="x_refdes"/>
+                <field name="x_manufacturer_pn"/>
+                <field name="x_autobom_resolved_pn"/>
+                <field name="x_autobom_confidence"/>
+                <field name="x_autobom_score"/>
+                <field name="x_autobom_source_product_id" optional="hide"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

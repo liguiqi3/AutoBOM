@@ -1,0 +1,143 @@
+/* ============================================================
+   在线演示页（/demo），以及首页首屏下面的「在线试用」链接
+   试用账号用等宽字体、点一下整段选中；示例清单是数据（文件名与中英两种文字的说明），不进词典
+   ============================================================ */
+
+/* 首页首屏：两个按钮下面的一行 */
+.hero-demo {
+  margin: 14px 0 0;
+  font-size: 15px;
+  color: var(--site-muted);
+}
+
+.hero-demo a {
+  color: var(--site-brand);
+  font-weight: 600;
+}
+
+.hero-demo a:hover {
+  text-decoration: none;
+}
+
+/* 试用账号：两行「名称 → 值」 */
+.demo-creds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+}
+
+.demo-cred {
+  padding: 20px 22px;
+  border: 1px solid var(--site-line);
+  border-radius: var(--site-radius);
+  background: var(--site-card);
+  box-shadow: var(--site-shadow-card);
+}
+
+.demo-cred dt {
+  margin-bottom: 8px;
+  color: var(--site-muted);
+  font-size: 13.5px;
+}
+
+.demo-cred dd {
+  margin: 0;
+}
+
+.demo-cred code {
+  color: var(--site-ink);
+  font-family: var(--font-mono);
+  font-size: 17px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+/* 五步走一遍：列数随宽度自适应（首页的 .steps 固定四列、带连线，这里不套用） */
+.demo-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.demo-step {
+  padding: 22px 20px 24px;
+  border: 1px solid var(--site-line);
+  border-radius: var(--site-radius);
+  background: var(--site-card);
+}
+
+.demo-step p {
+  margin: 0;
+  color: var(--site-muted);
+  font-size: 14.5px;
+  line-height: 1.65;
+}
+
+/* 推荐的示例文件：第一行是文件名，第二行是行数与说明（说明较长，独占一行才不会被挤成窄窄的一栏） */
+.demo-samples {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.demo-samples li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+  padding: 14px 18px;
+  border: 1px solid var(--site-line);
+  border-radius: var(--site-radius-sm);
+  background: var(--site-card);
+}
+
+.demo-sample-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.demo-sample-meta {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  color: var(--site-muted);
+  font-size: 14px;
+}
+
+.demo-rows {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--site-brand-soft);
+  color: var(--site-brand-deep);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* 「演示数据不保证保留」：左侧一条品牌色的竖线 */
+.demo-notice {
+  padding: 22px 24px;
+  border: 1px solid var(--site-line);
+  border-left: 3px solid var(--site-brand);
+  border-radius: var(--site-radius);
+  background: var(--site-card);
+}
+
+.demo-notice .lead {
+  margin: 10px 0 0;
+}
+
+@media (max-width: 640px) {
+  .demo-creds {
+    grid-template-columns: 1fr;
+  }
+}

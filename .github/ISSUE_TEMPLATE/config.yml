@@ -1,0 +1,10 @@
+# 不提供空白 Issue：按模板填写能显著减少来回确认
+blank_issues_enabled: false
+
+contact_links:
+  - name: 安全漏洞
+    url: https://github.com/liguiqi3/AutoBOM/security/policy
+    about: 请不要公开提交安全漏洞。如何私密地报告，见安全策略。
+  - name: 使用与部署问题
+    url: https://github.com/liguiqi3/AutoBOM/tree/main/apps/docs/docs
+    about: 先查阅文档站的「快速开始」「用户手册」与「部署与运维」部分。

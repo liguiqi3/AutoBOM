@@ -1,0 +1,62 @@
+{
+  "link.title.文档": {
+    "message": "Documentation",
+    "description": "The title of the footer links column with title=文档 in the footer"
+  },
+  "link.title.参与": {
+    "message": "Contribute",
+    "description": "The title of the footer links column with title=参与 in the footer"
+  },
+  "link.title.更多": {
+    "message": "More",
+    "description": "The title of the footer links column with title=更多 in the footer"
+  },
+  "link.item.label.快速开始": {
+    "message": "Quick start",
+    "description": "The label of footer link with label=快速开始 linking to /quickstart"
+  },
+  "link.item.label.用户手册": {
+    "message": "User guide",
+    "description": "The label of footer link with label=用户手册 linking to /user-guide/overview"
+  },
+  "link.item.label.API 参考": {
+    "message": "API reference",
+    "description": "The label of footer link with label=API 参考 linking to /api/overview"
+  },
+  "link.item.label.部署": {
+    "message": "Deployment",
+    "description": "The label of footer link with label=部署 linking to /deploy/docker-compose"
+  },
+  "link.item.label.贡献指南": {
+    "message": "Contribution guide",
+    "description": "The label of footer link with label=贡献指南 linking to /contribute/github-flow"
+  },
+  "link.item.label.提交与发布": {
+    "message": "Commits & releases",
+    "description": "The label of footer link with label=提交与发布 linking to /contribute/commits-releases"
+  },
+  "link.item.label.安全问题": {
+    "message": "Security",
+    "description": "The label of footer link with label=安全问题 linking to /contribute/security"
+  },
+  "link.item.label.问题反馈": {
+    "message": "Report an issue",
+    "description": "The label of footer link with label=问题反馈 linking to https://github.com/liguiqi3/AutoBOM/issues"
+  },
+  "link.item.label.GitHub": {
+    "message": "GitHub",
+    "description": "The label of footer link with label=GitHub linking to https://github.com/liguiqi3/AutoBOM"
+  },
+  "link.item.label.Apache-2.0 许可证": {
+    "message": "Apache-2.0 license",
+    "description": "The label of footer link with label=Apache-2.0 许可证 linking to https://github.com/liguiqi3/AutoBOM/blob/main/LICENSE"
+  },
+  "link.item.label.更新日志": {
+    "message": "Changelog",
+    "description": "The label of footer link with label=更新日志 linking to https://github.com/liguiqi3/AutoBOM/blob/main/docs/releases/CHANGELOG.md"
+  },
+  "copyright": {
+    "message": "Copyright © 2026 AutoBOM contributors · Released under the Apache-2.0 license",
+    "description": "The footer copyright"
+  }
+}

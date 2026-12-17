@@ -1,0 +1,422 @@
+/* ============================================================
+   官网基础：外壳、排版、按钮、眉题、分节、图标底座、标签、链接、行动号召
+   ============================================================ */
+
+.site-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background: var(--site-paper);
+  color: var(--site-ink);
+  font-size: 16px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+.site-main {
+  flex: 1 0 auto;
+}
+
+/* 版心：内容最宽 --site-max，两侧留 --site-gutter */
+.wrap {
+  width: 100%;
+  max-width: calc(var(--site-max) + 2 * var(--site-gutter));
+  margin: 0 auto;
+  padding-inline: var(--site-gutter);
+}
+
+/* ---- 排版 ---- */
+
+.site-shell h1,
+.site-shell h2,
+.site-shell h3,
+.site-shell h4 {
+  color: var(--site-ink);
+  letter-spacing: -0.02em;
+}
+
+.site-shell h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.site-shell p {
+  text-wrap: pretty;
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--site-brand);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+.eyebrow::before {
+  content: '';
+  width: 18px;
+  height: 1.5px;
+  flex: none;
+  border-radius: 1px;
+  background: currentColor;
+}
+
+.lead {
+  color: var(--site-muted);
+  font-size: 16.5px;
+  line-height: 1.7;
+}
+
+/* ---- 按钮：官网里统一成胶囊，大一号（工作台的按钮是办公密度的 30px） ---- */
+
+.site-shell .button,
+.auth-main .button {
+  min-height: 42px;
+  padding: 0 20px;
+  border-radius: 999px;
+  font-size: 14.5px;
+  font-weight: 600;
+  transition:
+    transform 0.2s var(--site-ease),
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s,
+    box-shadow 0.2s;
+}
+
+.site-shell .button.lg,
+.auth-main .button.lg {
+  min-height: 48px;
+  padding: 0 26px;
+  font-size: 15.5px;
+}
+
+.site-shell .button:hover,
+.auth-main .button:hover {
+  border-color: var(--site-line-strong);
+  background: var(--site-wash);
+  color: var(--site-ink);
+  text-decoration: none;
+  transform: translateY(-1px);
+}
+
+.site-shell .button.primary,
+.auth-main .button.primary {
+  border-color: transparent;
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 55%, #1d4ed8 100%);
+  color: #fff;
+  box-shadow: 0 10px 22px -10px rgba(37, 99, 235, 0.65);
+}
+
+.site-shell .button.primary:hover,
+.auth-main .button.primary:hover {
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 55%, #1d4ed8 100%);
+  color: #fff;
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+/* 按钮里的箭头：悬停时向右挪一点 */
+.site-shell .button [aria-hidden='true'],
+.more-link [aria-hidden='true'],
+.more [aria-hidden='true'] {
+  display: inline-block;
+  transition: transform 0.2s var(--site-ease);
+}
+
+.site-shell .button:hover [aria-hidden='true'],
+.more-link:hover [aria-hidden='true'],
+.bento-card:hover .more [aria-hidden='true'],
+.feature-card:hover .more [aria-hidden='true'] {
+  transform: translateX(3px);
+}
+
+/* ---- 链接 ---- */
+
+.site-shell a {
+  color: var(--site-brand);
+}
+
+.site-shell a:focus-visible,
+.site-shell button:focus-visible,
+.site-shell summary:focus-visible,
+.auth-main a:focus-visible {
+  outline: 2px solid var(--site-brand);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+.more-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--site-brand);
+  font-size: 14.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.more-link:hover {
+  text-decoration: none;
+}
+
+.more-link:hover [aria-hidden='true'] {
+  transform: translateX(3px);
+}
+
+.more {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 6px;
+  color: var(--site-brand);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.count {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--site-brand-soft);
+  color: var(--site-brand);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ---- 徽标胶囊（首屏的「开源 · 可私有化部署」） ---- */
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px 6px 10px;
+  border: 1px solid var(--site-line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--site-card) 85%, transparent);
+  color: var(--site-body);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pill i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--site-brand);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--site-brand) 18%, transparent);
+}
+
+/* ---- 分节 ---- */
+
+.section {
+  padding: clamp(64px, 8vw, 112px) 0;
+  scroll-margin-top: calc(var(--site-nav-h) + 12px);
+}
+
+.section.alt {
+  border-block: 1px solid var(--site-line-soft);
+  background: var(--site-wash);
+}
+
+/* 一节的开头：左边眉题、标题、说明；右边（children）放「查看全部」之类的链接 */
+.section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  max-width: 900px;
+  margin-bottom: clamp(32px, 4vw, 52px);
+}
+
+.section-head h2 {
+  margin: 12px 0;
+  font-size: clamp(26px, 3.1vw, 38px);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.18;
+}
+
+.section-head p {
+  max-width: 44em;
+  margin: 0;
+  color: var(--site-muted);
+  font-size: 16.5px;
+  line-height: 1.7;
+}
+
+.section-foot {
+  margin-top: 28px;
+}
+
+/* ---- 图标底座、标签 ---- */
+
+.icon-tile {
+  display: inline-grid;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  place-items: center;
+  border: 1px solid var(--site-line);
+  border-radius: 12px;
+  background: var(--site-card);
+  color: var(--site-brand);
+  box-shadow: var(--shadow-sm);
+}
+
+.icon-tile svg {
+  width: 21px;
+  height: 21px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chips li {
+  padding: 5px 11px;
+  border: 1px solid var(--site-line);
+  border-radius: 999px;
+  background: var(--site-wash);
+  color: var(--site-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.chips li a {
+  color: inherit;
+}
+
+.chips li a:hover {
+  color: var(--site-brand);
+  text-decoration: none;
+}
+
+/* ---- 页尾行动号召（深色卡片） ---- */
+
+.cta {
+  position: relative;
+  overflow: hidden;
+  padding: clamp(44px, 6vw, 76px) 24px;
+  border-radius: 24px;
+  background: var(--site-ink-band);
+  color: #fff;
+  text-align: center;
+}
+
+.cta::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(50% 60% at 85% 0%, rgba(56, 189, 248, 0.26), transparent 70%),
+    radial-gradient(45% 55% at 10% 100%, rgba(37, 99, 235, 0.36), transparent 70%);
+  pointer-events: none;
+}
+
+.cta::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.14) 1px, transparent 0);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse 70% 80% at 50% 50%, #000 10%, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse 70% 80% at 50% 50%, #000 10%, transparent 75%);
+  pointer-events: none;
+}
+
+.cta > * {
+  position: relative;
+  z-index: 1;
+}
+
+.cta h2 {
+  margin: 0 0 12px;
+  color: #fff;
+  font-size: clamp(26px, 3.2vw, 40px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.cta p {
+  max-width: 36em;
+  margin: 0 auto;
+  color: #b7c6dc;
+  font-size: 16.5px;
+  line-height: 1.7;
+}
+
+.cta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 32px;
+}
+
+.cta .button:not(.primary) {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+}
+
+.cta .button:not(.primary):hover {
+  border-color: rgba(255, 255, 255, 0.4);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+/* ---- 响应式 ---- */
+
+@media (max-width: 760px) {
+  .section-head {
+    display: block;
+  }
+
+  .section-head > a,
+  .section-head > .more-link {
+    margin-top: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-shell .button,
+  .site-shell .button [aria-hidden='true'],
+  .more-link [aria-hidden='true'],
+  .more [aria-hidden='true'],
+  .bento-card,
+  .co-card,
+  .feature-card,
+  .step,
+  .sol-card,
+  .support,
+  .site-nav a {
+    transition: none;
+  }
+
+  .bento-card:hover,
+  .co-card:hover,
+  .feature-card:hover,
+  .step:hover,
+  .sol-card:hover,
+  .support:hover {
+    transform: none;
+  }
+}

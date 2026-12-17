@@ -1,0 +1,37 @@
+/* 列宽拖拽组件自己的样式（清单第 176 节起）：工作台与后台的自定义页面都加载这个组件，样式跟着组件走。
+   两处加载的全局样式表不同（工作台是 styles.css，后台是 custom.scss），原先写在工作台样式表里的三条规则挪到了这里，
+   后台的自定义页面这才接得上。外层的横向滚动由各处自己的外层负责（工作台的 .table-wrap、后台的 .ab__table-wrap 等）。 */
+
+/* 表头右缘 6 像素是拖拽热区，鼠标移上去出现一条竖线；宽度与组件里的 EDGE 一致。
+   伪元素以表头单元格为基准贴在右缘，所以表头单元格得是定位元素：工作台的表头是吸顶的，审计详情的对比表也是，
+   这里的 relative 权重为零（:where），只在表头没有别的定位时起作用 */
+.wrap :where(thead th) {
+  position: relative;
+}
+
+.wrap :where(thead th)::after {
+  content: '';
+  cursor: col-resize;
+  height: 100%;
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 6px;
+}
+
+.wrap :where(thead th:hover)::after,
+.wrap :where(thead th:global(.is-resizing))::after {
+  background: var(--brand);
+  opacity: 0.55;
+}
+
+/* 拖过列宽（或还原了记住的列宽）的表格是固定布局，列宽只认表头上写的宽。有的表在自动布局下靠单元格的最大宽度分配余量
+   （复核台左表的描述列 max-width: 0 加 width: 100%），固定布局下浏览器仍按这个最大宽度把那一列压回最小宽、再把余量摊给别的列。
+   锁定期间（组件给表格带上 is-col-locked）一律不设最大宽度，放开布局时类跟着摘掉，页面自己的写法照旧。
+   这两个类是组件用 classList 加上去的，不经过这份样式表，所以要写成 :global(…)——不写的话 CSS Module 会把它们当成
+   这份样式表自己的类、改掉名字，规则就对不上了（第 176 节的端到端抓到过一次）。
+   选择器带着 .wrap、table 与 is-col-locked 三层，比页面里 `表名 th:nth-child(n)` 的写法优先 */
+.wrap table:global(.is-col-locked) th,
+.wrap table:global(.is-col-locked) td {
+  max-width: none;
+}

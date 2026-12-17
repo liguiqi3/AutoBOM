@@ -1,0 +1,123 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+
+import ts from 'typescript'
+import { describe, expect, it } from 'vitest'
+
+// 已经整体接进词典的界面文件：里面不该再出现写死的中文（注释里可以写）。
+// 取词时查不到键不会报错，写死的中文在中文界面里也看不出来，只有把界面切成别的语言才露馅；
+// 端到端的英文走查只看渲染出来的骨架，这里直接查源码——字符串、模板字符串与 JSX 文本里带汉字就算。
+// 新接好一个文件就把它加进清单；清单外的文件不受这条约束（还有不少页面没接全，见 docs/rebuild_AI_TE 的记录）
+const SOURCE_ROOT = path.resolve(process.cwd(), 'src')
+
+const WIRED_FILES = [
+  // 账号安全
+  'app/(workbench)/account/security/page.tsx',
+  'app/(workbench)/account/security/SecurityClient.tsx',
+  // 我的 API 用量
+  'app/(workbench)/account/api-usage/page.tsx',
+  // 报表与交付台账
+  'app/(workbench)/reports/page.tsx',
+  'app/(workbench)/reports/ReportActions.tsx',
+  // 物料数据治理：治理页、审批与合并的按钮、变更申请页签、新建申请的对话框；物料检索与物料详情（进治理页的入口按钮）
+  'app/(workbench)/materials/governance/page.tsx',
+  'app/(workbench)/materials/governance/GovernanceActions.tsx',
+  'app/(workbench)/materials/governance/ChangeRequestTable.tsx',
+  'app/(workbench)/materials/governance/ChangeRequestDialog.tsx',
+  'app/(workbench)/materials/(list)/page.tsx',
+  'app/(workbench)/materials/[id]/page.tsx',
+  // BOM 详情页的外部系统同步条、任务详情页的自动联动重试
+  'app/(workbench)/bom/[id]/BomExternalSyncBar.tsx',
+  'app/(workbench)/import-jobs/[id]/AutoSyncRetryButton.tsx',
+  // 后台「开放集成台」：视图是服务端组件，操作列与签发表单是客户端组件
+  'components/admin/IntegrationsView.tsx',
+  'components/admin/IntegrationsActions.tsx',
+  // BOM 详情工作台（含「生成交付包」）、上传表单
+  'app/(workbench)/bom/[id]/BomDetailWorkbench.tsx',
+  'app/(workbench)/bom-import/BomImportForm.tsx',
+  // 复核台、匹配运行详情（置信分级、未匹配原因、候选依据的叫法走词典 core.*）
+  'app/(workbench)/review/[bomId]/ReviewWorkbench.tsx',
+  'app/(workbench)/matching-runs/[id]/page.tsx',
+  // 四类方案（转化、匹配、导入配置、导出模板）：列表页、新建页、编辑页，以及列表、编辑器两个客户端组件
+  'app/(workbench)/conversion-profiles/page.tsx',
+  'app/(workbench)/conversion-profiles/ConversionProfileList.tsx',
+  'app/(workbench)/conversion-profiles/ConversionProfileEditor.tsx',
+  'app/(workbench)/conversion-profiles/new/page.tsx',
+  'app/(workbench)/conversion-profiles/[id]/page.tsx',
+  'app/(workbench)/matching-profiles/page.tsx',
+  'app/(workbench)/matching-profiles/MatchingProfileList.tsx',
+  'app/(workbench)/matching-profiles/MatchingProfileEditor.tsx',
+  'app/(workbench)/matching-profiles/new/page.tsx',
+  'app/(workbench)/matching-profiles/[id]/page.tsx',
+  'app/(workbench)/import-profiles/page.tsx',
+  'app/(workbench)/import-profiles/ImportProfileList.tsx',
+  'app/(workbench)/import-profiles/ImportProfileEditor.tsx',
+  'app/(workbench)/import-profiles/new/page.tsx',
+  'app/(workbench)/import-profiles/[id]/page.tsx',
+  'app/(workbench)/export-templates/page.tsx',
+  'app/(workbench)/export-templates/ExportTemplateList.tsx',
+  'app/(workbench)/export-templates/ExportTemplateEditor.tsx',
+  'app/(workbench)/export-templates/new/page.tsx',
+  'app/(workbench)/export-templates/[id]/page.tsx',
+  // 换版对比、任务详情页（自动联动的结果列表）、项目与客户偏好；列表表格的列宽拖拽包装（不改动各页面的表格写法，没有界面文字）
+  'app/(workbench)/bom/compare/BomCompareWorkbench.tsx',
+  'app/(workbench)/import-jobs/[id]/page.tsx',
+  'app/(workbench)/projects/ProjectsWorkbench.tsx',
+  'components/ResizableTable.tsx',
+  // 规则版本编辑页的生命周期条与它带的操作：发布前仿真的对话框、发布与归档的确认框（越过仿真门槛时带原因）、
+  // 仿真逐行差异里「基线」「草稿」两列的单元格，以及行号（点回 BOM 的那一行）与「真值表」两格的单元格
+  'components/admin/RuleVersionLifecycle.tsx',
+  'components/admin/SimulateVersionButton.tsx',
+  'components/admin/RuleVersionTransitionButton.tsx',
+  'components/admin/ConfirmActionButton.tsx',
+  'components/admin/SimulationSideCell.tsx',
+  'components/admin/SimulationRowCell.tsx',
+  'components/admin/SimulationTruthCell.tsx',
+  // 运维台：按追踪号查接口错误的表单与结果（清单第 141 节）
+  'components/admin/RequestErrorLookup.tsx',
+]
+
+// 清单里的文件中，这几句中文字面量是数据、不是界面文字：导入任务上存的取值（排列方式、匹配模式）、
+// 用来认表头的关键字模式，界面按它们换成当前语言的叫法或拿去匹配。只放这样的取值，不放界面文字
+const DATA_LITERALS: Record<string, readonly string[]> = {
+  'app/(workbench)/bom-import/BomImportForm.tsx': ['列', '行', '列，有合并', '性能优先', 'MPN优先'],
+  'app/(workbench)/bom/[id]/BomDetailWorkbench.tsx': ['MPN优先'],
+  'app/(workbench)/import-profiles/ImportProfileEditor.tsx': ['合计|小计|总计|total|subtotal'],
+}
+
+const CJK = /[\u3400-\u9fff]/
+
+const isUserText = (node: ts.Node): node is ts.JsxText | ts.StringLiteral | ts.NoSubstitutionTemplateLiteral | ts.TemplateHead | ts.TemplateMiddle | ts.TemplateTail =>
+  ts.isJsxText(node) ||
+  ts.isStringLiteral(node) ||
+  ts.isNoSubstitutionTemplateLiteral(node) ||
+  ts.isTemplateHead(node) ||
+  ts.isTemplateMiddle(node) ||
+  ts.isTemplateTail(node)
+
+// 用语法树找带汉字的文本：注释不是语法节点，天然不算；JSX 文本、字符串与模板字符串的各段字面量都算（数据取值除外）
+const hardcodedChinese = (relativeFile: string): string[] => {
+  const file = path.join(SOURCE_ROOT, relativeFile)
+  const source = readFileSync(file, 'utf8')
+  const dataValues = DATA_LITERALS[relativeFile] ?? []
+  const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+  const hits: string[] = []
+  const visit = (node: ts.Node): void => {
+    if (isUserText(node)) {
+      if (CJK.test(node.text) && !dataValues.includes(node.text)) {
+        const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+        hits.push(`${relativeFile}:${line + 1} ${node.text.trim().slice(0, 40)}`)
+      }
+      return
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(sourceFile)
+  return hits
+}
+
+describe('已接进词典的界面文件里没有写死的中文', () => {
+  it.each(WIRED_FILES)('%s', (relativeFile) => {
+    expect(hardcodedChinese(relativeFile)).toEqual([])
+  })
+})

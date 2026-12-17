@@ -1,0 +1,64 @@
+# 依赖自动更新（Dependabot）：定期检查新版本，有更新就各提一个 PR，由同一条 CI 验证，合并前同样经过评审。
+# 说明见 apps/docs/docs/contribute/ci.md
+
+version: 2
+
+updates:
+  # npm 依赖。pnpm 工作区只有根目录一份 lockfile，所以只需要这一项，它覆盖全部子包
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '04:00'
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      # Payload 全家桶必须同版本，合成一个 PR
+      payload:
+        patterns: ['payload', '@payloadcms/*']
+      # React、React DOM 与两份类型包一起升（Payload 对 React 的最低版本有要求，分开升会出现半新半旧）
+      react:
+        patterns: ['react', 'react-dom', '@types/react', '@types/react-dom']
+      # 文档站、发布工具链各自成组，避免小版本零散刷屏
+      docusaurus:
+        patterns: ['@docusaurus/*']
+      release-tooling:
+        patterns: ['semantic-release', '@semantic-release/*', '@commitlint/*']
+    ignore:
+      # Node 的类型包跟运行时的大版本走（运行时是 Node 24，类型就用 24.x）：大版本不自动跟，
+      # 运行时换大版本时连同 Dockerfile 的基础镜像、CI 的 node-version 一起改；小版本与补丁照常提 PR
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+
+  # 工作流里用到的 Action
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '04:00'
+      timezone: Asia/Shanghai
+    commit-message:
+      prefix: ci
+
+  # Dockerfile 与 Compose 文件里的基础镜像
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '04:00'
+      timezone: Asia/Shanghai
+    commit-message:
+      prefix: chore
+      include: scope
+    ignore:
+      # 运行时的大版本有意不自动跟：Node 24 是维护期 LTS（安全更新到 2028-04）。换到 26 时要连同 CI 的
+      # node-version、文档与 @types/node 一起改，当作一次单独的变更来发布
+      # （2026-12-01 已经在 Node 26.14.0 上把整套用例跑通过，随时可以切）。同一大版本内的更新照常提 PR
+      - dependency-name: 'node'
+        update-types: ['version-update:semver-major']

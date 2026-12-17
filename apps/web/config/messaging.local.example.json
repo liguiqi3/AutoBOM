@@ -1,0 +1,45 @@
+{
+  "$comment": "部署时用的覆盖文件示例。复制成同目录下的 messaging.local.json（已在 .gitignore 里，不会入库）再改：没写的项沿用仓库里的 messaging.json。SMTP 口令、阿里云访问密钥与即时通讯 Webhook 地址/加签密钥不写在这里，放进环境变量（变量名见 passwordEnv / accessKeyIdEnv / webhookUrlEnv / secretEnv）。改完用 pnpm messaging:check 核对一遍。",
+  "email": {
+    "provider": "smtp",
+    "from": "noreply@your-company.example",
+    "fromName": "AutoBOM",
+    "smtp": {
+      "host": "smtp.your-company.example",
+      "port": 465,
+      "secure": true,
+      "user": "noreply@your-company.example"
+    }
+  },
+  "sms": {
+    "provider": "aliyun",
+    "codeSeconds": 300,
+    "aliyun": {
+      "endpoint": "dypnsapi.aliyuncs.com",
+      "signName": "你的短信签名",
+      "templateCode": "SMS_0000000000",
+      "templateParam": "",
+      "schemeName": "AutoBOM",
+      "countryCode": "86"
+    }
+  },
+  "im": {
+    "provider": "wecom",
+    "wecom": {
+      "webhookUrlEnv": "IM_WECOM_WEBHOOK_URL"
+    },
+    "dingtalk": {
+      "webhookUrlEnv": "IM_DINGTALK_WEBHOOK_URL",
+      "secretEnv": "IM_DINGTALK_SECRET"
+    },
+    "feishu": {
+      "webhookUrlEnv": "IM_FEISHU_WEBHOOK_URL",
+      "secretEnv": "IM_FEISHU_SECRET"
+    }
+  },
+  "code": {
+    "length": 6,
+    "ttlSeconds": 600,
+    "exposeInMock": true
+  }
+}

@@ -1,0 +1,1137 @@
+// AutoBOM Public API v1 OpenAPI 3.1.0 规范（平台蓝图 3.7 / N8-01）
+// 纯函数生成，无数据库连接依赖，供 GET /api/v1/openapi.json 与外部 SDK 代码生成使用。
+//
+// 每个操作声明的响应码要齐：成功的、这个接口自己会回的（404、422、413、502……），以及要认证的接口都可能回的
+// 401 / 403 / 429 / 500。spec.test.ts 按路由的源码逐个核对（见那边的「操作声明的响应码与实现对得上」）。
+
+// 失败响应的正文都是 ErrorResponse。几个操作共用的说明写成常量，某个接口在什么情况下回 404、422，写在那个操作里
+const errorBody = { 'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+const failure = (description: string) => ({ description, content: errorBody })
+
+// 五个转化接口（/convert、/convert/async、/boms/import、/integrations/odoo/convert-bom、/integrations/odoo/convert-bom/async）共用的说明（v0.41.0）
+const CONVERSION_QUOTA_RESPONSE = failure(
+  '超过每分钟限流（code = rate_limited），或这把密钥今天的转化额度已用完（code = quota_exceeded，details 带 limit / used / resetsAt）；两种都带 Retry-After：限流是建议等待的秒数，额度是距离重置的秒数；幂等重放与失败的请求不占额度',
+)
+
+// 没有带凭据，或凭据失效。Odoo 的两个接口另有一种 401（Odoo 拒绝了连接的凭据），写在它们自己的说明里
+const UNAUTHORIZED = failure('没有带 API 密钥，也没有登录会话；或密钥无效、已吊销、已过期，绑定的账号已停用')
+// 每个要认证的接口都按密钥（会话按账号）限流。转化接口的 429 另有额度用完一种，见 CONVERSION_QUOTA_RESPONSE
+const RATE_LIMITED = failure('超过每分钟限流：code = rate_limited，details 带 limit / windowSec，Retry-After 是建议等待的秒数')
+// 每个路由的意外失败都从统一错误出口回：不回服务端内部的原因，凭追踪号找
+const INTERNAL_ERROR = failure('意外的失败：code = internal_error，带追踪号 requestId（与响应头 x-request-id 相同），不回服务端内部的原因')
+
+// BOM 的解析状态（bom-files 集合 parseStatus 的取值；spec.test.ts 核对它与集合配置一致）
+const BOM_STATUSES = ['uploaded', 'parsing', 'parsed', 'matching', 'completed', 'failed'] as const
+
+// 探活的两种结果：全部通过是 200 / ok，有一项不通是 503 / degraded。回给调用方的只有通没通与原因归类，不带驱动的原始报错
+const healthResponse = (status: 'ok' | 'degraded') => ({
+  description: status === 'ok' ? '数据库、Redis、对象存储都通' : '数据库、Redis 或对象存储有一项不通：checks 里逐项给通没通与原因归类',
+  content: {
+    'application/json': {
+      schema: {
+        type: 'object',
+        required: ['success', 'apiVersion', 'status', 'checks', 'timestamp'],
+        properties: {
+          success: { type: 'boolean', enum: [status === 'ok'] },
+          apiVersion: { type: 'string', enum: ['v1'] },
+          status: { type: 'string', enum: [status] },
+          checks: {
+            type: 'object',
+            properties: {
+              database: { $ref: '#/components/schemas/HealthCheck' },
+              redis: { $ref: '#/components/schemas/HealthCheck' },
+              objectStorage: { $ref: '#/components/schemas/HealthCheck' },
+            },
+          },
+          timestamp: { type: 'string', format: 'date-time' },
+        },
+      },
+    },
+  },
+})
+
+export const buildOpenApiSpec = (serverUrl?: string) => ({
+  openapi: '3.1.0',
+  info: {
+    title: 'AutoBOM Public API',
+    version: '1.0.0',
+    description:
+      'AutoBOM 公共开放接口 v1（Headless）：通过 API Key（Authorization: Bearer abk_... 或 X-API-Key）或已登录会话，以 JSON 行实时或落库转化 BOM、把大批 JSON 行、Odoo 清单或 Excel 文件交给后台异步转化、批量匹配标准化元器件、导出 JSON 与 Odoo 格式结果，并把结果一键同步到 Odoo PLM / Jira / Confluence；另提供 BOM、物料库、交付台账与统计报表查询、开放 API 用量与每日转化额度（GET /usage、GET /usage/export 导出 CSV），以及带 HMAC-SHA256 签名与重试的出站 Webhook 订阅（任务完成 / 失败、导出完成、外部同步等事件）。',
+  },
+  servers: [{ url: serverUrl ? `${serverUrl.replace(/\/+$/, '')}/api/v1` : '/api/v1' }],
+  components: {
+    securitySchemes: {
+      bearerAuth: {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'AutoBOM API Key (abk_live_...)',
+      },
+      apiKeyHeader: {
+        type: 'apiKey',
+        in: 'header',
+        name: 'X-API-Key',
+      },
+      // 没有带 API 密钥时接受已登录的会话（浏览器里的页面自己调接口用；脚本调用要同时带 Origin 与同站标记）
+      sessionCookie: {
+        type: 'apiKey',
+        in: 'cookie',
+        name: 'payload-token',
+        description: '已登录的会话 Cookie，按登录账号的权限点判断',
+      },
+    },
+    schemas: {
+      ErrorResponse: {
+        type: 'object',
+        required: ['success', 'message'],
+        properties: {
+          success: { type: 'boolean', enum: [false] },
+          message: { type: 'string', description: '给调用方看的原因。意外的失败（500）只回通用文案，不回服务端内部的原文' },
+          code: {
+            type: 'string',
+            description:
+              '机器可读的错误码：quota_exceeded（每日转化额度已用完）、rate_limited（超过每分钟限流）、upstream_error（外部系统不可用，502）、internal_error（意外的失败，500）；带 code 的错误才有',
+          },
+          details: { type: 'object', description: '带 code 的错误附带的明细；额度超限时是 limit / used / day / timeZone / resetsAt / retryAfterSec，限流时是 limit / windowSec；参数不合法（422）时是 { formErrors, fieldErrors }' },
+          requestId: { type: 'string', description: '追踪号，只在 code = internal_error 时出现；与响应头 x-request-id 相同，报障时凭它在服务端日志里找到原始错误' },
+        },
+      },
+      HealthCheck: {
+        description: '一项依赖的探测结果：通，或者不通与原因归类',
+        oneOf: [
+          {
+            type: 'object',
+            required: ['ok'],
+            properties: { ok: { type: 'boolean', enum: [true] } },
+          },
+          {
+            type: 'object',
+            required: ['ok', 'reason'],
+            properties: {
+              ok: { type: 'boolean', enum: [false] },
+              reason: { type: 'string', enum: ['timeout', 'unreachable', 'dns', 'tls', 'auth', 'misconfigured', 'unknown'] },
+            },
+          },
+        ],
+      },
+      PaginationMeta: {
+        type: 'object',
+        properties: {
+          page: { type: 'integer' },
+          limit: { type: 'integer' },
+          totalDocs: { type: 'integer' },
+          totalPages: { type: 'integer' },
+        },
+      },
+      BomSummary: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          versionLabel: { type: 'string' },
+          customerId: { type: 'string' },
+          customerName: { type: 'string' },
+          parseStatus: { type: 'string' },
+          lifecycleStatus: { type: 'string' },
+          rowCount: { type: 'integer' },
+          createdAt: { type: 'string', format: 'date-time' },
+        },
+      },
+      MaterialSummary: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          materialCode: { type: 'string' },
+          normalizedName: { type: 'string' },
+          category: { type: 'string' },
+          manufacturer: { type: 'string' },
+          manufacturerPN: { type: 'string' },
+          defaultPackage: { type: 'string' },
+          lifecycleStatus: { type: 'string' },
+          isActive: { type: 'boolean' },
+        },
+      },
+      HeadlessBomRow: {
+        type: 'object',
+        description: '结构化 BOM 行：manufacturerPN / customerPartNumber / description 至少给一个，否则该行只进暂存、不参与匹配',
+        properties: {
+          rowNo: { type: 'integer', minimum: 1, description: '行号；缺省按数组顺序从 1 开始，同一请求里不能重复（补出来的行号与显式给的相同也算重复，返回 422）' },
+          refdes: { type: 'string', description: '位号，多个用逗号分隔' },
+          customerPartNumber: { type: 'string' },
+          manufacturerPN: { type: 'string' },
+          description: { type: 'string' },
+          packageRaw: { type: 'string' },
+          qty: { type: 'number', nullable: true, default: 1 },
+          layer: { type: 'string' },
+          externalLineId: { type: 'string', description: '外部系统的行引用（如 Odoo mrp.bom.line 的 id），导出结果里原样带回' },
+        },
+      },
+      OdooBomInput: {
+        type: 'object',
+        required: ['lines'],
+        description: 'Odoo mrp.bom 载荷（convert-bom 与 convert-bom/async 共用同一入参）',
+        properties: {
+          bom_code: { type: 'string' },
+          product_code: { type: 'string' },
+          product_name: { type: 'string' },
+          version: { type: 'string' },
+          type: { type: 'string', enum: ['normal', 'phantom'] },
+          product_qty: { type: 'number', exclusiveMinimum: 0, description: '成品数量' },
+          eco_id: { type: 'string', nullable: true, description: 'Odoo mrp.eco 的 id（字符串或数字）' },
+          lines: {
+            type: 'array',
+            minItems: 1,
+            maxItems: 10000,
+            description: '清单行；同步接口 convert-bom 最多 500 行',
+            items: {
+              type: 'object',
+              properties: {
+                line_id: { type: 'string', description: 'Odoo mrp.bom.line 的 id（字符串或数字）；结果的 bom_line_ids 里作为 external_line_id 原样带回' },
+                product_code: { type: 'string', nullable: true, description: '客户料号（Odoo 物料的 default_code）' },
+                manufacturer_pn: { type: 'string', nullable: true, description: '厂商料号' },
+                description: { type: 'string', nullable: true },
+                package: { type: 'string', nullable: true },
+                product_qty: { type: 'number', nullable: true, description: '用量（数字或数字字符串）' },
+                refdes: { type: 'string', nullable: true },
+                uom: { type: 'string', nullable: true },
+                layer: { type: 'string', nullable: true },
+              },
+            },
+          },
+        },
+      },
+      JobResult: {
+        type: 'object',
+        nullable: true,
+        description: '任务完成后的转化结果摘要；任务未完成时为 null',
+        properties: {
+          bomFileId: { type: 'string', format: 'uuid' },
+          rowCount: { type: 'integer', description: '进入正式表的行数' },
+          matchedRows: { type: 'integer', description: '自动匹配上的行数' },
+          pendingRows: { type: 'integer', description: '待人工确认的行数' },
+          conversionFileId: { type: 'string', nullable: true, description: '按导出模板生成的转化结果文件（stored-files）' },
+          conversionFilename: { type: 'string', nullable: true },
+        },
+      },
+      AutoSyncSummary: {
+        type: 'object',
+        nullable: true,
+        description: '转化完成后的外部系统自动联动状态与逐项结果（v0.36.0）；未触发自动联动时为 null',
+        properties: {
+          status: { type: 'string', enum: ['queued', 'completed', 'partial', 'failed'] },
+          total: { type: 'integer' },
+          succeeded: { type: 'integer' },
+          failed: { type: 'integer' },
+          queuedAt: { type: 'string', format: 'date-time', nullable: true },
+          finishedAt: { type: 'string', format: 'date-time', nullable: true },
+          results: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                connectionId: { type: 'string' },
+                connectionName: { type: 'string' },
+                provider: { type: 'string' },
+                source: { type: 'string', enum: ['connection', 'push_back'] },
+                ok: { type: 'boolean' },
+                action: { type: 'string', enum: ['created', 'updated'], nullable: true },
+                externalKey: { type: 'string', nullable: true },
+                externalUrl: { type: 'string', nullable: true },
+                error: { type: 'string', nullable: true },
+              },
+            },
+          },
+        },
+      },
+      DeliveryRecord: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          deliveryNo: { type: 'string' },
+          bomFileId: { type: 'string' },
+          customerId: { type: 'string' },
+          status: { type: 'string', enum: ['generated', 'delivered', 'revoked'] },
+          recipient: { type: 'string', nullable: true },
+          packageFileId: { type: 'string' },
+          deliveredAt: { type: 'string', format: 'date-time' },
+          summary: { type: 'object' },
+        },
+      },
+      UsageTotals: {
+        type: 'object',
+        properties: {
+          requests: { type: 'integer' },
+          conversions: { type: 'integer' },
+          convertedRows: { type: 'integer' },
+          rateLimited: { type: 'integer' },
+          denied: { type: 'integer' },
+        },
+      },
+      UsageDay: {
+        type: 'object',
+        description: '某一天的用量（v0.41.0）',
+        properties: {
+          day: { type: 'string', description: '自然日，YYYY-MM-DD（按 timeZone）' },
+          requests: { type: 'integer', description: '鉴权通过的请求数（GET /usage 自己也算一次）' },
+          conversions: { type: 'integer', description: '受理的转化次数：POST /convert、/convert/async、/boms/import、/integrations/odoo/convert-bom、/integrations/odoo/convert-bom/async 各受理一次记一次；幂等重放与失败的请求不计' },
+          convertedRows: { type: 'integer', description: '受理的转化行数；Excel 文件导入受理时还不知道行数，按 0 计' },
+          rateLimited: { type: 'integer', description: '被限流（429）的请求数' },
+          denied: { type: 'integer', description: '被拒绝的请求数：密钥已吊销或已过期、缺作用域、绑定账号停用或没有相应权限' },
+          endpoints: { type: 'object', additionalProperties: { type: 'integer' }, description: '各接口的请求数，键是「方法 路径」（例如 POST /api/v1/convert）；认不出来的一律记在 other' },
+        },
+      },
+      ApiKeyUsageReport: {
+        type: 'object',
+        description: 'API Key 鉴权时 GET /usage 的 data：这把密钥的用量',
+        properties: {
+          timeZone: { type: 'string', description: '算自然日的时区（环境变量 API_USAGE_TIMEZONE，默认 Asia/Shanghai）' },
+          today: { type: 'string' },
+          quotaResetsAt: { type: 'string', format: 'date-time', description: '下一个自然日的起点：每日转化额度在这时清零' },
+          days: { type: 'integer', description: '统计窗口的天数（含今天）' },
+          limits: {
+            type: 'object',
+            properties: {
+              rateLimitPerMinute: { type: 'integer' },
+              dailyConversionQuota: { type: 'integer', nullable: true, description: '每日转化额度，null 表示不限' },
+            },
+          },
+          todayUsage: { $ref: '#/components/schemas/UsageDay' },
+          totals: { $ref: '#/components/schemas/UsageTotals', description: '统计窗口内的合计' },
+          history: { type: 'array', description: '从旧到新，没有记录的日子补 0', items: { $ref: '#/components/schemas/UsageDay' } },
+          endpoints: { type: 'object', additionalProperties: { type: 'integer' }, description: '统计窗口内各接口的请求数' },
+        },
+      },
+      OwnedApiKeyUsage: {
+        type: 'object',
+        properties: {
+          keyId: { type: 'string', format: 'uuid' },
+          name: { type: 'string' },
+          keyPrefix: { type: 'string' },
+          isActive: { type: 'boolean' },
+          dailyConversionQuota: { type: 'integer', nullable: true },
+          todayUsage: { $ref: '#/components/schemas/UsageDay' },
+          totals: { $ref: '#/components/schemas/UsageTotals' },
+        },
+      },
+      OwnedApiKeysUsageReport: {
+        type: 'object',
+        description: '登录后 GET /usage 的 data：这个人名下全部密钥的用量（没有用量的密钥也列出来）',
+        properties: {
+          timeZone: { type: 'string' },
+          today: { type: 'string' },
+          quotaResetsAt: { type: 'string', format: 'date-time' },
+          days: { type: 'integer' },
+          totals: { $ref: '#/components/schemas/UsageTotals', description: '名下全部密钥的合计' },
+          history: { type: 'array', items: { $ref: '#/components/schemas/UsageDay' } },
+          keys: { type: 'array', items: { $ref: '#/components/schemas/OwnedApiKeyUsage' } },
+        },
+      },
+    },
+  },
+  security: [{ bearerAuth: [] }, { apiKeyHeader: [] }, { sessionCookie: [] }],
+  paths: {
+    '/health': {
+      get: {
+        summary: '服务健康检查',
+        operationId: 'getHealth',
+        security: [],
+        responses: {
+          '200': healthResponse('ok'),
+          '503': healthResponse('degraded'),
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/openapi.json': {
+      get: {
+        summary: '获取 OpenAPI 3.1.0 机器可读文档',
+        operationId: 'getOpenApiSpec',
+        security: [],
+        responses: {
+          '200': {
+            description: 'OpenAPI 3.1.0 JSON',
+            content: { 'application/json': { schema: { type: 'object' } } },
+          },
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/boms': {
+      get: {
+        summary: '分页查询 BOM 清单（按账号或 API Key 客户范围隔离）',
+        operationId: 'listBoms',
+        parameters: [
+          { name: 'customerId', in: 'query', schema: { type: 'string' }, description: '只看这个客户；不给时是密钥（账号）范围内的全部客户' },
+          { name: 'status', in: 'query', schema: { type: 'string', enum: BOM_STATUSES }, description: 'BOM 的解析状态；取值不在列表里回 422' },
+          { name: 'page', in: 'query', schema: { type: 'integer', default: 1 } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', default: 20, maximum: 100 }, description: '超过 100 时按 100 算，不报错' },
+        ],
+        responses: {
+          '200': {
+            description: 'BOM 列表',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean' },
+                    data: { type: 'array', items: { $ref: '#/components/schemas/BomSummary' } },
+                    pagination: { $ref: '#/components/schemas/PaginationMeta' },
+                  },
+                },
+              },
+            },
+          },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 boms:read 作用域，或绑定账号（登录账号）没有「BOM：查看」权限点'),
+          '422': failure('status 不是 BOM 的解析状态：details.fieldErrors.status 里列出可以填的取值'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/boms/import': {
+      post: {
+        summary: 'Headless 上传原始 Excel BOM 异步转化（经事务外箱入队，返回 202 Accepted 与任务轮询地址）',
+        operationId: 'importBomFileAsync',
+        requestBody: {
+          required: true,
+          content: {
+            'multipart/form-data': {
+              schema: {
+                type: 'object',
+                required: ['file'],
+                properties: {
+                  file: { type: 'string', format: 'binary', description: 'Excel BOM（.xlsx 或 .xlsm），不超过 BOM_UPLOAD_MAX_BYTES（默认 50 MB）' },
+                  customerId: { type: 'string', description: '与 customerCode 二选一' },
+                  customerCode: { type: 'string', description: '与 customerId 二选一' },
+                  versionLabel: { type: 'string', maxLength: 200, description: '版本标识；不给时用原始文件名。不参与去重（去重只看文件内容的哈希与客户）' },
+                  conversionProfileId: { type: 'string', description: '整套转化方案（串联的导入、匹配、导出配置）' },
+                  importProfileId: { type: 'string', description: '导入配置' },
+                  matchingProfileId: { type: 'string', description: '匹配方案' },
+                  exportTemplateId: { type: 'string', description: '导出模板' },
+                  projectId: { type: 'string', description: '归属项目' },
+                  arrangement: { type: 'string', description: '导入配置的布局，照原样传这几个中文值：列（默认）、行、列，有合并' },
+                  matchMode: { type: 'string', description: '匹配方式，照原样传这两个中文值：性能优先（默认）、MPN优先' },
+                  needGearQuery: { type: 'string', description: '要查档位表时传 true（勾选框的值是 on 也认）' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '202': { description: '已受理入队，返回 jobId 与 /api/v1/jobs/{jobId}' },
+          '200': { description: '同 hash 幂等命中既有 BOM' },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 boms:write 作用域、绑定账号（登录账号）没有「BOM：上传转化」权限点，或客户不在密钥（账号）的客户范围内'),
+          '404': failure('按 customerCode 找不到客户'),
+          '413': failure('文件超过大小上限（环境变量 BOM_UPLOAD_MAX_BYTES，默认 50 MB）'),
+          '422': failure('请求体不是 multipart/form-data 或缺少 file；customerId 与 customerCode 都没给；扩展名不是 .xlsx / .xlsm；文件是空的；versionLabel 超过 200 个字符'),
+          '429': CONVERSION_QUOTA_RESPONSE,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/boms/{id}': {
+      get: {
+        summary: '查询单份 BOM 详情及分页行明细',
+        operationId: 'getBomDetail',
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+          { name: 'page', in: 'query', schema: { type: 'integer', default: 1 } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', default: 50, maximum: 200 }, description: '超过 200 时按 200 算，不报错' },
+        ],
+        responses: {
+          '200': { description: 'BOM 详情与行明细' },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 boms:read 作用域，或绑定账号（登录账号）没有「BOM：查看」权限点'),
+          '404': failure('BOM 不存在或无权访问（格式不对的 ID 也按不存在回）'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/materials': {
+      get: {
+        summary: '检索物料主数据',
+        operationId: 'listMaterials',
+        parameters: [
+          { name: 'q', in: 'query', schema: { type: 'string' }, description: '按编码、名称、品牌、制造商料号做包含匹配' },
+          { name: 'category', in: 'query', schema: { type: 'string' }, description: '精确匹配' },
+          { name: 'page', in: 'query', schema: { type: 'integer', default: 1 } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', default: 20, maximum: 100 }, description: '超过 100 时按 100 算，不报错' },
+        ],
+        responses: {
+          '200': {
+            description: '物料分页结果',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean' },
+                    data: { type: 'array', items: { $ref: '#/components/schemas/MaterialSummary' } },
+                    pagination: { $ref: '#/components/schemas/PaginationMeta' },
+                  },
+                },
+              },
+            },
+          },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 materials:read 作用域，或绑定账号（登录账号）没有「物料：查看」权限点'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/deliveries': {
+      get: {
+        summary: '查询交付台账',
+        operationId: 'listDeliveries',
+        parameters: [
+          { name: 'customerId', in: 'query', schema: { type: 'string' } },
+          { name: 'bomFileId', in: 'query', schema: { type: 'string' } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', default: 50, maximum: 200 }, description: '超过 200 时按 200 算，不报错' },
+        ],
+        responses: {
+          '200': {
+            description: '交付台账记录列表，另带 total',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean' },
+                    data: { type: 'array', items: { $ref: '#/components/schemas/DeliveryRecord' } },
+                    total: { type: 'integer' },
+                  },
+                },
+              },
+            },
+          },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 deliveries:read 作用域、绑定账号（登录账号）没有「BOM：查看」权限点，或 customerId 不在密钥（账号）的客户范围内'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+      post: {
+        summary: '生成三页交付包并写入交付台账（受四眼审批门禁约束）',
+        operationId: 'createDeliveryPackage',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['bomFileId'],
+                properties: {
+                  bomFileId: { type: 'string', format: 'uuid' },
+                  templateId: { type: 'string', nullable: true, description: "导出模板的 ID；'legacy' 走系统默认的 30 列；不给（或 null）时按客户偏好、客户默认、全局默认的顺序解析" },
+                  recipient: { type: 'string', maxLength: 200 },
+                  notes: { type: 'string', maxLength: 1000 },
+                  markDelivered: { type: 'boolean', description: '为 true 时同时把 BOM 标为已交付' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '201': { description: '交付包生成成功' },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 deliveries:write 作用域、绑定账号（登录账号）没有「BOM：导出」权限点、客户不在范围内，或客户要求交付前审批而 BOM 还没有通过审批'),
+          '404': failure('BOM 不存在，或 templateId 指向的导出模板不存在'),
+          '422': failure('请求体不合法（bomFileId 必填、recipient 最长 200、notes 最长 1000），或导出模板已归档、属于别的客户'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/reports/analytics': {
+      get: {
+        summary: '查询运营、质量与人员三类统计指标',
+        operationId: 'getAnalyticsReport',
+        parameters: [
+          { name: 'days', in: 'query', schema: { type: 'integer', default: 30, minimum: 1, maximum: 365 }, description: '不是数字时按 30 天，超出 1 到 365 时夹到边界，不报错' },
+          { name: 'customerId', in: 'query', schema: { type: 'string' }, description: '只看这个客户；不在密钥（账号）的客户范围内回 403，ID 的格式不对时回零统计' },
+        ],
+        responses: {
+          '200': { description: '三类统计指标报表' },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 reports:read 作用域、绑定账号（登录账号）没有「BOM：查看」权限点，或 customerId 不在密钥（账号）的客户范围内'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/usage': {
+      get: {
+        summary: '查自己的开放 API 用量（请求数、转化次数与行数、被限流与被拒绝的次数、各接口的请求数）与每日转化额度',
+        operationId: 'getApiUsage',
+        description:
+          '作用域：任何作用域都可以查。API Key 鉴权时返回这把密钥的用量与限额；登录后返回自己名下全部密钥的。别人的密钥不会出现在结果里。「一天」按环境变量 API_USAGE_TIMEZONE 的自然日（默认 Asia/Shanghai）；幂等重放与失败的转化不占额度；超限时转化接口返回 429、code = quota_exceeded。',
+        parameters: [{ name: 'days', in: 'query', schema: { type: 'integer', default: 7, minimum: 1, maximum: 90 }, description: '统计窗口的天数（含今天）；超出 1 到 90 时夹到边界，不是数字时按 7，不报错' }],
+        responses: {
+          '200': {
+            description: '密钥鉴权是 ApiKeyUsageReport，登录是 OwnedApiKeysUsageReport',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean' },
+                    data: { oneOf: [{ $ref: '#/components/schemas/ApiKeyUsageReport' }, { $ref: '#/components/schemas/OwnedApiKeysUsageReport' }] },
+                  },
+                },
+              },
+            },
+          },
+          '401': UNAUTHORIZED,
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/usage/export': {
+      get: {
+        summary: '把自己的开放 API 用量导出成 CSV',
+        operationId: 'exportApiUsage',
+        description:
+          '作用域：任何作用域都可以。API Key 鉴权导出这把密钥逐日的用量（各接口的请求数每个接口一列，没有记录的日子补 0）；登录后导出自己名下全部密钥的（每个有记录的日子一行）。UTF-8 带 BOM、CRLF 换行，Excel 可以直接打开；以 = + - @ 开头的文本前面补了单引号，不会被表格软件当成公式。额度用到提醒阈值（默认 80% 与 100%，环境变量 API_USAGE_QUOTA_ALERT_THRESHOLDS）时，会给密钥的主人发站内通知与邮件。',
+        parameters: [{ name: 'days', in: 'query', schema: { type: 'integer', default: 7, minimum: 1, maximum: 90 }, description: '导出的天数（含今天）；超出 1 到 90 时夹到边界，不报错' }],
+        responses: {
+          '200': {
+            description: 'CSV 文本，响应头 Content-Disposition 带文件名 autobom-api-usage-<scope>-<days>d.csv',
+            content: { 'text/csv': { schema: { type: 'string' } } },
+          },
+          '401': UNAUTHORIZED,
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/convert': {
+      post: {
+        summary: 'Headless JSON BOM 后台自动转化（支持无状态实时匹配或落库持久化 + Idempotency-Key 幂等去重）',
+        operationId: 'convertBomHeadless',
+        parameters: [{ name: 'Idempotency-Key', in: 'header', schema: { type: 'string', maxLength: 200 }, description: '落库模式下的幂等去重键' }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['rows'],
+                properties: {
+                  customerId: { type: 'string', description: '与 customerCode 二选一' },
+                  customerCode: { type: 'string', description: '与 customerId 二选一' },
+                  versionLabel: { type: 'string', maxLength: 200 },
+                  matchingProfileId: { type: 'string', nullable: true },
+                  topK: { type: 'integer', minimum: 1, maximum: 10, default: 3 },
+                  persist: { type: 'boolean', default: false, description: '为 true 时落库（另需 boms:write）；幂等重放与首次落库的区别看 data.idempotentReplay' },
+                  rows: { type: 'array', maxItems: 500, items: { $ref: '#/components/schemas/HeadlessBomRow' }, description: '超过 500 行回 413，改用 /convert/async 或 /boms/import' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: '实时转化结果，或幂等重放返回既有的落库结果' },
+          '201': { description: '落库转化完成（首次）' },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少作用域（persist: false 要 boms:read，persist: true 要 boms:write）、绑定账号（登录账号）没有对应的权限点，或客户不在密钥（账号）的客户范围内'),
+          '404': failure('customerId 或 customerCode 对应的客户不存在'),
+          '413': failure('超过 500 行：请改用 POST /convert/async（JSON 行）或 POST /boms/import（Excel 文件）'),
+          '422': failure('请求体不是合法的 JSON，或字段不合法（rows 至少 1 行；customerId 与 customerCode 至少给一个；qty 是数字；topK 在 1 到 10 之间）；details.fieldErrors 里有逐字段的错误。rows 里的行号（rowNo）重复也是 422'),
+          '429': CONVERSION_QUOTA_RESPONSE,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/convert/async': {
+      post: {
+        summary:
+          'Headless 异步 JSON BOM 转化（单次最多 10000 行；受理后由后台跑与 Excel 上传相同的流水线：暂存 → 匹配 → 自动导出 → 复核队列，并发出站 Webhook bom.import.completed）',
+        operationId: 'convertBomAsync',
+        parameters: [
+          {
+            name: 'Idempotency-Key',
+            in: 'header',
+            schema: { type: 'string', maxLength: 200 },
+            description:
+              '幂等键：同一客户下同一个键（不论内容是否变化）只受理一次，重复请求返回 200 与既有任务；不带时按请求内容去重；内容与既有任务完全相同（同一客户、同一 versionLabel、同样的行）时即使换了键也返回既有任务——要用相同内容重新转化请换 versionLabel',
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['rows'],
+                properties: {
+                  customerId: { type: 'string', description: '与 customerCode 二选一' },
+                  customerCode: { type: 'string', description: '与 customerId 二选一' },
+                  versionLabel: { type: 'string', maxLength: 200, description: 'BOM 版本标识；缺省为 API-BOM-<日期>' },
+                  conversionProfileId: { type: 'string', nullable: true, description: '转化方案（整套串联的导入 / 匹配 / 导出配置）' },
+                  matchingProfileId: { type: 'string', nullable: true },
+                  exportTemplateId: { type: 'string', nullable: true },
+                  projectId: { type: 'string', nullable: true, description: '归属项目，必须属于该客户' },
+                  carryOverFromBomId: {
+                    type: 'string',
+                    nullable: true,
+                    description: '换版沿用的基准 BOM：匹配完成后自动沿用其中未变化行的人工确认结论（需要 bom.review 权限，且系统设置未关闭自动沿用）',
+                  },
+                  rows: { type: 'array', minItems: 1, maxItems: 10000, items: { $ref: '#/components/schemas/HeadlessBomRow' } },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '202': {
+            description: '已受理：返回 jobId、statusUrl、行数与不参与匹配的行号（invalidRows）；轮询 GET /jobs/{jobId} 或订阅 bom.import.completed',
+          },
+          '200': { description: '重复请求：duplicate = true，返回既有任务（jobId、jobStatus）及其结果 BOM（如有）' },
+          '400': failure('请求体不是合法的 JSON'),
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 boms:write 作用域、绑定账号（登录账号）没有「BOM：上传转化」权限点、客户不在范围内，或无权沿用旧版结论（要「人工确认」权限）'),
+          '404': failure('customerId 或 customerCode 对应的客户不存在'),
+          '413': failure('超过行数或请求体大小限制'),
+          '422': failure('行都缺少可匹配字段、行号（rowNo）重复、项目 / 方案不存在或不属于该客户、系统设置关闭了自动沿用'),
+          '429': CONVERSION_QUOTA_RESPONSE,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/materials/match': {
+      post: {
+        summary: '单条或批量元器件实时标准化推荐（直查全量 7.3 万+ 物料库）',
+        operationId: 'matchMaterialsBatch',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['items'],
+                properties: {
+                  topK: { type: 'integer', minimum: 1, maximum: 10, description: '每条输入返回的候选数，默认 5' },
+                  items: {
+                    type: 'array',
+                    minItems: 1,
+                    maxItems: 100,
+                    description: '一次最多 100 条，超过回 413',
+                    items: {
+                      type: 'object',
+                      properties: {
+                        refdes: { type: 'string' },
+                        manufacturerPN: { type: 'string' },
+                        customerPartNumber: { type: 'string', description: '没给 manufacturerPN 时用它去查' },
+                        description: { type: 'string' },
+                        packageRaw: { type: 'string' },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: '每条输入的 Top-K 标准化物料候选' },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 materials:read 作用域，或绑定账号（登录账号）没有「物料：查看」权限点'),
+          '413': failure('一次最多 100 条元器件'),
+          '422': failure('请求体不是合法的 JSON，或字段不合法（items 要有 1 到 100 条、topK 在 1 到 10 之间）；details.fieldErrors 里有逐字段的错误'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/boms/{id}/export': {
+      get: {
+        summary: '按指定国际标准格式导出 BOM 标准化结果（json / odoo_json / odoo_csv）',
+        operationId: 'exportBomFormat',
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+          { name: 'format', in: 'query', schema: { type: 'string', enum: ['json', 'odoo_json', 'odoo_csv'], default: 'json' }, description: '不认识的值按 json 处理，不报错' },
+        ],
+        responses: {
+          '200': { description: '标准化结果 JSON 或 Odoo 导入 CSV' },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 boms:read 作用域，或绑定账号（登录账号）没有「BOM：查看」权限点'),
+          '404': failure('BOM 不存在或无权访问（格式不对的 ID 也按不存在回）'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/jobs/{id}': {
+      get: {
+        summary: '查询异步导入 / 转化任务的进度与结果（Excel 上传与异步 JSON 转化共用；inputFormat 区分 excel / json）',
+        operationId: 'getJobStatus',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        responses: {
+          '200': {
+            description: '任务状态、来源格式与版本标识；完成后 data.result 是结果摘要，data.autoSync 是转化完成后外部自动联动结果（如有），bomFileId 可直接用于导出接口',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean' },
+                    data: {
+                      type: 'object',
+                      properties: {
+                        id: { type: 'string', format: 'uuid' },
+                        jobType: { type: 'string' },
+                        status: { type: 'string', enum: ['queued', 'running', 'completed', 'failed', 'cancelled', 'skipped'] },
+                        bomFileId: { type: 'string', format: 'uuid', nullable: true },
+                        bomStatus: { type: 'string', nullable: true },
+                        inputFormat: { type: 'string', nullable: true },
+                        versionLabel: { type: 'string', nullable: true },
+                        result: { $ref: '#/components/schemas/JobResult' },
+                        autoSync: { $ref: '#/components/schemas/AutoSyncSummary' },
+                        updatedAt: { type: 'string', format: 'date-time' },
+                        createdAt: { type: 'string', format: 'date-time' },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 boms:read 作用域，或绑定账号（登录账号）没有「BOM：查看」权限点'),
+          '404': failure('任务不存在或无权查看（格式不对的 ID 也按不存在回）'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/jobs/{id}/retry-auto-sync': {
+      post: {
+        summary: '重试导入任务中失败的外部自动联动连接（保留已成功目标，仅重跑失败连接）',
+        operationId: 'retryJobAutoSync',
+        description:
+          '作用域：deliveries:write（会话鉴权要求 bom.export 权限）。以当前调用者身份重新执行上次自动联动中失败的连接（可传 connectionIds 指定子集），保留已经成功的连接结果，写回任务 autoSync 摘要并留审计。',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        requestBody: {
+          required: false,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  connectionIds: {
+                    type: 'array',
+                    maxItems: 50,
+                    items: { type: 'string' },
+                    description: '可选：仅重试指定的失败连接 ID 列表（最多 50 个）；省略则重试全部失败连接',
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: '重试完成，返回 retriedCount 与更新后的 autoSync summary' },
+          '400': failure('请求体不是合法的 JSON'),
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 deliveries:write 作用域，或绑定账号（登录账号）没有「BOM：导出」权限点'),
+          '404': failure('任务或关联 BOM 不存在或无权访问'),
+          '409': failure('这份 BOM 正在执行另一个后台任务：等锁 15 秒仍未拿到'),
+          '422': failure('请求体不合法（connectionIds 最多 50 个）；任务未完成、没有关联 BOM、没有失败的自动联动记录，或指定的连接里没有需要重试的失败记录'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/integrations/odoo/convert-bom': {
+      post: {
+        summary:
+          'Odoo PLM mrp.bom 一步式后台转化（接收 Odoo JSON，输出 Odoo mrp.bom + product.product 标准化载荷，可选 JSON-RPC 回写；单次最多 500 行）',
+        operationId: 'convertOdooBom',
+        description:
+          '作用域：只转化需要 boms:read；persist 或 pushBack 需要 boms:write；pushBack 把 BOM 内容写出站到 Odoo，另需 deliveries:write，并且必须给 connectionId。同步转化要在请求里等匹配跑完，单次最多 500 行；行数更多时用 /integrations/odoo/convert-bom/async。',
+        parameters: [{ name: 'Idempotency-Key', in: 'header', schema: { type: 'string', maxLength: 200 }, description: '落库（persist 或 pushBack）时的幂等去重键，口径同 POST /convert 的 persist: true' }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['bom'],
+                properties: {
+                  customerId: { type: 'string', description: '与 customerCode 二选一' },
+                  customerCode: { type: 'string', description: '与 customerId 二选一' },
+                  matchingProfileId: { type: 'string', nullable: true },
+                  persist: { type: 'boolean', default: false, description: '为 true 时落库（另需 boms:write）；pushBack 时一定落库' },
+                  pushBack: { type: 'boolean', default: false, description: '为 true 时转化完成后把结果推送到 connectionId 指定的 Odoo 连接（必须同时给 connectionId；另需 deliveries:write）' },
+                  connectionId: { type: 'string', description: 'pushBack 的目标 Odoo 连接 ID' },
+                  bom: { $ref: '#/components/schemas/OdooBomInput' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Odoo 标准化 BOM 载荷与可选回写结果' },
+          '401': failure('没有带 API 密钥，也没有登录会话；密钥无效、已吊销、已过期，或绑定的账号已停用。pushBack 时 Odoo 拒绝了连接的凭据（db / username / API Key）也是 401'),
+          '403': failure('缺少作用域（只转化要 boms:read，persist 要 boms:write，pushBack 要 boms:write 与 deliveries:write）、绑定账号（登录账号）没有对应的权限点，或客户、连接不在允许的范围内'),
+          '404': failure('customerId 或 customerCode 对应的客户不存在，或 pushBack 指定的 Odoo 连接不存在'),
+          '413': failure('行数超过同步接口的 500 行上限：改用 /integrations/odoo/convert-bom/async'),
+          '422': failure('请求体不是合法的 JSON 或参数不合法（customerId 与 customerCode 至少给一个；lines 不能为空；type 只能是 normal 或 phantom；开了 pushBack 没给 connectionId；行号重复）；连接已停用或类型不是 Odoo，或连接缺少 config.db / config.username'),
+          '429': CONVERSION_QUOTA_RESPONSE,
+          '500': INTERNAL_ERROR,
+          '502': failure('pushBack 调用 Odoo 失败或没有应答（域名解析不了、连不上、超时）：code = upstream_error'),
+        },
+      },
+    },
+    '/integrations/odoo/convert-bom/async': {
+      post: {
+        summary:
+          'Odoo PLM mrp.bom 异步转化（入参同 convert-bom，单次最多 10000 行；受理后由后台跑与 Excel 上传相同的流水线，返回 202 与任务地址，支持完成后自动回写 Odoo）',
+        operationId: 'convertOdooBomAsync',
+        description:
+          '作用域：boms:write（行一定落库）；开启 pushBack 时另需 deliveries:write 且必须提供 connectionId（任务完成后自动经事务外箱推送到该 Odoo 连接）。Odoo 的 line_id 作为 externalLineId 随行保存：任务完成后取 GET /boms/{bomFileId}/export?format=odoo_json，就是与 convert-bom 的 odooBom 同形状的结果（products_to_upsert / bom_line_ids / summary）。幂等与去重同 /convert/async。',
+        parameters: [
+          {
+            name: 'Idempotency-Key',
+            in: 'header',
+            schema: { type: 'string', maxLength: 200 },
+            description: '幂等键：同一客户下同一个键（不论内容是否变化）只受理一次，重复请求返回 200 与既有任务',
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['bom'],
+                properties: {
+                  customerId: { type: 'string', description: '与 customerCode 二选一' },
+                  customerCode: { type: 'string', description: '与 customerId 二选一' },
+                  matchingProfileId: { type: 'string', nullable: true },
+                  pushBack: { type: 'boolean', default: false, description: '为 true 时转化完成后自动推送到 connectionId 指定的 Odoo 连接（需 deliveries:write）' },
+                  connectionId: { type: 'string', nullable: true, description: '开启 pushBack 时必填：目标 Odoo 连接 ID' },
+                  bom: { $ref: '#/components/schemas/OdooBomInput' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '202': {
+            description:
+              '已受理：返回 jobId、statusUrl、行数与不参与匹配的行号（invalidRows）；轮询 GET /jobs/{jobId}（完成后可看 result 与 autoSync）并可取 exportUrl（Odoo JSON）',
+          },
+          '200': { description: '重复请求：duplicate = true，返回既有任务（jobId、jobStatus）及其结果 BOM（如有）' },
+          '400': failure('请求体不是合法的 JSON'),
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 boms:write（或 pushBack 时的 deliveries:write）作用域，或没有相应权限'),
+          '404': failure('customerId 或 customerCode 对应的客户不存在，或 pushBack 指定的 Odoo 连接不存在'),
+          '413': failure('超过行数或请求体大小限制'),
+          '422': failure('请求体字段不合法（开了 pushBack 没给 connectionId）、行都缺少可匹配字段、pushBack 指向已停用或类型不对的连接、连接限定了别的客户，或匹配方案不存在'),
+          '429': CONVERSION_QUOTA_RESPONSE,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/integrations/odoo/push': {
+      post: {
+        summary: '通过 Odoo JSON-RPC 2.0 将已转化 BOM 同步至 Odoo PLM（mrp.bom + product.template + product.product）',
+        operationId: 'pushBomToOdoo',
+        description:
+          '按连接幂等：同一份 BOM 第一次推送新建成品模板、子件与 mrp.bom（action=created）；再次推送原地更新 mrp.bom 的行（action=updated），不会在 Odoo 里产生重复 BOM。子件按 Odoo 17 / 18 的合法取值 consu 建立；未匹配的行没有物料，不写入 Odoo。',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['connectionId', 'bomFileId'],
+                properties: {
+                  connectionId: { type: 'string', description: '外部连接（类型为 Odoo）的 ID' },
+                  bomFileId: { type: 'string', format: 'uuid', description: '已转化完成的 BOM' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'action（created / updated）、Odoo 记录 ID 与追溯链接' },
+          '401': failure('没有带 API 密钥，也没有登录会话；密钥无效、已吊销、已过期，或绑定的账号已停用。Odoo 拒绝了连接的凭据（db / username / API Key）也是 401'),
+          '403': failure('缺少 deliveries:write 作用域，或绑定账号（登录账号）没有「BOM：导出」权限点'),
+          '404': failure('连接或 BOM 不存在（或无权访问）'),
+          '422': failure('请求体不合法（connectionId 与 bomFileId 必填）；连接已停用或类型不是 Odoo；连接缺少 config.db / config.username，或凭据的环境变量没有设置；BOM 没有产品编码'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+          '502': failure('调用 Odoo 失败或没有应答（域名解析不了、连不上、超时）：code = upstream_error'),
+        },
+      },
+    },
+    '/integrations/odoo/eco-diff': {
+      post: {
+        summary: '生成两版 BOM 之间的 Odoo mrp.eco 工程变更差异明细',
+        operationId: 'buildOdooEcoDiff',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['baseBomId', 'targetBomId'],
+                properties: {
+                  baseBomId: { type: 'string', format: 'uuid', description: '基准版本' },
+                  targetBomId: { type: 'string', format: 'uuid', description: '目标版本；两份必须是同一个客户的不同 BOM' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'ECO 变更明细（add / remove / update / refdes_move）' },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 boms:read 作用域，或绑定账号（登录账号）没有「BOM：查看」权限点'),
+          '404': failure('基准或目标 BOM 不存在或无权访问'),
+          '422': failure('请求体不合法（两个 ID 都要给）；两份是同一份 BOM，或不属于同一个客户'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/integrations/jira/issues': {
+      post: {
+        summary: '从 BOM 未匹配与待补库异常创建或更新 Jira 工程工单（REST v3 ADF）',
+        operationId: 'createJiraIssueForBom',
+        description:
+          '按连接幂等：同一份 BOM 已有未关闭工单时原地更新标题与正文（200，action=updated），没有或远端已关闭时新建（201，action=created）。需要 deliveries:write 作用域。',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['connectionId', 'bomFileId'],
+                properties: {
+                  connectionId: { type: 'string', description: '外部连接（类型为 Jira）的 ID' },
+                  bomFileId: { type: 'string', format: 'uuid' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: '更新了已有工单，返回工单编号与 action=updated' },
+          '201': { description: '新建了工单，返回工单编号与 action=created' },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 deliveries:write 作用域，或绑定账号（登录账号）没有「BOM：导出」权限点'),
+          '404': failure('连接或 BOM 不存在（或无权访问）'),
+          '422': failure('请求体不合法（connectionId 与 bomFileId 必填）；连接已停用或类型不是 Jira，或凭据的环境变量没有设置'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+          '502': failure('调用 Jira 失败或没有应答（域名解析不了、连不上、超时）：code = upstream_error'),
+        },
+      },
+    },
+    '/integrations/jira/webhook': {
+      post: {
+        summary: '接收 Jira 状态变更入站 Webhook（支持 HMAC-SHA256 / Token 验签）并同步外部追溯状态',
+        operationId: 'receiveJiraWebhook',
+        security: [],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['issue'],
+                properties: {
+                  webhookEvent: { type: 'string' },
+                  issue: {
+                    type: 'object',
+                    required: ['key'],
+                    properties: {
+                      key: { type: 'string' },
+                      fields: { type: 'object', properties: { status: { type: 'object', properties: { name: { type: 'string' } } }, summary: { type: 'string' } } },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: '已处理并更新关联追溯记录' },
+          '400': failure('请求体不是合法的 JSON，或载荷里没有 issue.key'),
+          '401': failure('设了环境变量 JIRA_WEBHOOK_SECRET 时，请求头 X-Hub-Signature 的签名或 X-Jira-Webhook-Token 的令牌校验失败'),
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/integrations/confluence/publish': {
+      post: {
+        summary: '将 BOM 转化交付报告与 ECO 差异发布或增量更新至 Confluence 知识库（REST v2 Storage XHTML）',
+        operationId: 'publishConfluenceReport',
+        description:
+          '按连接幂等：首次发布新建页面（201，action=created），再次发布原地更新并把版本号加一（200，action=updated）。需要 deliveries:write 作用域。',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['connectionId', 'bomFileId'],
+                properties: {
+                  connectionId: { type: 'string', description: '外部连接（类型为 Confluence）的 ID' },
+                  bomFileId: { type: 'string', format: 'uuid' },
+                  compareBaseBomId: { type: 'string', format: 'uuid', description: '可选：带上与这份基准 BOM 的 ECO 差异；两份必须是同一个客户的不同 BOM' },
+                  title: { type: 'string', maxLength: 255 },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: '已更新：Confluence 页面 ID、版本号、链接与 action=updated' },
+          '201': { description: '已新建：Confluence 页面 ID、版本号、链接与 action=created' },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 deliveries:write 作用域，或绑定账号（登录账号）没有「BOM：导出」权限点'),
+          '404': failure('连接、BOM 或 compareBaseBomId 指向的基准 BOM 不存在（或无权访问）'),
+          '422': failure('请求体不合法（connectionId 与 bomFileId 必填、title 最长 255）；compareBaseBomId 与 bomFileId 是同一份 BOM 或不属于同一个客户；连接已停用或类型不是 Confluence，或凭据的环境变量没有设置'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+          '502': failure('调用 Confluence 失败或没有应答（域名解析不了、连不上、超时）：code = upstream_error'),
+        },
+      },
+    },
+    '/integrations/sync-all': {
+      post: {
+        summary: '一键全链路：把 BOM 依次同步到该客户全部启用的 Odoo / Jira / Confluence 连接，逐项返回结果（单个失败不中断其余连接）',
+        operationId: 'syncBomToAllExternalSystems',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['bomFileId'],
+                properties: { bomFileId: { type: 'string', description: '已转化完成的 BOM 文件 ID' } },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: '逐连接结果汇总（total / succeeded / failed / results）；单个连接的失败在 results[].error 里，不改变状态码' },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 deliveries:write 作用域，或绑定账号（登录账号）没有「BOM：导出」权限点'),
+          '404': failure('BOM 不存在或无权访问'),
+          '422': failure('请求体不是合法的 JSON，或没有给 bomFileId'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+  },
+})

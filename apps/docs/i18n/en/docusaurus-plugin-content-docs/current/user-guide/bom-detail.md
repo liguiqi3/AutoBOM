@@ -1,0 +1,155 @@
+---
+title: BOM Detail and Manual Review
+description: The info bar, toolbar and six tabs of the BOM detail page, the five row-level review actions, bulk confirmation, re-running, re-parsing and export, delivery packages, the external system sync bar, the lifecycle bar, and sub-BOMs (multi-level BOMs)
+sidebar_position: 5
+---
+
+import { AppLink } from '@site/src/components/AppLink';
+
+The BOM detail page is where engineers spend the most time. You see what each row was parsed into, which material the system recommended and why, and then you make the call.
+
+## Info bar {#infobar}
+
+One line at the top of the page gives an overview of the whole file: status, customer, number of rows, match rate, number of rows to review, rule version used and match mode. The statistics here **cover the entire file** and are not affected by the current page or filters. For a BOM whose matching has finished, three items of its review plan follow as well: **Assignee** ("Unclaimed" when nobody has it), **Due** (red when overdue, "No deadline" when there is none, the completion time once completed) and **Priority**; see the [review queue](/user-guide/review-queue) for what they mean.
+
+## Toolbar {#toolbar}
+
+| Button | What it does | Who can use it |
+| --- | --- | --- |
+| Re-run matching | Regenerates all candidates with the currently published rule version | All users who can access this BOM |
+| Re-parse | Rebuilds the rows from the source file, reusing the previous arrangement, match mode and import profile, and carries the sub-BOM references on the rows over to the new BOM | Same as above |
+| Confirm all top candidates | Confirms every matched row that has no decision yet with its first candidate in one click. The button shows the number of rows | Everyone except auditors |
+| Generate export | Generates the conversion result file asynchronously. While rows are still open it first warns that N rows are open; the export you confirm is then a draft | Same as above |
+| Download result | Downloads the most recently generated result; one exported while rows were open carries a "Draft" mark | Same as above |
+| Job detail | Jumps to the import job that produced this BOM | Same as above |
+| Claim / Release / Assign / Triage | The same as the buttons of the same name on the review queue page: take it for yourself, put it back, hand it to someone else, set the priority and due date | Claim and Release: "Review: claim"; Assign: "Review: assign"; Triage: "Review: triage" |
+| Review workbench | Opens the [review workbench](/user-guide/review-workbench) to make the decisions for this BOM row by row | Anyone who can access the BOM |
+| Review queue | Back to the queue for the next BOM | Anyone holding "BOM: view" |
+| Generate delivery package | Generates the three-sheet delivery workbook and adds it to the delivery ledger | "BOM: export"; see [Reports and the delivery ledger](/user-guide/deliveries-reports) |
+| Compare versions | Pick a baseline and a target version, compare them and carry decisions over | "BOM: view" (carrying over also needs "BOM: manual review"); see [Version compare](#version-compare) |
+| Merge BOMs | Merges several BOMs of the same customer into one new BOM | "BOM: upload and convert"; see [Lifecycle states, freeze, merge and split](#lifecycle-merge-split) |
+
+There is also an **external system integration bar** (shown when the customer has Odoo / Jira / Confluence connections): the sync buttons, "Sync all" and the traceability badges. The labels of the toolbar, "Generate delivery package" included, and of this bar follow the interface language. How connections are configured, and how the automatic sync and the retry of failures work, is in [External system sync](/user-guide/integrations).
+
+## Tabs {#tabs}
+
+When you arrive through a row link from the [truth-table check](/user-guide/deliveries-reports#truth-check) of the reports page or from a pre-publish simulation, the page turns to the page that holds the row and highlights it: rows with candidates open on the "Candidates" tab, rows without one stay on "Raw rows". The highlight goes away after you page or filter.
+
+### Raw rows {#tab-raw}
+
+One component per row: row number, reference designator, customer PN, manufacturer PN, description and quantity. The "Status / Actions" column on the right stays visible while the table scrolls horizontally. You can filter by status and search by keyword (reference designator, part number, description, row number), and filtered results can be reached directly through the URL.
+
+### Normalized {#tab-normalized}
+
+The structured data the system parsed from each row: the normalized part number, parameters such as resistance, capacitance and inductance, package, the recognized device type, and hints from the parsing process. When you troubleshoot "why did this not match", look here first.
+
+### Candidates {#tab-candidates}
+
+A compact table grouped by BOM row. The row header shows the requirement and the number of candidates, and below it each candidate has one line with the material code, name, manufacturer PN, score and **match basis** (an exact PN hit, parameters, package, a classification rule or the truth table). On each row you can "Confirm" a candidate directly.
+
+### Reviews {#tab-reviews}
+
+The review records of each row on the current page: action, selected material, reviewer and comment. Review records are **append-only**. Repeated reviews of the same row are all kept, and the latest decision determines the row status.
+
+### Timeline {#tab-timeline}
+
+Brings events such as upload, parsing, matching, export, manual review and re-runs together into one stream, newest first.
+
+### Audit {#tab-audit}
+
+The audit log related to this BOM. **It is shown only to administrators, Material Engineers and auditors**. Regular users cannot see this tab.
+
+## Row-level review {#row-actions}
+
+| Action | Result | When to use it |
+| --- | --- | --- |
+| Confirm | The row becomes "Confirmed", and the selected candidate is marked as selected | The candidates include the right material |
+| Reject | The row becomes "Rejected", and all candidates for the row are marked as rejected | None of the candidates is right. Leave it unprocessed for now |
+| Hold | The row goes back to "Needs review" | You are not sure yet and want to set it aside, then come back to it later under the "Needs review" filter |
+| Ignore | The row becomes "Ignored" | This row does not need conversion (for example structural parts or test points) |
+| Bind | The row becomes "Confirmed", and the material is the one you picked manually | There is no candidate, or none of the candidates is right but you know the correct material |
+
+"Bind" opens an inline panel. Type the first few characters of a material code, name or manufacturer PN, and the system gives search suggestions. Click one to bind it.
+
+:::tip The limits of bulk confirmation
+"Confirm all top candidates" only handles rows that **have no manual decision yet**. Rows you have already put on hold, rejected or ignored are not changed by it. Two kinds of rows are left even without a decision, and the page reports how many of each remain: substitute rows when the customer requires review attention; and rows whose top candidate is tied (same score, different spec - the system does not choose for you). Click "Show tied rows" in the notice to open the ["Tied" view of the review workbench](/user-guide/review-workbench#tied) and pick one row by row.
+:::
+
+## Re-run matching {#rerun}
+
+After rules are updated, you can re-run matching to make the new rules take effect. A re-run creates a new matching run, and all previous runs and candidates are kept. Previous manual decisions are reused as follows:
+
+- **Rows whose candidates did not change** keep their previous decision (confirmed rows stay confirmed, and rejected and ignored rows are kept as well). Rows that had no candidates in either round are kept the same way, so manually bound materials are not lost.
+- **Rows whose candidates changed** need to be reviewed again and go back to the "Matched" status.
+
+While a re-run is in progress, the status on the page is "Matching", and you cannot start another re-run.
+
+## Re-parse {#reparse}
+
+Use this when the source file itself has a problem (for example the headers were configured wrongly). Re-parse **creates a new import job** and rebuilds the rows from the source file, reusing the arrangement, match mode and import profile from the previous upload, so you do not have to fill them in again. Rows that already have a manual decision need to be reviewed again after re-parsing.
+
+The new BOM is a separate document and the original is left unchanged. The sub-BOM references on the rows of the original are carried over to the same row (same worksheet and row number) of the new BOM; the rows that were not carried over are listed with the reason on the detail page of this import job, see [Sub-BOMs (multi-level BOMs)](#sub-bom).
+
+## Export {#export}
+
+After you click "Generate export", the background queue generates the conversion result. When it is done, "Download result" appears. The result file can be downloaded repeatedly, and every run and every review has a record you can check. Sheet names, column headers and generated values (statuses, confidence grades, unmatched reasons, candidate sources, manual review outcomes and match reason summaries) follow the current interface language by default, or you can pick any of the six languages in the "Export language" dropdown; BOM data itself (designators, quantities, material names) stays unchanged.
+
+When the customer has "Second-person approval before delivery" enabled, the **four-eyes approval bar** also appears at the top of this page (supporting request, approve, and reject; see [Review workbench - Four-eyes approval](/user-guide/review-workbench#approval)). Until approved, "Generate export" is disabled (the API returns 403) and downloading the conversion result is blocked; any later decision change automatically invalidates the approval.
+
+The workbook has two sheets: **BOM conversion result** (the original layout) and **Manual review results** - for every row its status, the confirmed material, the source (candidate / manual binding), the reviewer, the review time and the notes. While rows are still open the export is a draft: the sheet says at the end how many rows were open, and the download button carries a "Draft" mark.
+
+### Custom export templates {#export-templates}
+
+When customers or target ERP / MES systems need custom headers and multiple worksheets, open "Rules → <AppLink to="/export-templates">Export templates</AppLink>" from the sidebar to use the visual designer (no hand-written JSON):
+
+- **Ready-to-use presets**: start from three presets ("ERP Clean Delivery BOM", "Engineering Multi-Candidate Review", "Legacy 30-Column + Clean Sheet") and add, reorder, or remove columns freely.
+- **Flexible field bindings**: 38 data sources covering BOM line fields, any raw BOM column, normalized parameters, smart resolved materials (manual confirmation first, falling back to rank-1 candidate), ranked candidates, extra material parameters, BOM metadata, constants, and template expressions, with optional per-column fallback, default value, width, and alignment.
+- **Multi-sheet and row filtering**: four row modes ("One row per BOM line", "Expand candidates per row", "Unmatched / open rows only", and "Summary statistics"), status exclusions (such as skipping ignored DNP lines), custom sorting, freeze header / auto-filter / zebra stripes, and toggles to include the legacy 30-column sheet or manual review sheet.
+- **Live preview and per-export selection**: preview the rendered filename and first 25 rows on either built-in sample data or any real BOM in your scope; pick a template next to "Generate export" on both the BOM detail page and the review workbench (when omitted, resolution falls back through customer default → global default → legacy 30-column layout).
+
+Once a row has a decision you can **reopen** it from the "Raw rows" tab: the row goes back to open ("Matched" when it has candidates, "Needs review" when it has none), the confirmation marks on its candidates are cleared, and the earlier review records remain. Decisions cannot be made while the BOM is being re-matched - wait for matching to finish.
+
+## Comparing revisions and carrying decisions over {#version-compare}
+
+When a customer sends a new BOM revision, the whole file does not need to be reviewed again. Open **"Compare revisions"** in the BOM detail toolbar (or **"Compare latest 2"** on a project detail page) to reach `/bom/compare`, then pick the **baseline revision (old)** and the **target revision (new)** of the same customer:
+
+- **Five diff kinds**: every line is classified as "Unchanged", "Refdes moved" (same specification and quantity, only the refdes set changed; added and removed refdes are listed), "Changed" (same refdes but a different part number / description / package / quantity / layer, listed field by field with before and after values), "Added" or "Removed". Refdes strings accept comma or space separators and ranges such as `R1-R4`; comparison ignores case and extra whitespace. Lines without refdes on both sides are aligned by customer or manufacturer part number; the same part number on two lines whose refdes do not overlap counts as "one removed, one added".
+- **Carry-over eligible rows**: a row is eligible when the baseline has a human decision, the target row is still open, and the line is completely unchanged. "Refdes moved" rows are excluded by default and only counted after ticking "Also include refdes-moved rows". Changed and added rows always need a fresh review.
+- **One-click carry-over**: after confirming, the baseline decision (confirm candidate / manual bind / reject all / mark pending / ignore) is written onto the matching target row with the note `Carried over from <baseline file>`. Review records are append-only, so target rows that already have a decision are never overwritten; when the material confirmed on the baseline no longer appears among the target candidates, the decision degrades to a manual binding of that material so it is not lost. Carry-over is refused while the target is being parsed or matched.
+- **Automatic carry-over on upload**: on the "Upload BOM" page, select a project and tick the carry-over option; after matching finishes, unchanged rows inherit the decisions of the most recent completed BOM of that project at upload time (completely unchanged rows only).
+- "Reopen" is not a decision and is never carried over. Carry-over requires the "Manual review" permission and is limited to your customer scope; viewing the comparison requires "BOM: view".
+
+## Lifecycle states, freeze, merge and split {#lifecycle-merge-split}
+
+A **lifecycle bar** at the top of the BOM detail page derives the current stage from parsing, review progress, four-eyes approval, and delivery/archive state: **Converting → Pending review → In review → Pending approval → Ready to deliver → Delivered → Archived** (or **Failed** when parsing/matching fails).
+
+- **Transitions and freeze** (requires the "BOM: lifecycle & freeze" permission, granted to administrators and Material Engineers by default):
+  - **Mark delivered**: available once all rows are reviewed and (if required by the customer) four-eyes approval is approved; puts the BOM under a read-only lock.
+  - **Reopen delivery**: returns a delivered BOM to active status; requires a written reason.
+  - **Freeze / Unfreeze**: pauses all mutating actions on a BOM (review decisions, carry-over, queue triage/claim/assign, approval, comments, re-run matching, and re-parse) while keeping viewing and exporting available.
+  - **Archive / Unarchive**: removes the BOM from active review and approval queues in read-only mode; unarchiving restores the derived active stage.
+  - Every transition is appended to the immutable `bom-status-transitions` log and appears in both the lifecycle bar's "Transition history" drawer and the "Timeline" tab.
+- **Non-destructive row split** (requires "BOM: upload and convert"): select any rows in the "Raw rows" tab, provide a version label, and split them into a new BOM. The source BOM and all of its rows, candidates, decisions, and approvals remain untouched; the new BOM displays a "Split from" link and stores per-row origin metadata.
+- **Merging multiple BOMs** (requires "BOM: upload and convert"): click **"Merge BOMs"** in the BOM detail toolbar or project detail page to open `/bom/merge`, select 2 to 20 ready BOMs of the same customer, and merge them into a new BOM with per-row provenance links and optional automatic matching. Merged and split BOMs cannot be re-parsed from an original file.
+
+## Sub-BOMs (multi-level BOMs) {#sub-bom}
+
+When one board uses another board (for example a line of the whole-machine BOM that says "power supply assembly"), that line can **reference** the BOM of the other board. When the quotation is built, the cost of the line is rolled up from the lines of the referenced BOM, so the parts of the sub-board need not be copied into the parent BOM by hand, and a price or part change on the sub-board does not have to be made twice.
+
+Below the title of the BOM detail page there is a **Sub-BOMs** bar: the lines of this BOM that reference a sub-BOM (line number, customer part number, reference designator, quantity, which BOM they reference and that BOM's parse status), and the lines of other BOMs that reference this one (the link lands on that line). The bar is not shown when nothing is referenced and the account cannot set references.
+
+**Setting a reference** (requires the "Data: maintain" permission, granted to System administrators and Material Engineers by default — the same permission as editing BOM rows in the admin panel):
+
+1. Each of the two drop-downs in the bar has a **search box** in front of it. Pick **a row**, then **a sub-BOM**, and click **Reference**. With nothing typed, the drop-downs list the rows on the current page and the customer's 200 most recent BOMs other than this one. With a keyword, the first searches **all rows** of this BOM (line number, reference designator, part number, description; when the keyword is a pure number, the row with that line number comes first) and the second searches **all BOMs** of the same customer (version label, project). Each lists at most the first 50 matches; the line under the drop-down says so when nothing matches, and says how many were found in all when more than 50 match. Matching ignores case, and `%` and `_` are taken literally. A row that already references a sub-BOM is marked "Already references …" in the drop-down; picking it and clicking **Reference** replaces the existing reference.
+2. To remove a reference, click **Remove** on that line.
+3. Editing the **Sub-BOM** field on the BOM row form in the admin panel works the same way; the checks are the same.
+
+**Checks** (the bar shows the reason when one fails):
+
+- The sub-BOM must belong to **the same customer**, it cannot be this BOM itself, references must not form a cycle (A references B and B references A), and there are at most **10 levels**.
+- A **frozen, delivered or archived** BOM cannot set or remove references; unfreeze, reopen the delivery or unarchive first.
+- A BOM that is referenced as a sub-BOM by some line **cannot be deleted**, and **the import it came from cannot be rolled back** (the message says how many lines reference it).
+- On merge and split, copied rows keep their reference; on a merge where the referenced BOM is itself one of the sources, the copied rows no longer reference it (its rows have been copied in as well).
+
+**When quoting**: a sub-BOM must have **finished matching**, otherwise the whole quotation is not created and the reason names the sub-BOM (see [Quoting multi-level BOMs](/user-guide/quotations#multi-level)). Re-parsing creates a new BOM (the original is left unchanged); the references on the lines are carried over to the same line (same worksheet and row number) of the new BOM after being checked again by the same rules. A reference that is not carried over has to be set again on the new BOM; the reason is on the import job detail page: the new BOM has no such line (it was skipped by a row filter of the import profile, or it did not pass validation this time); the line cannot be matched to one line of the new BOM (the new BOM has more than one line with the same worksheet and row number); carrying it over would exceed the nesting limit (deeper references were added below the sub-BOM later on); or the sub-BOM does not belong to the same customer as the line (the customer of the sub-BOM was changed afterwards). "Sub-BOM references" on the import job detail page lists how many references were carried over and, for each one that was not, the line of the original BOM and the reason. When decisions are carried over on a version upload, only the review decisions are carried over, not the references.
+

@@ -1,0 +1,167 @@
+# AutoBOM
+
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![Node.js](https://img.shields.io/badge/node.js-24.22.3%2B-339933?logo=node.js&logoColor=white)](package.json)
+[![Release](https://img.shields.io/github/v/release/liguiqi3/AutoBOM?label=release)](https://github.com/liguiqi3/AutoBOM/releases)
+
+**简体中文** ｜ [English](README.en.md)
+
+**把成批的客户 BOM，变成可追溯的标准物料清单。** 开源（Apache-2.0）、可私有化部署的 BOM 转化与候选料匹配平台：上传客户 BOM（Excel），逐行标准化（类别、参数、封装），从物料库召回候选料并打分，工程师在复核台确认，导出带颜色标注与人工确认结果的转化结果。
+
+为多客户、多批次的企业场景而建：每一步导入、匹配、复核都有记录，规则带版本，候选与人工确认只追加不覆盖；可以部署在企业内网，数据不出企业边界。
+
+![工作台总览：待确认工作清单、最近导入与最近 BOM](docs/images/readme/overview-zh.webp)
+
+## 截图
+
+| BOM 转化（上传页，可以直接选示例文件） | 复核台（全键盘逐行处理） |
+| --- | --- |
+| ![上传页：选一份示例文件，上传前先预览解析](docs/images/readme/upload-zh.webp) | ![复核台：左边是待处理行，右边是候选与匹配依据](docs/images/readme/review-zh.webp) |
+| **BOM 详情** | **官网首页** |
+| ![BOM 详情：每一行的候选、状态与处理记录](docs/images/readme/bom-detail-zh.webp) | ![官网首页](docs/images/readme/home-zh.webp) |
+
+截图里是随仓库提供的虚构示例数据包（客户 ExampleWorks、Fernwood Instruments 与 Lakeshore Controls 的四份 BOM，在 v2.14.0 的界面上截的）；物料名称来自示例数据包里的物料库，中文示例 BOM 的描述也是中文，所以截图里有中文的数据。
+
+## 立刻试用
+
+- **在线试用**：<https://autobom.cn>（上线后开放）。试用账号 `demo@autobom.local` / `Demo@123456`：只有普通用户权限，只能看到演示客户的数据；大家共用同一份数据，不保证保留。
+- **在自己的电脑上**（几分钟）：按下面的快速开始把系统跑起来，执行 `pnpm seed:dev` 建好初始管理员并登录；想直接看带数据的效果，再执行 `pnpm seed:demo`（约 20 秒，载入随仓库提供的虚构示例数据包与试用账号）。正式使用时导入自己的规则、物料库与真值表，见文档站的[快速开始](https://liguiqi3.github.io/AutoBOM/quickstart)。
+- **示例 BOM**：仓库带一份虚构的示例数据包（`samples/`，客户、制造商、料号都是编的），「BOM 转化」页的「用示例文件试一试」里开箱就能选到四份示例 BOM，导入流程与手工上传完全一样。想换成自己的示例，把文件放进一个目录并用 `AUTOBOM_SAMPLE_BOM_DIR` 指过去。
+
+## 能做什么
+
+| 环节 | 说明 |
+| --- | --- |
+| BOM 导入 | 上传客户 BOM，行级解析与校验，原始文件与解析结果全程留档；上传前可预览解析，非标准表头用可视化导入配置解决，导入配置、匹配方案与导出模板可绑成转化方案一键套用 |
+| 标准化与匹配 | 七个来源召回候选料（真值表、PN 精确 / 别名 / 模糊、参数签名、档位、描述关键词），再按封装、分类规则与制造商偏好打分，每条候选都有可读的命中原因；匹配方案可先试跑对比再设为客户的默认 |
+| 人工复核 | 匹配完成的 BOM 进入复核队列：分诊定优先级与截止时间，领取或分派给同事，超期一眼可见；逐行确认或批量确认，确认记录只追加不覆盖；按权限点与客户范围授权 |
+| 通知与提醒 | 任务完成、复核协作、四眼审批、超期提醒、开放 API 五类通知进页头的铃铛，点开直达对应的记录；分派、超期、评论提及、审批与 API 额度提醒另发邮件，可推企业微信 / 钉钉 / 飞书；截止前 24 小时与超期后每天由后台任务提醒，不用有人盯着队列 |
+| 复核台 | 在一份 BOM 上全键盘逐行处理：↑↓ 选行、数字键确认候选、字母键驳回 / 待处理 / 忽略 / 重新打开，处理完自动跳到下一行；勾选多行批量下结论、做完可以撤销；行下可写内部备注与对客户的提问；导出带「人工确认结果」页 |
+| 换版对比与生命周期 | 两版 BOM 逐行对比，未变化行的人工结论一键沿用（或上传时自动沿用）；标记已交付、冻结、归档都有只读的状态流转记录；按行拆分与多文件合并不改动原 BOM |
+| 项目、交付与报表 | 按项目（机型）归集同一客户的多份 BOM，按客户维护偏好（首选导出模板、复核时限、优选品牌、四眼审批）；生成交付包并记入交付台账；运营、质量与人员复核绩效报表，可按计划定时发送 |
+| 成本与报价 | 价格表 / 价格条目 / 汇率批量导入，从 BOM 生成报价单（成本、加价、税、毛利与降本空间），批量报价，Excel 导出与客户版 PDF，重新计价后两次计价的逐行对比，多级 BOM 的成本按层级滚动 |
+| 物料数据治理 | 缺失字段清单、重复物料合并、类目模板与制造商主数据、物料变更申请审批 |
+| 导出 | 生成带颜色标注的转化结果，可追溯到具体的规则版本与匹配批次；自定义导出模板用可视化设计器维护 |
+| 外部系统联动 | 转化结果同步到 Odoo / Jira / Confluence，转化完成后可自动联动、失败可重试；自建系统订阅出站 Webhook（HMAC 签名）；仓库自带 Odoo 17 / 18 插件，可从 Odoo 清单发起转化 |
+| 开放 API | API 密钥调用（作用域、限流、每日转化额度、幂等），附 OpenAPI 文档与 Python / Node SDK |
+| 规则管理 | 分类规则与正则规则带版本发布，历史批次始终对应当时使用的版本；发布门禁、发布前模拟、基准与规则质量 |
+| 安全 | 两步验证、企业单点登录（OIDC）、服务端会话可随时撤销；角色由权限点与数据范围组成，新增角色不用改代码 |
+| 运维 | 健康检查、Prometheus 指标、队列运维台、集成健康看板、数据维护台（存储对账与保留期清理） |
+| 审计 | 登录、导入、匹配、复核、导出全部进入审计日志，支持按时间、操作者、对象检索，改前改后逐字段对比 |
+
+## 技术栈
+
+Next.js 16 App Router · React 19 · Payload CMS 3.94 · PostgreSQL 16 · Redis/BullMQ（六条队列）· S3 兼容对象存储（自带 RustFS）· pnpm monorepo（`apps/web` + `apps/docs` + `packages/core` + `packages/importers`，`integrations/` 下是 Odoo 插件与两套 SDK）
+
+## 快速开始
+
+```bash
+pnpm install
+docker compose up -d                       # PostgreSQL、Redis、对象存储（首次启动会建好存储桶）
+cp apps/web/.env.example apps/web/.env     # 默认值对应上面启动的服务；PAYLOAD_SECRET 必须换掉
+pnpm migrate                               # 建表
+pnpm seed:dev                              # 管理员 admin@autobom.local / AutoBOM@123456 + 角色/客户
+pnpm dev                                   # Web :3000（Payload /admin 同域可用）
+pnpm worker                                # 队列消费者（独立进程：导入、匹配、导出、报价、通知、数据维护六条队列；不启动则上传后的任务一直排队）
+```
+
+打开 <http://localhost:3000>，用上面的初始账号登录。首次使用先导入基础数据（规则、物料库、真值表）：规则库随仓库提供，物料库与真值表用自己的文件，按文档站的[快速开始](https://liguiqi3.github.io/AutoBOM/quickstart)导入，十条命令走完第一单。初始账号的口令是写在文档里的公开默认口令，只在自己的电脑上用：生产环境拒绝用它登录，部署到公网之前要先设一个自己的（见下面「生产部署」）。
+
+`pnpm migrate` 之后执行 `pnpm seed:demo` 可以建好试用账号 `demo@autobom.local` / `Demo@123456`，载入随仓库提供的虚构示例数据包（规则、837 种物料、40 条真值、三份示例 BOM，约 20 秒），并把 `json/` 下三个规则文件合并成一个已发布版本。换成自己的文件时用环境变量改位置（见「部署与运维 → 在线演示」）。它只在自己的试用库或专门的演示库里执行。
+
+需要 Node.js 24.22.3 或以上（22.x 要 22.23.5 以上、26.x 要 26.13.1 以上，与 `package.json` 的 `engines` 一致）、pnpm 10（corepack 自动安装）。无 Docker 的 Windows 机器见 [apps/web/README.local-dev.md](apps/web/README.local-dev.md)（隔离便携 PostgreSQL 方案）。
+
+**生产部署**用根目录的 `docker-compose.prod.yml`：应用以非 root 用户运行在镜像里，迁移、对象存储、健康检查都已编排好。首次初始化之前，先在 `.env.production` 里把 `AUTOBOM_ADMIN_PASSWORD` 设成自己的口令：生产环境不肯用文档里公开的默认口令——拿它登录会被拒绝，也不能把它设成任何账号的口令。没配邮件服务时注册入口自动收起，没配短信服务时登录页只有密码登录；配好之后入口自己回来。
+
+```bash
+cp .env.production.example .env.production       # 填写口令、PAYLOAD_SECRET、对外地址
+docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+```
+
+完整的配置、反向代理、升级与备份见文档站的[部署与运维](https://liguiqi3.github.io/AutoBOM/deploy/docker-compose)。环境变量模板：`apps/web/.env.example`（必需 `DATABASE_URL`/`PAYLOAD_SECRET`，缺失时启动即报错；对象存储未配置时降级到本地目录）。
+
+> 文档站（`liguiqi3.github.io/AutoBOM`）由流水线发布到 GitHub Pages；发布之前可以直接读 `apps/docs/docs/` 下的源文件。
+
+## 从程序里调用
+
+对外接口分三层：页面用的公共 API、Payload 自带的 REST、以及给程序调用的开放 API（`/api/v1`）。开放 API 用 API 密钥调用，带作用域、每分钟限流、每日转化额度与幂等键，附 OpenAPI 文档（`GET /api/v1/openapi.json`）与两套零依赖的 SDK：
+
+- Python（3.8+，仅标准库）：把 `integrations/sdk/python/autobom/` 拷进项目或加入 `PYTHONPATH`，无需 `pip install`
+- Node.js / TypeScript（仅内置 `fetch`）：把 `integrations/sdk/node/index.ts` 拷进项目，Node 22.6+ 可直接运行 `.ts`
+
+接口清单见文档站的 [API 参考](https://liguiqi3.github.io/AutoBOM/api/overview)，调用规则（认证、限流、幂等、Webhook 验签）见[开放 API 使用规范](https://liguiqi3.github.io/AutoBOM/api/open-api)。
+
+## 开源与共建
+
+AutoBOM 按 [Apache-2.0](LICENSE) 开源：商用、修改、分发都可以，可以整个部署在自己的内网里。代码之外，路线也是公开的——文档站的[「现状与路线图」](https://liguiqi3.github.io/AutoBOM/dev/status-roadmap)写着做完的、在做的与已知的缺口，做完一轮发布一个版本。
+
+| 想做的事 | 从哪里开始 |
+| --- | --- |
+| 报缺陷、提功能建议 | [Issues](https://github.com/liguiqi3/AutoBOM/issues/new/choose)（有现成的模板；带上一份去掉客户信息的 BOM 样本，定位得最快） |
+| 贡献代码、匹配规则或文档 | [CONTRIBUTING.md](CONTRIBUTING.md)：协作流程、提交规范、自检命令 |
+| 把转化能力接进自己的 PLM / ERP / MES | 开放 API、出站 Webhook 与仓库自带的 Odoo 插件；要接别的系统，欢迎在仓库里一起做 |
+| 关心接下来做什么 | 文档站的[「现状与路线图」](https://liguiqi3.github.io/AutoBOM/dev/status-roadmap)写着做完的、在做的与已知的缺口；想先要哪个能力，到 Issues 里说 |
+| 自己部署遇到问题 | 文档站的[部署与运维](https://liguiqi3.github.io/AutoBOM/deploy/docker-compose)与[常见问题](https://liguiqi3.github.io/AutoBOM/user-guide/faq) |
+| 发现安全漏洞 | 按[安全策略](SECURITY.md)私下反馈 |
+
+项目的文档与提交说明用中文（类型前缀用英文）；英文文档站与英文帮助中心是面向英文界面使用者的译本。
+
+## 持续集成与发布
+
+向 `main` 的推送与 Pull Request 会在 GitHub Actions 上跑完整检查：类型、Lint、导入器回归与架构守护、文档站与应用构建、空库迁移后的集成测试、真实对象存储上生产模式的端到端测试、Odoo 官方镜像上的插件安装与互操作、生产镜像构建与冒烟；功能分支的推送只跑质量检查与测试，只改文档的推送不触发。合并到 `main` 后由 [semantic-release](https://semantic-release.gitbook.io/) 根据提交信息自动确定版本号、更新[更新日志](docs/releases/CHANGELOG.md)并发布 GitHub Release。
+
+提交信息遵循 Conventional Commits（`feat:`、`fix:`、`docs:` …，类型前缀用英文，标题与正文用中文），详见[提交规范与自动发布](https://liguiqi3.github.io/AutoBOM/contribute/commits-releases)与[持续集成](https://liguiqi3.github.io/AutoBOM/contribute/ci)。
+
+## 常用命令
+
+```bash
+pnpm typecheck && pnpm lint                    # 交付基线
+pnpm --dir apps/web verify:fixtures            # 不依赖数据库的单元测试、导入器回归与架构守护
+pnpm --dir apps/web test:int                   # 集成测试（连同单元测试；需数据库、Redis 与对象存储）
+pnpm test:e2e                                  # 端到端（默认自己启动开发模式的应用，Worker 要另起；PLAYWRIGHT_NO_WEBSERVER=1 时对接已启动的应用）
+pnpm docs                                      # 文档站本地预览 :3001
+# 数据导入（CLI，与 Web 后台「导入任务」列表上方的数据导入面板等价：/admin/collections/import-jobs）
+# 规则库随仓库提供；物料库与真值表用自己的文件（格式见文档站的快速开始）
+pnpm import:rules -- --file ../../json/base_class.json
+pnpm import:rules -- --file ../../json/Package_All_Lib.json
+pnpm import:rules -- --file ../../json/base_patterns.json
+pnpm import:materials:fast -- --file <物料库.xlsx>
+pnpm import:truth -- --file <真值表.xlsx>
+pnpm import:bom -- --file <BOM.xlsx> --customer <客户 ID>       # 导入一份 BOM（经队列，需 Worker）
+pnpm demo:bom -- --file <BOM.xlsx> --customer <客户编码>        # 全链路直跑（无需 Redis）
+pnpm fixture:batch                                             # 历史样本批量回归（维护者的私有样本，清单 test_bom/fixture-batch.json）
+pnpm --dir apps/web samples:build                              # 重新生成虚构示例数据包（改了生成器之后跑，见 samples/README.md）
+```
+
+## 文档
+
+| 文档 | 内容 |
+| --- | --- |
+| [文档站](https://liguiqi3.github.io/AutoBOM/) | 用户手册、API 参考与开放 API 使用规范、架构与数据模型、部署运维、参与贡献（源文件在 `apps/docs/docs/`，英文在 `apps/docs/i18n/en/`） |
+| [docs/文档规范.md](docs/文档规范.md) | 文档规范：语言、各类文档的分工、写法、术语与交付前的检查 |
+| [docs/releases/](docs/releases) | 每个版本的中文发布说明（最新发布的是 [v2.14.0](docs/releases/2026-12-15-v2.14.0.md)，2026-12-15，真值表的导入认「期望物料」一列、期望物料默认只用于核对（真值表的导入文件多认一列「期望物料」，对不上的行带着原因进暂存；匹配方案的「真值期望物料分」默认从 96 改成 0）；上一版 [v2.13.0](docs/releases/2026-12-14-v2.13.0.md)（2026-12-14，耐压按规范写法比（`VDC` 与 `VRRM` 当同一个参数，交流是另一个量）、读得出大写的容值与电感单位、规则库的温度特性词表去掉单个字母）；再往前的 [v2.12.0](docs/releases/2026-12-14-v2.12.0.md)（2026-12-14，后台自定义页面的表格也接上列宽拖拽、补上 19 张表缺的样式）；更早的 [v2.11.0](docs/releases/2026-12-14-v2.11.0.md)（2026-12-14，详情页与工作台的表格也接上列宽拖拽（窄屏下收起的列照样能拖））；再往前的 [v2.10.0](docs/releases/2026-12-13-v2.10.0.md)（2026-12-13，「子 BOM」一栏的两个下拉可以按关键字找行与子 BOM（当前页之外的行、最近 200 份之外的子 BOM 都找得到））；再往前的 [v2.9.0](docs/releases/2026-12-13-v2.9.0.md)（2026-12-13，重新解析时带上子 BOM 的引用（重新解析出来的新 BOM 不再没有行上的引用））；更早的 [v2.8.0](docs/releases/2026-12-13-v2.8.0.md)（2026-12-13，子 BOM 引用的核对在后台表单与 Payload REST 上也排成了队（互相引用的环在保存这一头就被拦下），深层引用的耗时量出来了）；更早的 [v2.7.0](docs/releases/2026-12-13-v2.7.0.md)（2026-12-13，上线前收尾的两件小项：BOM 状态流转的报错补上六种语言，第四份示例登记客户）；更早的 [v2.6.0](docs/releases/2026-12-13-v2.6.0.md)（2026-12-13，做完上线前功能规划的第三组「成本与报价的延伸」：报价单的客户版可以导出 PDF、重新计价之后能逐行对比两次计价、BOM 的行可以引用子 BOM（报价时成本按层级滚上来））；更早的 [v2.5.0](docs/releases/2026-12-12-v2.5.0.md)（通知按接收人的语言写：账号上可以选「通知语言」，邮件按收件人自己的语言写）与再往前的 [v2.4.1](docs/releases/2026-12-12-v2.4.1.md)（示例数据包补上电容的介质、生成器的模拟对齐匹配的现行口径）、[v2.4.0](docs/releases/2026-12-12-v2.4.0.md)（匹配的四条改动：分类规则的先后、模糊料号收紧、参数匹配的门槛、规则里的封装算子）、[v2.3.0](docs/releases/2026-12-12-v2.3.0.md)（做完上线前第一组功能里的「细节收口」）都在 2026-12-12 发布，[v2.2.0](docs/releases/2026-12-11-v2.2.0.md)（变更申请记下改动之前的值）与 [v2.1.0](docs/releases/2026-12-11-v2.1.0.md)（并入 v2.0.0 之后的十一轮改动）在 2026-12-11 发布，再上一个版本 [v2.0.0](docs/releases/2026-12-08-v2.0.0.md) 并入了 v1.0.1 – v2.8.0 十一个里程碑，[新功能总览](docs/releases/OVERVIEW-v1.0.1-v2.8.0.md)在这里；再往前的 [v1.0.0](docs/releases/2026-12-06-v1.0.0.md) 并入了 v0.33.0 – v0.44.0）与[更新日志](docs/releases/CHANGELOG.md) |
+| [docs/adr/](docs/adr) | 架构决策记录 |
+
+验收清单、产品需求、新旧对照的数字、旧数据迁移手册与部署计划是维护者的内部文档，不随公开仓库提供；产品方向与架构以文档站为准。
+
+## 代码托管
+
+| 平台 | 地址 | 说明 |
+| --- | --- | --- |
+| GitHub | <https://github.com/liguiqi3/AutoBOM> | 主仓库：Issue、Pull Request、发布以这里为准 |
+| Gitee / GitLab | 建立镜像后在此处公布 | 仅作访问加速或内网镜像，不自动同步回主干 |
+
+在镜像上使用或修改没有问题；要把贡献合并进主干，请到 GitHub 提 Pull Request，做法见 [GitLab 与 Gitee 协作](https://liguiqi3.github.io/AutoBOM/contribute/gitlab-gitee)。
+
+## 协作规范
+
+见 [AGENTS.md](AGENTS.md)：导入幂等、staging 先行、规则版本化、审计不可篡改；贡献者面向的注释/文档/PR 使用中文。参与本项目即表示同意遵守[行为准则](CODE_OF_CONDUCT.md)。
+
+## 开源许可
+
+本项目采用 [Apache License 2.0](LICENSE) 授权（版权所有 2026 Li Guiqi 及 AutoBOM 贡献者）。
+
+- 商用、修改、分发、专利授权均允许，需保留 LICENSE 与 NOTICE 中的版权与归属声明
+- 修改过的文件需显著标注；衍生分发需附带本协议副本
+- 本仓库早期部分模板代码源自 Wanderson M. Pimenta 的 MIT 项目，归属见 [NOTICE](NOTICE)
+- 贡献即表示接受 Apache-2.0 条款（协议 §5）

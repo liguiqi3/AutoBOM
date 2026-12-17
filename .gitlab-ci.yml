@@ -1,0 +1,111 @@
+# GitLab CI：与 GitHub Actions 上的 CI 工作流（.github/workflows/ci.yml）对应的检查。
+# GitHub 是主仓库，自动发布（semantic-release）只在那边执行；本文件用于镜像仓库或企业内网的 fork 自测。
+# 需要 Runner 上有 Docker：用 node 镜像执行，PostgreSQL 与 Redis 通过服务容器启动。
+# 说明见 apps/docs/docs/contribute/gitlab-gitee.md
+
+stages:
+  - quality
+  - test
+  - e2e
+
+default:
+  image: node:24-bookworm
+  # 同一分支上的新推送取消尚未完成的旧流水线
+  interruptible: true
+
+variables:
+  NEXT_TELEMETRY_DISABLED: '1'
+  POSTGRES_DB: autobom_ci
+  POSTGRES_USER: postgres
+  POSTGRES_PASSWORD: postgres
+  DATABASE_URL: postgres://postgres:postgres@postgres:5432/autobom_ci
+  REDIS_URL: redis://redis:6379
+  PAYLOAD_SECRET: ci-only-secret-0f3a9c7e5b1d4f68a2e8c9d0b3f7a1e6
+  # 表结构只通过迁移建立
+  PAYLOAD_DB_PUSH: 'false'
+
+# 公共部分：pnpm 版本取自 package.json 的 packageManager 字段；依赖按 lockfile 安装，pnpm 的下载缓存随流水线保存
+.pnpm:
+  before_script:
+    - corepack enable
+    - pnpm config set store-dir "$CI_PROJECT_DIR/.pnpm-store"
+    - pnpm install --frozen-lockfile
+  cache:
+    key:
+      files:
+        - pnpm-lock.yaml
+    paths:
+      - .pnpm-store
+
+quality:
+  extends: .pnpm
+  stage: quality
+  script:
+    - pnpm typecheck
+    - pnpm --dir apps/docs typecheck
+    - pnpm lint
+    - pnpm verify:fixtures
+    - pnpm docs:build
+    - pnpm build
+  # 构建产物交给后面的端到端任务复用
+  artifacts:
+    paths:
+      - apps/web/.next
+      - apps/web/public/docs
+    expire_in: 1 day
+
+# 在空库上跑完整条迁移链，再跑单元与集成测试
+test:
+  extends: .pnpm
+  stage: test
+  services:
+    - name: postgres:16-alpine
+      alias: postgres
+    - name: redis:7-alpine
+      alias: redis
+  script:
+    - pnpm migrate
+    - pnpm --dir apps/web test:ci
+  # 从覆盖率摘要里取出行覆盖率，显示在流水线页面上
+  coverage: '/^Lines\s*:\s*([\d.]+)%/'
+
+# 端到端：手动触发。复用 quality 的构建产物，以生产模式启动应用与 Worker
+e2e:
+  extends: .pnpm
+  stage: e2e
+  when: manual
+  # 官方镜像，预装与 @playwright/test 版本对应的浏览器与系统库（版本号需与 apps/web/package.json 保持一致）
+  image: mcr.microsoft.com/playwright:v1.58.2-noble
+  services:
+    - name: postgres:16-alpine
+      alias: postgres
+    - name: redis:7-alpine
+      alias: redis
+  variables:
+    CI: 'true'
+  script:
+    - pnpm migrate
+    - pnpm seed:e2e
+    - nohup pnpm start > /tmp/web.log 2>&1 &
+    - nohup pnpm worker > /tmp/worker.log 2>&1 &
+    - |
+      ready=0
+      for attempt in $(seq 1 60); do
+        if curl -sf http://localhost:3000/api/health > /dev/null; then
+          ready=1
+          break
+        fi
+        sleep 2
+      done
+      if [ "$ready" != "1" ]; then
+        echo "应用未能在限定时间内就绪"
+        tail -n 200 /tmp/web.log /tmp/worker.log
+        exit 1
+      fi
+    - pnpm test:e2e
+  artifacts:
+    when: on_failure
+    paths:
+      - apps/web/playwright-report/
+      - apps/web/test-results/
+    expire_in: 1 week

@@ -1,0 +1,68 @@
+# Python / legacy generated files
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.venv/
+venv/
+env/
+
+# Node / Next / Payload
+node_modules/
+.corepack-bin/
+# 本地隔离基础设施（便携 PostgreSQL 等，不入库）
+.local-infra/
+.next/
+build/
+dist/
+*.egg-info/
+coverage/
+test-results/
+playwright-report/
+blob-report/
+next-env.d.ts
+*.tsbuildinfo
+
+# Local environment and generated storage
+.env
+.env.*
+# 变量模板要随仓库分发（本地开发、生产部署）
+!.env.example
+!**/.env.example
+!.env.*.example
+.env*.local
+# 部署时对邮件、短信设置的覆盖文件（仓库里的 apps/web/config/messaging.json 固定是 mock）
+apps/web/config/messaging.local.json
+
+# husky 的运行时目录（pnpm install 时自动生成）
+.husky/_/
+/storage/
+/media/
+/uploads/
+*.log
+/log.txt
+/tempCodeRunnerFile.py
+
+# Office temporary lock files
+~$*.xls
+~$*.xlsx
+~$*.xlsm
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# 本地运行产物（demo 输出、本地备份包等）
+apps/web/storage/
+/backups/
+
+# 私有数据包：历史 BOM 样本、物料库、真值表与客户名单是真实业务数据，不随公开仓库提供。
+# 本地开发与回归测试自己把它们放回这些位置（测试在文件不在时会跳过或提示）。
+# 演示与试用用的是随仓库提供的虚构示例数据包 samples/，不在这里
+/test_bom/
+/1_Material_Lib_performance_parameter_standlization.xlsx
+/BOM Truth Tabulate Lib.xlsx
+/json/Client_Name_Lib.json
+

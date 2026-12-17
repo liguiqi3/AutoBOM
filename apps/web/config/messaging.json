@@ -1,0 +1,48 @@
+{
+  "$comment": "邮件、短信、即时通讯（企业微信/钉钉/飞书）与验证码的设置。仓库里这一份固定是 mock：不连任何外部服务，要发的消息只记进进程内的发件箱和日志。部署时把同目录的 messaging.local.example.json 复制成 messaging.local.json（不入库）填真实信息，或者用环境变量覆盖；口令、密钥与 Webhook 地址永远只放环境变量。交付前要确认的项见文档「邮件与短信」。",
+  "email": {
+    "provider": "mock",
+    "from": "noreply@autobom.local",
+    "fromName": "AutoBOM",
+    "smtp": {
+      "host": "",
+      "port": 465,
+      "secure": true,
+      "user": "",
+      "passwordEnv": "EMAIL_SMTP_PASSWORD"
+    }
+  },
+  "sms": {
+    "provider": "mock",
+    "codeSeconds": 300,
+    "aliyun": {
+      "endpoint": "dypnsapi.aliyuncs.com",
+      "signName": "",
+      "templateCode": "",
+      "templateParam": "",
+      "schemeName": "AutoBOM",
+      "countryCode": "86",
+      "accessKeyIdEnv": "ALIYUN_ACCESS_KEY_ID",
+      "accessKeySecretEnv": "ALIYUN_ACCESS_KEY_SECRET"
+    }
+  },
+  "im": {
+    "provider": "mock",
+    "wecom": {
+      "webhookUrlEnv": "IM_WECOM_WEBHOOK_URL"
+    },
+    "dingtalk": {
+      "webhookUrlEnv": "IM_DINGTALK_WEBHOOK_URL",
+      "secretEnv": "IM_DINGTALK_SECRET"
+    },
+    "feishu": {
+      "webhookUrlEnv": "IM_FEISHU_WEBHOOK_URL",
+      "secretEnv": "IM_FEISHU_SECRET"
+    }
+  },
+  "code": {
+    "length": 6,
+    "ttlSeconds": 600,
+    "exposeInMock": true
+  }
+}

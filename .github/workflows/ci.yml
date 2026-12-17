@@ -1,0 +1,611 @@
+name: CI
+
+# 每次推送与 PR 自动执行的全部检查，全部通过是合并的前提：
+#   quality  类型 · 提交信息规范 · Lint · 夹具回归 · 文档站构建 · 应用构建
+#   test     在空库上跑迁移 → 单元 + 集成（覆盖率）→ 端到端（生产模式启动应用与 Worker）
+#   odoo     真实 Odoo 17 / 18（官方镜像）里安装插件、服务端 live 推送、插件回调（暂不阻塞发版）
+#   docker   构建生产镜像并以非 root 运行，用 docker-compose.prod.yml 把整套服务拉起来冒烟；开发用的基础设施也要能直接启动
+#   sonar    SonarCloud 代码质量扫描（公开仓库且配置了 SONAR_TOKEN 时才执行）
+#   audit    依赖漏洞审计（仅提醒）
+#   release  仅 main：以上全部通过后由 semantic-release 自动发版（仓库变量 RELEASES_FROM_HERE 设成 false 的仓库不跑，留给发布镜像用）
+# 说明见 apps/docs/docs/contribute/ci.md
+
+on:
+  push:
+    branches: [main, 'feature/**']
+    # 发布产生的标签不触发
+    tags-ignore: ['**']
+    # 只改文档的推送不跑这一条流水线（一轮 25–50 分钟的运行时长）：文档站有自己的工作流（docs.yml）。
+    # 发布工具产生的发布提交会改 package.json，不在忽略之列，照常运行
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - 'LICENSE'
+  pull_request:
+    branches: [main]
+  # 手动触发：只改文档的推送被跳过之后想补跑一轮，或排查问题时用
+  workflow_dispatch:
+
+# 同一 PR / 功能分支上的新推送取消尚未完成的旧流水线，避免浪费额度；main 上的流水线总是跑完
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/feature/') }}
+
+permissions:
+  contents: read
+
+env:
+  NEXT_TELEMETRY_DISABLED: 1
+  CI: 'true'
+  # 测试数据库：test 作业里现起一个全新的服务容器。表结构只通过迁移建立，不使用 push
+  DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/autobom_ci
+  PAYLOAD_SECRET: ci-only-secret-0f3a9c7e5b1d4f68a2e8c9d0b3f7a1e6
+  PAYLOAD_DB_PUSH: 'false'
+  REDIS_URL: redis://127.0.0.1:6379
+  PAYLOAD_SERVER_URL: http://localhost:3000
+
+jobs:
+  quality:
+    name: 质量检查
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      # pnpm 版本取自 package.json 的 packageManager 字段
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: 类型检查（应用）
+        run: pnpm typecheck
+
+      - name: 类型检查（文档站）
+        run: pnpm --dir apps/docs typecheck
+
+      # squash 合并后 PR 标题就是提交信息，而提交信息决定版本号
+      - name: PR 标题符合提交信息规范
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: echo "$PR_TITLE" | pnpm exec commitlint --verbose
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: 导入器夹具回归
+        run: pnpm verify:fixtures
+
+      # Odoo 插件本机装不了：这里只做不依赖 Odoo 的检查（语法、XML 良构、请求内容与幂等键的纯函数用例，只用标准库）；
+      # 真实 Odoo 里的安装、按钮点击与推送见下面的 odoo 作业
+      - name: Odoo 插件离线检查
+        run: |
+          python3 -m compileall -q integrations/odoo/autobom_plm_connector
+          python3 -I -c "import glob, xml.etree.ElementTree as ET; [ET.parse(f) for f in glob.glob('integrations/odoo/autobom_plm_connector/**/*.xml', recursive=True)]; print('addon xml ok')"
+          python3 -I integrations/odoo/tests/test_connector_payload.py
+
+      - name: 构建文档站（死链会让构建失败）
+        run: pnpm docs:build
+
+      # 这一步不连数据库：证明构建不依赖数据库状态，产物才可以原样交给 test 作业与镜像构建
+      - name: 构建应用
+        run: pnpm build
+
+      # 构建缓存不带出去：test 作业用不到，体积却比产物本身还大
+      - name: 打包构建产物（供 test 作业复用，避免重复构建）
+        run: tar -czf build.tar.gz --exclude='apps/web/.next/cache' apps/web/.next apps/web/public/docs
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: build
+          path: build.tar.gz
+          retention-days: 1
+
+  test:
+    name: 测试（迁移 · 单元/集成 · 端到端）
+    # 运行器固定在 Ubuntu 24.04，不用 ubuntu-latest：这个作业要装 Playwright 的 Chromium，
+    # 而 ubuntu-latest 已经是 26.04，Playwright 1.58 不支持它（「does not support chromium on ubuntu26.04-x64」，
+    # 2026-12-01 持续集成修好之后第一次跑到这一步时抓到）。升 Playwright 时再评估要不要放开
+    runs-on: ubuntu-24.04
+    needs: quality
+    timeout-minutes: 30
+    # 密钥不能直接写进 if，先落到环境变量里再判断
+    env:
+      HAS_CODECOV: ${{ secrets.CODECOV_TOKEN != '' }}
+      # 配置了 S3 之后，整套集成测试与端到端都走真实的对象存储（下面的 rustfs 服务容器），而不是本地目录回退。
+      # 桶名须符合 S3 的命名规则（不能用下划线）
+      S3_ENDPOINT: http://127.0.0.1:9000
+      S3_BUCKET: autobom-ci
+      S3_REGION: us-east-1
+      S3_ACCESS_KEY_ID: autobom-ci
+      S3_SECRET_ACCESS_KEY: autobom-ci-secret
+      S3_FORCE_PATH_STYLE: 'true'
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: autobom_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      # 与生产 Compose 相同的 S3 兼容对象存储。镜像以非 root 用户运行，所以数据目录放在任何用户都可写的 /tmp 下。
+      # 凭据的环境变量名是 RUSTFS_ACCESS_KEY / RUSTFS_SECRET_KEY（与两份 Compose 文件一致）：密钥写成别的名字时
+      # RustFS 不会报错，而是用自己的默认凭据启动，应用拿着配好的密钥去探测存储桶就得到 403——
+      # 2026-11-24 把 MinIO 换成 RustFS 时这里写成了 RUSTFS_SECRET_ACCESS_KEY，此后 main 上的 CI 每次都停在建桶这一步，自动发布一直没有产出过版本
+      rustfs:
+        image: rustfs/rustfs:1.0.6
+        env:
+          RUSTFS_VOLUMES: /tmp/rustfs
+          RUSTFS_ACCESS_KEY: autobom-ci
+          RUSTFS_SECRET_KEY: autobom-ci-secret
+        ports:
+          - 9000:9000
+        options: >-
+          --health-cmd "curl -fsS http://127.0.0.1:9000/health"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: 取回构建产物
+        uses: actions/download-artifact@v8
+        with:
+          name: build
+
+      - name: 解包构建产物
+        run: tar -xzf build.tar.gz
+
+      - name: 迁移（在空库上执行整条迁移链）
+        run: pnpm migrate
+
+      - name: 建存储桶（与部署时的建桶步骤相同）
+        run: pnpm --dir apps/web storage:ensure-bucket
+
+      - name: 单元 + 集成测试（含覆盖率）
+        run: pnpm --dir apps/web test:ci
+
+      - name: 保存覆盖率（供 SonarCloud 作业使用）
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage
+          path: apps/web/coverage/lcov.info
+          retention-days: 1
+
+      # 上传需要令牌：到 codecov.io 导入仓库后，把令牌加进仓库密钥 CODECOV_TOKEN；没有令牌时这一步跳过
+      - name: 上传覆盖率到 Codecov
+        if: env.HAS_CODECOV == 'true'
+        uses: codecov/codecov-action@v7
+        with:
+          files: apps/web/coverage/lcov.info
+          fail_ci_if_error: false
+          token: ${{ secrets.CODECOV_TOKEN }}
+
+      - name: 灌入端到端所需的最小数据
+        run: pnpm seed:e2e
+
+      - name: 安装浏览器（--with-deps 一并安装 Linux 系统库）
+        run: pnpm --dir apps/web exec playwright install --with-deps chromium
+
+      - name: 启动应用与 Worker（生产模式）
+        # 邮件与短信的提供方是仓库默认的 mock。生产模式下接口默认不把验证码带回；端到端里的注册流程要靠页面上显示的验证码
+        # 走完，所以只在流水线里显式打开（真实的部署永远不要设这个变量）
+        # METRICS_TOKEN：让端到端把指标端点的抓取令牌这条路也走一遍（只在这一步与下一步设置，集成测试仍在没有令牌的环境里跑）
+        env:
+          MESSAGING_EXPOSE_MOCK_CODE: 'true'
+          METRICS_TOKEN: ci-only-metrics-token-3f9a1c7e5b2d4f68
+        run: |
+          nohup pnpm start > /tmp/web.log 2>&1 &
+          nohup pnpm worker > /tmp/worker.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -sf http://localhost:3000/api/health > /dev/null; then
+              echo "应用已就绪（第 $attempt 次探测）"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "应用未能在限定时间内就绪"
+          exit 1
+
+      - name: 端到端测试
+        # 应用与 Worker 已由上一步启动：不让 Playwright 自己再拉起开发服务器，要用上一步按生产模式启动的那一个
+        # METRICS_TOKEN 要与上一步相同：用例据此验证带令牌的抓取能过、错的令牌会被拒
+        env:
+          PLAYWRIGHT_NO_WEBSERVER: '1'
+          METRICS_TOKEN: ci-only-metrics-token-3f9a1c7e5b2d4f68
+        run: pnpm test:e2e
+
+      - name: 应用与 Worker 日志
+        if: failure()
+        run: tail -n 200 /tmp/web.log /tmp/worker.log
+
+      - name: 端到端报告与失败现场
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            apps/web/playwright-report/
+            apps/web/test-results/
+          retention-days: 7
+
+  # 真实 Odoo 互操作：本机装不了 Odoo，对照源码与离线用例也替代不了「真的装一次、真的推一次」。
+  # 用官方镜像在 Odoo 17 与 18 上各跑一遍：在真实 Odoo 里安装插件 → 服务端 live 推送（JSON-RPC 2.0）→
+  # 在 Odoo 里触发插件的「Convert with AutoBOM」并回调跑在宿主机上的 AutoBOM。
+  # 目前不阻塞发版（release 不依赖它）；稳定运行一段时间后再并入 release 的前置作业
+  odoo:
+    name: Odoo 互操作（真实 Odoo ${{ matrix.odoo }}）
+    # 与 docker 作业同一套分流：只在合入 main 的推送、PR 与手动触发时跑（官方 Odoo 镜像两个版本各一轮）
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' && github.actor != 'dependabot[bot]' || github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    needs: quality
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        odoo: ['17.0', '18.0']
+    env:
+      # Odoo 拒绝用数据库超级用户 postgres 运行（入口处直接中止：Using the database user 'postgres' is a security risk），
+      # 所以这个作业的数据库一律用专用角色 odoo：服务容器用它初始化，应用的连接串与 Odoo 也用它
+      DATABASE_URL: postgres://odoo:odoo@127.0.0.1:5432/autobom_ci
+      ODOO_INTEROP_URL: http://127.0.0.1:8069
+      ODOO_INTEROP_DB: odoo
+      ODOO_INTEROP_USER: admin
+      # 全新 Odoo 库的默认管理员口令，只在这个一次性的流水线实例里用；服务端的 live 连接只记环境变量名，
+      # 应用进程从自己的环境变量里读（见下面的 ODOO_INTEROP_PASSWORD），密钥本身不落库
+      ODOO_INTEROP_PASSWORD: admin
+      # 插件回调 AutoBOM 的地址：Odoo 容器以宿主机网络启动（见下面的步骤），和应用同在宿主机上
+      ODOO_INTEROP_CALLBACK_URL: http://127.0.0.1:3000
+      PLAYWRIGHT_NO_WEBSERVER: '1'
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: autobom_ci
+          POSTGRES_USER: odoo
+          POSTGRES_PASSWORD: odoo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U odoo"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: 取回构建产物
+        uses: actions/download-artifact@v8
+        with:
+          name: build
+
+      - name: 解包构建产物
+        run: tar -xzf build.tar.gz
+
+      - name: 迁移（在空库上执行整条迁移链）
+        run: pnpm migrate
+
+      # 官方 Odoo 镜像不放进 services：服务容器由运行器在各步骤之前并行拉起，而它要求专用数据库角色已经存在。
+      # 这里在数据库就绪之后用宿主机网络启动（--network host）：Odoo 直接连 127.0.0.1:5432、监听宿主机 8069，
+      # 插件回调宿主机 3000 上的应用也不需要网关地址。入口脚本从 HOST / PORT / USER / PASSWORD 读数据库连接
+      - name: 启动真实 Odoo（官方镜像）
+        run: |
+          docker run -d --name odoo --network host \
+            -e HOST=127.0.0.1 -e PORT=5432 -e USER=odoo -e PASSWORD=odoo \
+            "odoo:${{ matrix.odoo }}"
+          for attempt in $(seq 1 60); do
+            if curl -s -o /dev/null http://127.0.0.1:8069/; then
+              echo "Odoo 已应答（第 $attempt 次探测）"
+              break
+            fi
+            if [ "$(docker inspect -f '{{.State.Running}}' odoo)" != "true" ]; then
+              echo "Odoo 容器已退出"; docker logs --tail 100 odoo; exit 1
+            fi
+            sleep 2
+          done
+          if ! curl -s -o /dev/null http://127.0.0.1:8069/; then echo "Odoo 未能在限定时间内应答"; docker logs --tail 100 odoo; exit 1; fi
+
+      - name: 在真实 Odoo 里安装插件
+        run: |
+          docker cp integrations/odoo/autobom_plm_connector odoo:/mnt/extra-addons/autobom_plm_connector
+          # docker exec 不经过镜像的入口脚本，数据库连接参数要自己带（HOME 也给上，镜像的环境里没有它）；装插件会连同依赖（mrp 等）一起初始化这个新库
+          docker exec -e HOME=/var/lib/odoo odoo odoo -d odoo -i autobom_plm_connector --stop-after-init --without-demo=ALL \
+            --db_host=127.0.0.1 --db_port=5432 --db_user=odoo --db_password=odoo
+
+      # 安装（-i）与升级（-u）走的是两段代码：升级时清单里的值才经 write 写回模块记录并校验。
+      # v0.44.0 的许可证取值问题（清单里写的 MIT 不是 Odoo 认可的取值）新建安装照样成功、升级直接失败，只有走一遍升级才看得到
+      - name: 在真实 Odoo 里升级插件（同一个版本再升级一次）
+        run: |
+          docker exec -e HOME=/var/lib/odoo odoo odoo -d odoo -u autobom_plm_connector --stop-after-init \
+            --db_host=127.0.0.1 --db_port=5432 --db_user=odoo --db_password=odoo
+
+      - name: 启动应用与 Worker（生产模式）
+        run: |
+          nohup pnpm start > /tmp/web.log 2>&1 &
+          nohup pnpm worker > /tmp/worker.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -sf http://localhost:3000/api/health > /dev/null; then
+              echo "应用已就绪（第 $attempt 次探测）"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "应用未能在限定时间内就绪"
+          exit 1
+
+      # 用例只用 Playwright 的 request 与 Node 的 fetch，不需要浏览器
+      - name: 真实 Odoo 互操作用例
+        run: pnpm --dir apps/web exec playwright test tests/e2e/odooInterop.e2e.spec.ts --reporter=list
+
+      # 每一步都兜住：应用可能还没启动（日志文件不存在），不能让第一条命令的失败挡住后面的 Odoo 日志
+      - name: 应用、Worker 与 Odoo 日志
+        if: failure()
+        run: |
+          tail -n 200 /tmp/web.log /tmp/worker.log || true
+          docker logs --tail 200 odoo || true
+
+  docker:
+    name: 镜像与部署冒烟
+    # 运行时长的大头（8–9 分钟）：只在合入 main 的推送、PR 与手动触发时跑。功能分支的推送只跑质量检查与测试，
+    # 镜像的问题到提 PR 时再看；Dependabot 的 PR 也只跑质量检查与测试——依赖升级合入 main 之后，那一轮推送照样把
+    # 镜像跑一遍，而发布要等它通过。2026-12-08 起这样分流：此前每次推送都跑全套，2026-11-29 到 12-03 五天里成功跑了
+    # 52 轮（当时还没有 odoo 作业，每轮 32–35 分钟），此后作业因账号的 Actions 计费被拒而根本不启动；
+    # 私有仓库在免费计划下的运行时长额度以账号的 Billing 页面为准
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' && github.actor != 'dependabot[bot]' || github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      POSTGRES_PASSWORD: ci-postgres-password-not-used-elsewhere
+      S3_ROOT_PASSWORD: ci-object-store-password
+      PAYLOAD_SECRET: ci-only-secret-0f3a9c7e5b1d4f68a2e8c9d0b3f7a1e6
+      PAYLOAD_SERVER_URL: http://localhost:3100
+      AUTOBOM_TAG: ci
+      WEB_PORT: '3100'
+      # Compose 用 --env-file 的内容做变量插值（口令、端口、镜像标签），同一个文件也作为 env_file 传给应用容器
+      COMPOSE: docker compose -f docker-compose.prod.yml --env-file .env.production
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 构建生产镜像
+        run: docker build -t "autobom:$AUTOBOM_TAG" .
+
+      # 只作记录：运行层不带开发依赖之后，看镜像的大小用
+      - name: 镜像大小
+        run: docker image ls --format '{{.Repository}}:{{.Tag}} {{.Size}}' "autobom:$AUTOBOM_TAG"
+
+      - name: 写出 Compose 用的环境文件
+        run: |
+          {
+            echo "POSTGRES_PASSWORD=$POSTGRES_PASSWORD"
+            echo "S3_ROOT_PASSWORD=$S3_ROOT_PASSWORD"
+            echo "PAYLOAD_SECRET=$PAYLOAD_SECRET"
+            echo "PAYLOAD_SERVER_URL=$PAYLOAD_SERVER_URL"
+            echo "AUTOBOM_TAG=$AUTOBOM_TAG"
+            echo "WEB_PORT=$WEB_PORT"
+          } > .env.production
+
+      - name: 用生产 Compose 拉起整套服务
+        run: $COMPOSE up -d --no-build
+
+      # 迁移服务跑完整条迁移链之后 web 才会启动，所以要等得久一些
+      - name: 等待应用健康
+        run: |
+          for attempt in $(seq 1 120); do
+            if curl -sf http://localhost:3100/api/health > /dev/null; then
+              echo "整套服务已就绪（第 $attempt 次探测）"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "服务未能在限定时间内就绪"
+          exit 1
+
+      - name: 登录页与文档站可达
+        run: |
+          curl -sf http://localhost:3100/login | grep -qi "<html"
+          curl -sf http://localhost:3100/docs | grep -qi "<html"
+
+      # 公网可访问的服务不应该以 root 运行。镜像里的 node 用户 UID 是 1000
+      - name: 应用以非 root 用户运行
+        run: |
+          uid=$($COMPOSE exec -T web id -u)
+          echo "web 容器的用户 ID：$uid"
+          test "$uid" = "1000"
+
+      # Worker 没有健康接口，而且它是经 tsx 读源码运行的：运行镜像少了依赖时它会反复重启，web 却照样健康。
+      # 等它的启动日志里出现「review reminders scheduled」（连上 Redis 并登记了每小时的提醒，才算启动完成），
+      # 再确认它一直在运行、没有重启过
+      - name: Worker 启动完成且没有重启
+        run: |
+          for attempt in $(seq 1 60); do
+            if $COMPOSE logs --no-color --tail 200 worker | grep -q '"message":"review reminders scheduled"'; then
+              echo "Worker 已启动（第 $attempt 次探测）"
+              break
+            fi
+            sleep 3
+          done
+          if ! $COMPOSE logs --no-color --tail 200 worker | grep -q '"message":"review reminders scheduled"'; then
+            echo "Worker 未能在限定时间内启动"
+            exit 1
+          fi
+          state=$(docker inspect -f '{{.State.Status}} {{.RestartCount}}' "$($COMPOSE ps -q worker)")
+          echo "Worker 容器的状态与重启次数：$state"
+          test "$state" = "running 0"
+
+      - name: 排查信息（仅失败时）
+        if: failure()
+        run: |
+          $COMPOSE ps
+          $COMPOSE logs --tail 150 rustfs create-bucket migrate web worker
+
+      - name: 收尾（生产 Compose）
+        if: always()
+        run: $COMPOSE down -v --remove-orphans
+
+      # 开发用的基础设施（根目录 docker-compose.yml）同样要能直接用：拉起来、等到健康、建桶两次（第二次验证已存在时会跳过）
+      - name: 开发环境基础设施冒烟
+        run: |
+          docker compose up -d postgres redis rustfs
+          ready=0
+          for attempt in $(seq 1 60); do
+            if docker compose exec -T postgres pg_isready -U postgres > /dev/null 2>&1 \
+              && [ "$(docker compose exec -T redis redis-cli ping 2>/dev/null)" = "PONG" ] \
+              && curl -fsS http://127.0.0.1:9000/health > /dev/null 2>&1; then
+              ready=1
+              echo "基础设施已就绪（第 $attempt 次探测）"
+              break
+            fi
+            sleep 3
+          done
+          if [ "$ready" != "1" ]; then
+            echo "基础设施未能在限定时间内就绪"
+            docker compose ps -a
+            docker compose logs --tail 100 postgres redis rustfs create-bucket
+            exit 1
+          fi
+          docker compose run --rm create-bucket
+          echo "存储桶已存在时再跑一次建桶，应当直接跳过："
+          docker compose run --rm create-bucket
+
+      - name: 收尾（开发环境基础设施）
+        if: always()
+        run: docker compose down -v --remove-orphans
+
+  sonar:
+    name: SonarCloud 代码质量扫描
+    runs-on: ubuntu-latest
+    needs: test
+    # SonarCloud 只对公开仓库免费；私有仓库直接跳过
+    if: github.event.repository.private == false
+    timeout-minutes: 10
+    env:
+      # fork 上发起的 PR 拿不到仓库密钥
+      HAS_SONAR: ${{ secrets.SONAR_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: coverage
+          path: apps/web/coverage
+
+      # 项目密钥在 sonar-project.properties 里；没有配置令牌时跳过
+      - name: SonarCloud 扫描
+        if: env.HAS_SONAR == 'true'
+        uses: SonarSource/sonarqube-scan-action@v8
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  audit:
+    name: 依赖漏洞审计
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # 仅提醒：上游漏洞不应阻塞合并，由 Dependabot 与 CodeQL 跟进
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      # GHSA-2756-j7rr-9464（unzipper 0.12.4 及更早，经 exceljs 带进来的传递依赖）：评估后暂不升级。
+      # 漏洞出在「解压到磁盘」时的路径校验上；exceljs 只用它的流式解析、不落盘，应用也从不走 exceljs 的流式读取。
+      # 升到 0.12.5 之后 exceljs 的流式读取会报错。评估记录在文档站「持续集成」一页；exceljs 换掉或修好之后去掉这一项
+      - name: 审计生产依赖中的高危漏洞
+        run: pnpm audit --prod --audit-level high --ignore GHSA-2756-j7rr-9464
+
+  release:
+    name: 自动发布（semantic-release）
+    runs-on: ubuntu-latest
+    # 漏洞审计、SonarCloud、Codecov 都是提醒性质，不作为发布的前置条件
+    needs: [quality, test, docker]
+    # 只在推送到 main 时发布；PR 与功能分支不发布。
+    # 公开仓库是发布镜像，版本号跟着开发仓库走：在镜像仓库里把仓库变量 RELEASES_FROM_HERE 设成 false，这个作业就不跑
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.RELEASES_FROM_HERE != 'false'
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # semantic-release 需要完整的历史与标签来计算下一个版本
+          fetch-depth: 0
+
+      # 只用 Node 内置模块，不需要先装依赖
+      - name: 上个版本以来的提交是否都会触发发布（仅提醒）
+        run: node scripts/release/check-unreleased.js
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: 安装发布工具
+        run: pnpm install --frozen-lockfile
+
+      - name: semantic-release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # 发布提交与标签的作者
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: pnpm exec semantic-release

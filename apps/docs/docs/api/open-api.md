@@ -1,0 +1,517 @@
+---
+title: 开放 API 使用规范（/api/v1）
+description: "开放 API 的通用约定、认证与作用域、限流与额度、幂等与去重、错误格式，以及全部 /api/v1 接口的逐个说明"
+sidebar_position: 11
+---
+
+本页是开放 API（`/api/v1/*`）的使用规范：先讲所有接口共用的约定，再逐个说明接口。面向把 AutoBOM 接进 ERP / PLM / MES / CI 流水线，或要写自己客户端的集成方。企业系统对接的背景与 Odoo 插件的用法见[公共 API 与企业系统集成](/api/integrations)，接口全景见 [API 总览](/api/overview)。
+
+每一条规则都来自路由与服务代码（`apps/web/src/app/api/v1/`、`modules/platform/services/apiKeys.ts`、`apiUsage.ts`、`modules/integrations/services/`）。机器可读的规范是 **OpenAPI 3.1.0**：`GET /api/v1/openapi.json`（不需要认证，缓存 60 秒）。本页、这份规范与实现逐条核对过：每个操作声明的状态码与请求体、下面[接口一览](#index)里的成功与失败两栏，都由用例对着真实请求守住。
+
+## 基本约定 {#conventions}
+
+| 项 | 约定 |
+| --- | --- |
+| 基地址 | `https://<你的域名>/api/v1`。`PAYLOAD_SERVER_URL` 配置后，OpenAPI 的 `servers[0].url` 就是它拼上 `/api/v1` |
+| 请求体 | `Content-Type: application/json`（UTF-8）；文件上传用 `multipart/form-data` |
+| 标识 | 资源 ID 一律是字符串（UUID）；路径里的 `{id}` 也是 |
+| 时间 | ISO 8601 的 UTC 时间，例如 `2026-12-05T16:00:00.000Z` |
+| 成功 | `{ "success": true, "data": … }`；列表接口另带 `pagination: { page, limit, totalDocs, totalPages }` |
+| 失败 | `{ "success": false, "message": "…", "details": {…} }`，见[错误格式](#errors) |
+| 错误文案 | `message` 是给人看的（按请求的语言返回六种语言之一）。**程序判断用 HTTP 状态码与 `code`，不要解析文案** |
+| 稳定契约 | 响应里 `data` 的字段是对外契约。`GET /api/v1/jobs/{id}` 里的 `stagingStats` 与 `finalStats` 是内部统计，字段会随版本变化，不要依赖 |
+| 探活 | `GET /api/v1/health` 不需要认证：数据库、Redis、对象存储各 2 秒超时并行探测，全部通过回 200，否则 503，响应体带每一项通没通与原因归类（`reason`；不带驱动的原始报错，见[可观测性 › 健康检查](/dev/observability#health)）。探测代码自己出了意外时与别的接口一样回 500、带追踪号 |
+
+## 认证 {#auth}
+
+### 用 API 密钥 {#api-key}
+
+在后台「开放集成台」（`/admin/integrations`，要「角色：管理」权限点）签发密钥。完整密钥只在签发的响应里出现一次，形如 `abk_live_` 加 48 位十六进制；库里只存前 16 位前缀与 SHA-256 哈希。每个请求带在其中一个请求头里：
+
+```http
+Authorization: Bearer abk_live_0123456789abcdef…
+```
+
+```http
+X-API-Key: abk_live_0123456789abcdef…
+```
+
+`Authorization` 头里的值必须以 `abk_` 开头才会被当成 API 密钥（否则会被当成登录会话令牌）；`X-API-Key` 优先。密钥泄露时在集成台吊销，立即生效。
+
+密钥**绑定一个账号**，并且可以限定客户范围：
+
+- 作用域决定密钥能调哪些接口（见下一节）；能不能调通还取决于绑定账号有没有对应的权限点——两者取交集。
+- 密钥上填了「允许的客户」时，与绑定账号的客户范围取交集，**只会收窄、不会放大**。
+- 绑定账号被停用或删除后，密钥随之失效（401）。给集成用的账号建议单独建、角色只给需要的权限点。
+
+### 用登录会话 {#session}
+
+没有带 API 密钥时，接口接受已登录的会话 Cookie，按登录账号的权限点判断。给浏览器里的页面自己调接口用；脚本调用要同时带 `Origin` 与同站标记（做法见[认证接口](/api/auth#api-clients)）。会话鉴权每个账号每分钟 240 次，没有每日额度。
+
+### 认证失败时的状态码 {#auth-errors}
+
+| 状态 | `message` | 什么时候 |
+| --- | --- | --- |
+| 401 | `请提供有效的 API 密钥或先登录。` | 没带密钥，也没有登录会话 |
+| 401 | `API 密钥无效。` | 密钥不存在或抄错了 |
+| 401 | `API 密钥已吊销。` | 密钥被吊销 |
+| 401 | `API 密钥已过期。` | 超过签发时设的有效期 |
+| 401 | `API 密钥绑定的账号不可用或已停用。` | 绑定账号被停用或删除 |
+| 403 | `该 API 密钥缺少「boms:write」作用域。` | 密钥没有这个接口要的作用域 |
+| 403 | `当前账号没有「BOM：导出」权限。` | 绑定账号（或登录账号）没有对应的权限点 |
+| 403 | `当前账号或 API 密钥无权访问该客户。` | 请求的客户不在密钥或账号的客户范围内 |
+
+被拒的请求会记进这把密钥当天的「被拒绝」计数，集成台的用量面板上能看到。
+
+## 作用域 {#scopes}
+
+签发时至少选一个作用域。作用域与账号的权限点是对应的：密钥有某个作用域，而绑定账号没有对应权限点时，仍然是 403。
+
+| 作用域 | 对应的权限点 | 能调的接口 |
+| --- | --- | --- |
+| `boms:read` | BOM：查看 | 读 BOM 列表与详情、导出结果、查任务、查用量；`persist: false` 的同步转化；Odoo 的 ECO 差异 |
+| `boms:write` | BOM：上传转化 | 异步转化（JSON 与 Odoo 清单）、Excel 导入；`persist: true` 的同步转化 |
+| `materials:read` | 物料：查看 | 检索物料、批量匹配推荐 |
+| `materials:write` | 物料：维护 | （保留）目前没有只凭它的接口 |
+| `deliveries:read` | BOM：查看 | 读交付台账 |
+| `deliveries:write` | BOM：导出 | 生成交付包；一切把 BOM 内容写出 AutoBOM 的调用：一键同步、Odoo 推送、`pushBack`、Jira 建单、Confluence 发布、重试自动联动 |
+| `reports:read` | BOM：查看 | 运营统计报表 |
+| `webhooks:manage` | 角色：管理 | （保留）目前没有只凭它的接口 |
+| 任意作用域 | — | `GET /api/v1/usage`、`GET /api/v1/usage/export` |
+
+## 限流、额度与用量 {#limits}
+
+### 每分钟限流 {#rate-limit}
+
+- 按**密钥**计，固定窗口 60 秒。签发时填「每分钟请求数」，默认 120，可设 10 到 10,000。
+- 每个响应都带 `X-RateLimit-Limit`（上限）、`X-RateLimit-Remaining`（本窗口剩余）、`X-RateLimit-Reset`（本窗口结束的 Unix 秒）；被拦下时另带 `Retry-After`（建议等待的秒数）。
+- 超限回 `429`，`code` 是 `rate_limited`（见[错误格式](#errors)）。计数在 Redis 里，多实例共享；Redis 不可用时退回进程内计数。
+- 「每分钟请求数」之外，一次请求里行数的上限见[大小与行数上限](#size-limits)。
+
+### 每日转化额度 {#quota}
+
+- 密钥可以设「每日转化额度」（1 到 1,000,000，留空不限）。五个转化接口每受理一次新的转化计一次：`POST /convert`（`persist: true` 时）、`POST /convert/async`、`POST /boms/import`、Odoo 的 `convert-bom`（`persist` 或 `pushBack` 时）与 `convert-bom/async`。
+- **幂等重放与失败的请求不占额度**；名额在接口确认「这次不是重放」之后才占，所以额度用完之后重放照样拿得到既有结果。异步接口受理即计数，任务在后台后来失败不退。
+- 「一天」按环境变量 `API_USAGE_TIMEZONE` 的自然日（默认 `Asia/Shanghai`）。
+- 额度用完回 `429`，`code` 是 `quota_exceeded`，响应头 `Retry-After` 是距离额度重置的秒数。到了提醒阈值（默认 80% 与 100%）时密钥绑定的账号会收到站内通知与邮件。
+
+### 查用量 {#usage}
+
+`GET /api/v1/usage?days=7`（1 到 90 天）与 `GET /api/v1/usage/export?days=30`（CSV）：密钥鉴权看这把密钥自己的，登录后看自己名下全部密钥的。字段与 CSV 的格式见[用量统计与每日转化额度](/api/integrations#usage)。
+
+## 幂等与去重 {#idempotency}
+
+网络超时之后重试是常态，所以每个会创建数据的接口都规定了「重复请求会怎样」。**给每次转化一个 `Idempotency-Key` 请求头（不超过 200 个字符），超时后用同一个键重试。**
+
+| 接口 | 去重依据 | 重复请求的响应 |
+| --- | --- | --- |
+| `POST /convert`（`persist: true`） | 同一客户下相同的 `Idempotency-Key`（与内容无关） | `200`，`idempotentReplay: true`，`bomFileId` 指向既有的 BOM |
+| `POST /convert`（`persist: false`） | 不去重，每次现算 | — |
+| `POST /convert/async` | 同一客户下相同的 `Idempotency-Key`；**或**内容完全相同（客户、`versionLabel`、行都一样，即使换了键） | `200`，`duplicate: true`，`jobId` 指向既有任务，任务已完成时另带 `bomFileId` 与 `exportUrl` |
+| `POST /boms/import` | 文件内容的 SHA-256 与客户（**不看** `Idempotency-Key`，也不看 `versionLabel`） | `200`，`duplicate: true`，`bomFileId` 指向既有的 BOM |
+| Odoo 的 `convert-bom` / `convert-bom/async` | 分别与上面两条同步、异步接口相同 | 同上 |
+| `POST /integrations/odoo/push` | 同一连接对同一份 BOM 的追溯台账 | `200`，`action: updated`（原地更新，不新建） |
+| `POST /integrations/jira/issues` | 同一连接对同一份 BOM 有没有未关闭的工单 | `200`，`action: updated`（远端工单已关闭则 `201`，`action: created`） |
+| `POST /integrations/confluence/publish` | 同一连接对同一份 BOM 有没有已发布的页面 | `200`，`action: updated`（页面版本号加一） |
+
+几点要注意：
+
+- **想用相同的内容重新转化**（物料库或规则更新之后）：异步 JSON 接口换一个 `versionLabel`；Excel 换一个文件（哪怕只改一个单元格）——同一份文件对同一客户永远只会转化一次；或者在工作台里对结果 BOM「重跑匹配」。
+- `persist: true` 的同步转化**不带** `Idempotency-Key` 时不做去重，同内容重复提交会生成多份 BOM。
+- 「查重 + 建任务」按客户与去重键串行化。两个相同的请求同时到达时只受理一次；极端情况下等锁超过 5 秒会退化为不加锁，那一次可能重复受理（所以调用方自己也该用幂等键）。
+- 异步任务查重时，**已完成但结果 BOM 已被回滚或删除**的任务不算重复，会重新受理。
+
+## 大小与行数上限 {#size-limits}
+
+| 项 | 上限 | 超出时 |
+| --- | --- | --- |
+| 同步转化 `POST /convert`、Odoo 的 `convert-bom` 的行数 | 500 行（固定值） | `413`，文案指向异步接口 |
+| 异步转化 `POST /convert/async`、Odoo 的 `convert-bom/async` 的行数 | 10,000 行（环境变量 `ASYNC_CONVERT_MAX_ROWS`） | `413` |
+| 异步接口的请求体 | 50 MB（环境变量 `BOM_UPLOAD_MAX_BYTES`） | `413` |
+| Excel 上传 `POST /boms/import` 的文件 | 50 MB（同一个变量）；只认 `.xlsx`、`.xlsm` | `413` / `422` |
+| 批量匹配 `POST /materials/match` | 一次 100 条 | `413` |
+| 列表接口的 `limit` | `/boms` 与 `/materials` 最大 100；`/boms/{id}` 与 `/deliveries` 最大 200 | 夹到上限，不报错 |
+
+同步转化接口没有单独的请求体上限，但行数有 500 的硬上限。
+
+## 异步任务 {#jobs}
+
+Excel 导入与两条异步转化接口都是「受理 → 后台跑 → 取结果」：
+
+1. **受理**：回 `202` 与 `jobId`、`statusUrl`（`/api/v1/jobs/{jobId}`）。受理时就做完可做的校验（客户、方案、模板、项目、行号），所以 `202` 之后不会再因为参数问题失败。
+2. **查询**：`GET /api/v1/jobs/{jobId}`（要 `boms:read`）。`status` 的取值：`queued`（排队中）、`running`（运行中）、`completed`（已完成）、`failed`（失败）、`cancelled`（已取消）、`skipped`（已跳过）。轮询建议间隔 2 到 5 秒，并设一个总超时（SDK 默认 600 秒）。
+3. **取结果**：任务完成后 `result` 与 `bomFileId` 就有值，用 `GET /api/v1/boms/{bomFileId}/export?format=json` 取标准化结果。
+4. **等事件**（可选）：订阅出站 Webhook 的 `bom.import.completed` / `bom.import.failed`，就不用轮询。失败事件只在后台重试用尽之后才发。
+
+后台任务最多自动尝试 3 次（指数退避，3 秒起）。中间几次失败时任务状态会显示 `failed`，但队列还会重试——**判断「最终失败」以收到 `bom.import.failed` 事件、或任务状态持续为 `failed` 为准**。最终失败后由有「导入任务：重试」权限的人在工作台里重试（开放 API 没有重试与取消任务的接口）。
+
+## 错误格式 {#errors}
+
+所有接口的错误响应是同一个形状：
+
+```json
+{
+  "success": false,
+  "message": "请求参数不合法",
+  "details": { "fieldErrors": { "rows": ["Required"] } }
+}
+```
+
+| 状态 | 什么时候 | 怎么处理 |
+| --- | --- | --- |
+| 400 | 异步接口与「重试自动联动」的请求体不是合法的 JSON；业务上的前置条件不满足 | 修请求，不要重试。同步接口读不出 JSON 时按「参数不合法」回 422 |
+| 401 | 认证失败，见[上一节](#auth-errors)；推送与回写 Odoo 时，也可能是 Odoo 拒绝了连接的凭据 | 检查密钥；密钥泄露时吊销 |
+| 403 | 缺作用域、账号没有权限点、客户不在范围内；生成交付包时，客户要求交付前审批而 BOM 还没有通过 | 按文案补作用域或权限；不要重试 |
+| 404 | 客户、BOM、任务或连接不存在；**无权访问时也是 404**（不泄露资源是否存在） | 核对 ID 与客户范围 |
+| 409 | 这份 BOM 正在执行另一个后台任务（只在重试自动联动时出现，等锁 15 秒超时） | 稍后重试 |
+| 413 | 行数、条数或体积超过上限 | 拆分，或改用异步接口 |
+| 422 | 参数校验失败（`details` 里有逐字段的错误）；引用的转化方案、匹配方案、导出模板、项目不存在或不可用；连接已停用或类型不匹配；Excel 导入的请求体不是表单、缺字段或扩展名不对；BOM 列表的 `status` 不是解析状态；Odoo 同步转化开了 `pushBack` 却没给 `connectionId` | 修请求；`details` 里有逐字段的错误 |
+| 429 | 每分钟限流（`code: rate_limited`）或每日额度用完（`code: quota_exceeded`） | 限流：等 `Retry-After` 后重试。额度：等到下个自然日或请管理员调整 |
+| 502 | 外部系统（Odoo / Jira / Confluence）调用失败，或没有应答（域名解析不了、连不上、超时）；`code: upstream_error` | 原因在 `message` 里：看外部系统的状态与连接配置；可稍后重试（这些接口是幂等的） |
+| 500 | 其它意外的失败；`code: internal_error` | `message` 是通用文案，带着追踪号 `requestId`（响应头 `x-request-id` 是同一个值），服务端内部的原因不回。带着追踪号联系管理员，管理员在运维台按追踪号查得到是哪个接口、什么时候、什么原因；创建类接口用幂等键重试是安全的 |
+
+两种 `429` 带机器可读的明细，SDK 按 `code` 分辨：
+
+```json
+{ "success": false, "message": "请求过于频繁，请在 27 秒后重试。", "code": "rate_limited", "details": { "limit": 120, "windowSec": 60 } }
+```
+
+```json
+{
+  "success": false,
+  "message": "这把 API 密钥今天的转化额度已用完，等到下个自然日恢复，或请管理员调整额度。",
+  "code": "quota_exceeded",
+  "details": { "limit": 100, "used": 100, "day": "2026-12-05", "timeZone": "Asia/Shanghai", "resetsAt": "2026-12-05T16:00:00.000Z", "retryAfterSec": 36000 }
+}
+```
+
+`502` 与 `500` 的正文也带 `code`（`upstream_error`、`internal_error`），SDK 不按它们分支，抛通用的 `AutoBOMError`。意外的失败长这样，`requestId` 是报障时给管理员的追踪号：
+
+```json
+{ "success": false, "message": "服务处理失败，请稍后重试。如果一直失败，请把追踪号告诉管理员：A1B2C3D4E5F6", "code": "internal_error", "requestId": "A1B2C3D4E5F6" }
+```
+
+## 接口一览 {#index}
+
+| 方法与路径 | 作用域 | 成功 | 失败 | 说明 |
+| --- | --- | --- | --- | --- |
+| `GET /health` | 不需要 | 200 | 503、500 | 探活 |
+| `GET /openapi.json` | 不需要 | 200 | 500 | OpenAPI 3.1.0 |
+| `POST /convert` | `boms:read`；`persist: true` 时 `boms:write` | 200；首次落库 201 | 401、403、404、413、422、429、500 | 结构化 JSON 同步转化 |
+| `POST /convert/async` | `boms:write` | 202；重复 200 | 400、401、403、404、413、422、429、500 | 结构化 JSON 异步转化 |
+| `POST /boms/import` | `boms:write` | 202；重复 200 | 401、403、404、413、422、429、500 | Excel 异步导入 |
+| `GET /jobs/{id}` | `boms:read` | 200 | 401、403、404、429、500 | 任务状态与结果 |
+| `POST /jobs/{id}/retry-auto-sync` | `deliveries:write` | 200 | 400、401、403、404、409、422、429、500 | 重试自动联动里失败的连接 |
+| `GET /boms` | `boms:read` | 200 | 401、403、422、429、500 | BOM 列表 |
+| `GET /boms/{id}` | `boms:read` | 200 | 401、403、404、429、500 | BOM 详情与分页的行 |
+| `GET /boms/{id}/export` | `boms:read` | 200 | 401、403、404、429、500 | 导出标准化结果 |
+| `GET /materials` | `materials:read` | 200 | 401、403、429、500 | 检索物料 |
+| `POST /materials/match` | `materials:read` | 200 | 401、403、413、422、429、500 | 批量匹配推荐 |
+| `GET /deliveries` | `deliveries:read` | 200 | 401、403、429、500 | 交付台账 |
+| `POST /deliveries` | `deliveries:write` | 201 | 401、403、404、422、429、500 | 生成交付包 |
+| `GET /reports/analytics` | `reports:read` | 200 | 401、403、429、500 | 运营统计报表 |
+| `GET /usage`、`GET /usage/export` | 任意 | 200 | 401、429、500 | 用量报表与 CSV |
+| `POST /integrations/odoo/convert-bom` | `boms:read`；`persist` 时 `boms:write`；`pushBack` 时再加 `deliveries:write` | 200 | 401、403、404、413、422、429、500、502 | Odoo 清单同步转化 |
+| `POST /integrations/odoo/convert-bom/async` | `boms:write`；`pushBack` 时再加 `deliveries:write` | 202；重复 200 | 400、401、403、404、413、422、429、500 | Odoo 清单异步转化 |
+| `POST /integrations/odoo/push` | `deliveries:write` | 200 | 401、403、404、422、429、500、502 | 推送已转化的 BOM 到 Odoo |
+| `POST /integrations/odoo/eco-diff` | `boms:read` | 200 | 401、403、404、422、429、500 | 两版 BOM 的工程变更差异 |
+| `POST /integrations/jira/issues` | `deliveries:write` | 201 新建 / 200 更新 | 401、403、404、422、429、500、502 | 为 BOM 建单或更新工单 |
+| `POST /integrations/jira/webhook` | 不需要（验签） | 200 | 400、401、500 | 接收 Jira 的状态变更 |
+| `POST /integrations/confluence/publish` | `deliveries:write` | 201 新建 / 200 更新 | 401、403、404、422、429、500、502 | 发布转化报告到 Confluence |
+| `POST /integrations/sync-all` | `deliveries:write` | 200 | 401、403、404、422、429、500 | 一键同步到该客户的全部连接 |
+
+「失败」一栏是这个接口可能回的全部失败状态码，与 `openapi.json` 里每个操作声明的响应码一致。其中 401、429 与 500 是每个要认证的接口都可能回的，403 是要求了作用域的接口都可能回的；每一种在什么情况下出现，见[错误格式](#errors)与 `openapi.json` 里每个操作的说明。
+
+## 转化与任务 {#conversion}
+
+### `POST /convert`：结构化 JSON 同步转化 {#convert}
+
+在请求里等匹配跑完，单次最多 500 行。`persist: false` 是无状态的实时匹配（不落库）；`persist: true` 落库并生成完整的匹配运行与候选记录，之后能在工作台里复核、导出、同步到外部系统。
+
+```json
+{
+  "customerCode": "ACME",
+  "versionLabel": "MAINBOARD-V4",
+  "matchingProfileId": null,
+  "topK": 3,
+  "persist": true,
+  "rows": [
+    { "rowNo": 1, "refdes": "C1", "manufacturerPN": "GRM188R71C104KAALD", "customerPartNumber": "", "description": "100nF 0402", "packageRaw": "0402", "qty": 4, "externalLineId": "501" }
+  ]
+}
+```
+
+| 字段 | 必填 | 说明 |
+| --- | --- | --- |
+| `customerId` / `customerCode` | 二选一 | 客户 |
+| `rows` | 是 | 1 到 500 行 |
+| `persist` | 否 | 默认 `false` |
+| `versionLabel` | 否 | 版本标识，最长 200；缺省 `API-BOM-<日期>` |
+| `matchingProfileId` | 否 | 匹配方案；不给时按「客户的首选匹配方案（客户偏好）→ 客户默认 → 全局默认 → 系统默认」解析，与上传、重跑同一个顺序 |
+| `topK` | 否 | 每行返回的候选数，1 到 10，默认 3 |
+| 请求头 `Idempotency-Key` | `persist: true` 时建议总是带 | 最长 200；只在 `persist: true` 时参与去重 |
+
+行字段（全部可选，但 `manufacturerPN`、`customerPartNumber`、`description` 至少给一个，否则这一行没有可匹配的内容）：`rowNo`（正整数，同一请求里不能重复；不给的按顺序从 1 开始编号）、`refdes`、`customerPartNumber`、`manufacturerPN`、`description`、`packageRaw`、`qty`（默认 1）、`layer`、`externalLineId`（外部系统的行引用，导出结果里原样带回）。
+
+响应 `data`：`persisted`、`idempotentReplay`、`bomFileId`（不落库时为 `null`）、`customerId`、`customerCode`、`customerName`、`versionLabel`、`ruleVersion`、`matchingProfile`、`summary`（`totalRows`、`matchedRows`、`unmatchedRows`、`matchRatePct`、`confidenceCounts`）与 `rows[]`。每一行：输入字段加 `matched`、`materialCode`、`normalizedName`、`manufacturer`、`resolvedManufacturerPN`、`resolvedPackage`、`category`、`lifecycleStatus`、`score`、`confidence`（`high` / `medium` / `low` / `unmatched`）、`unmatchedReason` 与 `candidates[]`（`rank` 起的分值、来源与依据）。幂等重放的响应里没有 `ruleVersion` 与 `matchingProfile`。
+
+### `POST /convert/async`：结构化 JSON 异步转化 {#convert-async}
+
+请求体是 JSON，行结构与同步接口相同，另可带整套转化方案与归属：
+
+| 字段 | 必填 | 说明 |
+| --- | --- | --- |
+| `customerId` / `customerCode` | 二选一 | 客户 |
+| `rows` | 是 | 1 到 10,000 行；行结构与[同步接口](#convert)相同 |
+| `versionLabel` | 否 | 最长 200；参与内容去重 |
+| `conversionProfileId`、`matchingProfileId`、`exportTemplateId` | 否 | 整套转化方案；不存在回 422 |
+| `projectId` | 否 | 必须存在且属于该客户 |
+| `carryOverFromBomId` | 否 | 换版时沿用的基准 BOM；要「人工确认」权限，且系统设置里打开了自动沿用 |
+| 请求头 `Idempotency-Key` | 建议总是带 | 最长 200 |
+
+三个可匹配字段都没有的行只进暂存、不参与匹配，行号在受理响应的 `invalidRows` 里；全部行都无效回 422。受理后由后台跑**与 Excel 上传完全相同的流水线**。
+
+```json
+{ "jobId": "…", "storedFileId": "…", "sha256": "…", "rowCount": 1200, "invalidRows": [4, 7], "maxRows": 10000, "status": "queued", "statusUrl": "/api/v1/jobs/…" }
+```
+
+### `POST /boms/import`：Excel 异步导入 {#bom-import}
+
+`multipart/form-data`：
+
+| 字段 | 必填 | 说明 |
+| --- | --- | --- |
+| `file` | 是 | `.xlsx` 或 `.xlsm`，最大 50 MB |
+| `customerId` / `customerCode` | 二选一 | 客户 |
+| `versionLabel` | 否 | 版本标识，最长 200；不给时用原始文件名。**不参与去重** |
+| `conversionProfileId`、`importProfileId`、`matchingProfileId`、`exportTemplateId`、`projectId` | 否 | 转化方案、导入配置、匹配方案、导出模板、项目 |
+| `arrangement` | 否 | 导入配置的布局：`列`（默认）、`行`、`列，有合并` |
+| `matchMode` | 否 | `性能优先`（默认）或 `MPN优先` |
+| `needGearQuery` | 否 | `true` / `on` |
+
+```json
+{ "jobId": "…", "storedFileId": "…", "sha256": "…", "status": "queued", "statusUrl": "/api/v1/jobs/…", "exportUrlTemplate": "/api/v1/boms/{bomFileId}/export?format=odoo_json" }
+```
+
+请求体必须是 `multipart/form-data`：直接发 JSON 回 422，文案提示改用表单上传。同一份文件、同一个客户已经转化出 BOM 之后再传，回 `200` 与 `duplicate: true`、`bomFileId`、`exportUrl`、`odooExportUrl`。查重看的是已经建出来的 BOM：上一个任务还在排队时重传会再受理一个任务（`202`），它跑的时候发现同哈希的 BOM 已经在了就以失败结束，不会重复建。导入流程与导入配置的细节见 [BOM 转化接口](/api/bom#import-profiles)。
+
+### `GET /jobs/{id}`：任务状态与结果 {#job}
+
+```json
+{
+  "id": "…", "jobType": "bom_import", "status": "completed",
+  "bomFileId": "…", "bomStatus": "completed",
+  "inputFormat": "json", "versionLabel": "MAINBOARD-V4",
+  "result": { "bomFileId": "…", "rowCount": 1200, "matchedRows": 1100, "pendingRows": 100, "conversionFileId": "…", "conversionFilename": "…" },
+  "autoSync": null
+}
+```
+
+`bomFileId`、`result`（完成后才有）、`inputFormat`（`excel` / `json`）、`versionLabel` 与 `autoSync`（触发过自动联动或 `pushBack` 时的摘要，否则 `null`）是对外契约；`bomStatus` 是结果 BOM 的状态（`uploaded` / `parsing` / `parsed` / `matching` / `completed` / `failed`）。任务不存在或无权查看都是 404。
+
+### `POST /jobs/{id}/retry-auto-sync`：重试失败的自动联动 {#retry-auto-sync}
+
+任务完成后触发的自动联动有失败的连接时，只重试失败的目标，已经成功的不重复推送。请求体可选 `{ "connectionIds": ["…"] }`（最多 50 个，只重试其中一部分）。响应 `data`：`importJobId`、`bomFileId`、`retriedCount` 与 `summary`（`status`、`total`、`succeeded`、`failed`、每个连接的结果）。只有已完成、且确实有失败记录的任务才能重试（否则 422）。
+
+## BOM 与导出 {#boms}
+
+### `GET /boms`：BOM 列表 {#list-boms}
+
+查询参数：`customerId`、`status`（BOM 的解析状态：`uploaded`、`parsing`、`parsed`、`matching`、`completed`、`failed`；别的值回 422，`details` 里列出可以填的）、`page`（默认 1）、`limit`（默认 20，最大 100），按创建时间倒序。每项：`id`、`versionLabel`、`customerId`、`customerName`、`parseStatus`、`lifecycleStatus`（`active` / `delivered` / `archived`）、`rowCount`、`createdAt`。只返回密钥（或账号）客户范围内的 BOM。
+
+### `GET /boms/{id}`：BOM 详情 {#get-bom}
+
+`page`（默认 1）、`limit`（默认 50，最大 200）。`data`：`id`、`versionLabel`、`parseStatus`、`lifecycleStatus`、`rowCount`、`createdAt` 与按行号排序的 `rows[]`（`id`、`rowNo`、`refdes`、`customerPartNumber`、`manufacturerPN`、`description`、`packageRaw`、`qty`、`currentStatus`）。
+
+### `GET /boms/{id}/export`：导出标准化结果 {#export}
+
+查询参数 `format`：
+
+| `format` | 返回 | 用途 |
+| --- | --- | --- |
+| `json`（默认；不认识的值也按它） | JSON：`bomFileId`、`versionLabel`、`customerId`、`customerCode`、`customerName`、`summary`、`lines[]` | 回读自己的系统 |
+| `odoo_json` | JSON：`odoo.mrp.bom.v1` 载荷——清单头、`products_to_upsert[]`（要新建或更新的产品）与 `bom_line_ids[]`（清单行） | 写进 Odoo 的 `mrp.bom` |
+| `odoo_csv` | CSV 文件（UTF-8 带 BOM，Odoo 可直接导入） | 手工导入 Odoo |
+
+`json` 的每一行：输入字段、`externalLineId`（上传时给了才有）、`matched`、`materialCode`、`normalizedName`、`manufacturer`、`resolvedManufacturerPN`、`resolvedPackage`、`category`、`lifecycleStatus`、`score`、`confidence`、`unmatchedReason`。行的结论优先取人工确认（确认候选、手工绑定），其次取最近一次匹配的首选候选；`score` 不低于 90 是 `high`、不低于 75 是 `medium`，否则 `low`。
+
+## 物料 {#materials}
+
+### `GET /materials`：检索物料 {#list-materials}
+
+查询参数：`q`（对物料编码、标准化名称、制造商料号、品牌做包含匹配）、`category`（精确）、`page`（默认 1）、`limit`（默认 20，最大 100），按物料编码排序。每项：`id`、`materialCode`、`normalizedName`、`category`、`manufacturer`、`manufacturerPN`、`defaultPackage`、`lifecycleStatus`、`isActive`。
+
+### `POST /materials/match`：批量匹配推荐 {#match-materials}
+
+给 EDA / PLM 的物料申请表单用：按料号、描述、封装实时检索候选，不落库。
+
+```json
+{ "topK": 3, "items": [{ "refdes": "R1", "manufacturerPN": "RC0402FR-0710KL", "description": "10K 1%", "packageRaw": "0402" }] }
+```
+
+`items` 1 到 100 条，每条的可选字段是 `refdes`、`manufacturerPN`、`customerPartNumber`、`description`、`packageRaw`；`topK` 1 到 10。响应 `data[]`：`index`、`input`、`unmatchedReason` 与 `candidates[]`（`rank`、`materialId`、`materialCode`、`manufacturer`、`manufacturerPN`、`package`、`category`、`lifecycleStatus`、`score`、`confidence`、`matchSource`、`reasonSummary`）。
+
+## 交付与报表 {#deliveries}
+
+### `GET /deliveries`：交付台账 {#list-deliveries}
+
+查询参数：`customerId`、`bomFileId`、`limit`（默认 50，最大 200），按交付时间倒序。`data` 是 `delivery-records` 的记录（交付编号、所属 BOM、客户、项目、导出模板、交付包文件、状态、摘要、经办人、接收方、备注、时间），关联对象展开一层；另带 `total`。
+
+### `POST /deliveries`：生成交付包 {#create-delivery}
+
+```json
+{ "bomFileId": "…", "templateId": null, "recipient": "采购部", "notes": "V4 首批", "markDelivered": true }
+```
+
+生成三页交付包（转化结果、匹配质量报告、未匹配清单）并写一条交付记录，回 `201`。客户开了「交付前需第二人审批」而 BOM 还没通过审批时回 403。`markDelivered: true` 时同时把 BOM 标为已交付。
+
+### `GET /reports/analytics`：运营统计报表 {#analytics}
+
+查询参数：`days`（默认 30，1 到 365）、`customerId`（不在密钥或账号的客户范围内回 403；格式不对、不是 UUID 时回零统计）。`data`：`generatedAt`、统计窗口与 `operations`（BOM 数、完成数、已交付数、总行数、平均匹配率、平均周期、准时率、逐日趋势）、`quality`（置信分级、未匹配原因、人工改判）、`reviewers`（每个复核人的工作量）。
+
+## 用量 {#usage-endpoints}
+
+`GET /usage?days=7` 与 `GET /usage/export?days=30`：任何作用域的密钥都能查，只能查到自己的。字段、CSV 的格式、额度提醒的规则见[用量统计与每日转化额度](/api/integrations#usage)。
+
+## 企业集成 {#enterprise}
+
+这些接口都要先在后台建好「外部连接」（`/admin/collections/integration-connections`，要「角色：管理」权限点）。连接只存环境变量名（`secretEnvKey`），口令本身放在运行应用与 Worker 的进程环境里；`mode` 为 `mock` 时不联网，用于离线演练。
+
+### Odoo {#odoo}
+
+| 接口 | 请求体 | 响应 `data` |
+| --- | --- | --- |
+| `POST /integrations/odoo/convert-bom` | `customerId` / `customerCode`、`persist`、`pushBack`、`connectionId`、`matchingProfileId`、`bom`（清单，最多 500 行）。`pushBack: true` 时必须带 `connectionId`，否则 422（与异步接口相同） | `bomFileId`、`idempotentReplay`、`customerId`、`odooBom`（与 `format=odoo_json` 的导出同形状）、`pushResult`（`pushBack` 时的推送结果，否则 `null`） |
+| `POST /integrations/odoo/convert-bom/async` | 同上（清单最多 10,000 行；`pushBack: true` 时必须带 `connectionId`） | 受理 `202` 或重复 `200`（`exportUrl` 指向 `odoo_json` 导出），与[异步转化](#convert-async)相同 |
+| `POST /integrations/odoo/push` | `connectionId`、`bomFileId` | `externalLinkId`、`externalBomId`、`externalUrl`、`syncedProducts`、`action`（`created` / `updated`）、`odooPayload` |
+| `POST /integrations/odoo/eco-diff` | `baseBomId`、`targetBomId` | `baseBom`、`targetBom`、`summary`、`ecoChangeLines[]`（`add` / `remove` / `update` / `refdes_move`） |
+
+`bom`（Odoo 的 `mrp.bom`）的结构：`bom_code`、`product_code`、`product_name`、`version`、`type`（`normal` / `phantom`）、`product_qty`、`eco_id` 与 `lines[]`；每一行 `line_id`、`product_code`、`manufacturer_pn`、`description`、`package`、`product_qty`、`refdes`、`uom`、`layer`（除 `lines` 非空外都可省略）。`line_id` 作为 `external_line_id` 回到 `odoo_json` 的导出里，Odoo 插件靠它对回自己的行。
+
+推送走 Odoo 的 JSON-RPC 2.0：成品按 `default_code` 对应产品（不存在则新建），子件先确保产品存在再写清单行，**未匹配的行不会写入 Odoo**。Odoo 认证失败回 401，调用失败回 502。
+
+### Jira 与 Confluence {#jira-confluence}
+
+| 接口 | 请求体 | 响应 `data` |
+| --- | --- | --- |
+| `POST /integrations/jira/issues` | `connectionId`、`bomFileId` | `externalLinkId`、`issueKey`、`issueUrl`、`action`（`created` / `updated`）、`jiraPayload` |
+| `POST /integrations/confluence/publish` | `connectionId`、`bomFileId`、`compareBaseBomId`（可选，带上 ECO 差异）、`title`（可选，最长 255） | `externalLinkId`、`pageId`、`pageVersion`、`pageUrl`、`title`、`storageHtml`、`action` |
+| `POST /integrations/sync-all` | `bomFileId` | `bomFileId`、`customerId`、`total`、`succeeded`、`failed`、`results[]`（每个连接的 `ok` 与 `error`）、`finishedAt` |
+
+`sync-all` 依次同步到该客户**全部已启用**的连接，单个连接失败不中断其余连接——所以只要 BOM 存在，整体就是 200，要逐项看 `results[].ok`。
+
+### `POST /integrations/jira/webhook`：接收 Jira 的状态变更 {#jira-webhook}
+
+给 Jira 配置的出站 Webhook 用，不需要 API 密钥：
+
+- 设了环境变量 `JIRA_WEBHOOK_SECRET` 时验签：请求头 `X-Hub-Signature: sha256=<HMAC-SHA256(口令, 原始请求体)>`，或请求头 `X-Jira-Webhook-Token` 等于口令本身；不匹配回 401。**没设这个变量时不验签**——对公网开放时务必配置。
+- 载荷里要有 `issue.key`。收到后把对应的追溯记录标成「远端已更新」，并记下远端状态。
+- 没有时间戳或防重放：Jira 重发同一条会被处理两次，结果相同（幂等）。
+
+## 出站 Webhook {#webhooks}
+
+在后台 `/admin/collections/webhooks` 订阅事件（要「角色：管理」权限点）：地址、签名口令、事件清单、可限定的客户、最大重试次数（0 到 5，默认 3）与超时（1 到 30 秒，默认 8 秒）。
+
+### 发到你这边的是什么 {#webhook-request}
+
+`POST`，`Content-Type: application/json; charset=utf-8`，`User-Agent: AutoBOM-Webhook/1.0`，三个自定义头：
+
+| 头 | 内容 |
+| --- | --- |
+| `X-AutoBOM-Event` | 事件类型，如 `bom.import.completed` |
+| `X-AutoBOM-Delivery` | 投递 ID，与正文里的 `id` 相同 |
+| `X-AutoBOM-Signature` | `t=<Unix 秒>,v1=<十六进制的 HMAC>` |
+
+```json
+{ "id": "whd_1733700000000_ab12cd34", "event": "bom.import.completed", "timestamp": "2026-12-05T08:00:00.000Z", "customerId": "…", "data": { "jobId": "…", "bomFileId": "…", "versionLabel": "MAINBOARD-V4", "inputFormat": "json", "rowCount": 1200, "matchedRows": 1100, "pendingRows": 100, "openRows": 100, "conversionFileId": "…" } }
+```
+
+签名是 `HMAC-SHA256(签名口令, "<t>.<原始请求体>")`。**用原始请求体验签，不要先解析再序列化**：
+
+```js
+import { createHmac, timingSafeEqual } from 'node:crypto'
+
+const verify = (signatureHeader, rawBody, secret, toleranceSec = 300) => {
+  const fields = Object.fromEntries(signatureHeader.split(',').map((part) => part.split('=')))
+  const timestamp = Number(fields.t)
+  if (!Number.isFinite(timestamp) || Math.abs(Date.now() / 1000 - timestamp) > toleranceSec) return false
+  const expected = Buffer.from(createHmac('sha256', secret).update(fields.t + '.' + rawBody).digest('hex'), 'hex')
+  const received = Buffer.from(fields.v1 ?? '', 'hex')
+  return expected.length === received.length && timingSafeEqual(expected, received)
+}
+```
+
+### 事件清单 {#webhook-events}
+
+| 事件 | `data` |
+| --- | --- |
+| `bom.import.completed` | `jobId`、`bomFileId`、`versionLabel`、`source`、`inputFormat`（`excel` / `json`）、`rowCount`、`matchedRows`、`pendingRows`、`openRows`、`conversionFileId`、`conversionFilename` |
+| `bom.import.failed` | `jobId`、`bomFileId`、`reason`、`attempt`。只在后台重试用尽之后才发 |
+| `bom.export.completed` | `bomFileId`、`matchingRunId`、`storedFileId`、`filename`、`rows`、`openRows`、`draft`（还有待处理行时为 `true`）、`exportTemplateId`、`exportTemplateName` |
+| `bom.review.approved` / `bom.review.rejected` | `bomFileId`、`label`、`customer`、`decidedBy`、`note` |
+| `bom.delivered` | `bomFileId`、`actorId`、`note` |
+| `delivery.created` | `deliveryRecordId`、`deliveryNo`、`bomFileId`、`packageFileId`、`filename`、`summary` |
+| `integration.sync.completed` | `provider`（`odoo` / `jira` / `confluence`）、`externalType`、`connectionId`、`connectionName`、`bomFileId`、外部记录的标识与地址、`action`、`mode`、`trigger`（`manual` / `auto`） |
+| `integration.sync.failed` | 一键同步：`total`、`succeeded`、`failed`、`failures[]`；自动联动：每个失败目标一条，带 `connectionId`、`error`、`trigger: auto` |
+
+### 你这边要遵守的 {#webhook-receiver}
+
+- **回 2xx 要快**：超时（默认 8 秒）按失败算。耗时的工作放到收到事件之后异步做。
+- **按 `id` 做幂等**：投递语义是「至少一次」。AutoBOM 这边已经保证同一条投递记录不会因为队列重试、重复入队或后台重放而发出两次，但你的端点在自己回 2xx 之前崩溃、而 AutoBOM 这边实际已经算成功的情况除外。
+- 验签时校验时间戳（建议容差 5 分钟），拒绝过期的请求。
+- 失败会重试：一次投递里最多 1 + 「最大重试次数」次（退避 0.3 秒起、翻倍、封顶 4 秒）；全部失败记为失败投递，后台可以「批量重放失败投递」。进程在投递途中重启留下的记录，由每分钟的兜底任务接手。
+- 事件与业务写入在同一个数据库事务里登记（`bom.export.completed` 除外），业务回滚时事件一并撤销。出站 Webhook 由 Worker 投递：**只启动应用、不启动 Worker 时不会发出**。
+- 地址必须是 `https://`（离线演练可以用 `mock://`），并且不能是内网或本机地址（防 SSRF）。确有需要时用环境变量 `WEBHOOK_ALLOW_HTTP`、`WEBHOOK_ALLOW_PRIVATE_URLS` 放开。
+
+## 官方 SDK {#sdk}
+
+仓库自带两套零依赖的 SDK，封装了上面全部接口：Python（`integrations/sdk/python/autobom/`，仅标准库，Python 3.8+）与 Node.js / TypeScript（`integrations/sdk/node/index.ts`，仅内置 `fetch`，Node 18+）。密钥从环境变量 `AUTOBOM_API_KEY` 读，两套的方法一一对应：
+
+| Python | Node | 接口 |
+| --- | --- | --- |
+| `convert` | `convert` | `POST /convert` |
+| `convert_async` | `convertAsync` | `POST /convert/async` |
+| `import_excel` | `importExcel` | `POST /boms/import` |
+| `get_job`、`wait_for_job` | `getJob`、`waitForJob` | `GET /jobs/{id}` |
+| `retry_auto_sync` | `retryAutoSync` | `POST /jobs/{id}/retry-auto-sync` |
+| `export_bom` | `exportBom` | `GET /boms/{id}/export` |
+| `match_materials` | `matchMaterials` | `POST /materials/match` |
+| `sync_all` | `syncAll` | `POST /integrations/sync-all` |
+| `push_to_odoo` | `pushToOdoo` | `POST /integrations/odoo/push` |
+| `convert_odoo_bom`、`convert_odoo_bom_async` | `convertOdooBom`、`convertOdooBomAsync` | Odoo 的两条转化接口 |
+| `eco_diff` | `ecoDiff` | `POST /integrations/odoo/eco-diff` |
+| `create_jira_issue`、`publish_to_confluence` | `createJiraIssue`、`publishToConfluence` | Jira 与 Confluence |
+| `get_usage`、`export_usage` | `getUsage`、`exportUsage` | 用量 |
+| `openapi` | `openapi` | `GET /openapi.json` |
+
+SDK 的行为约定：
+
+- **自动重试只针对每分钟限流的 `429`**，按 `Retry-After` 等待后重试，默认最多 3 次；额度用完的 `429` 不重试（抛 `AutoBOMQuotaExceededError`）；其它错误与网络异常不重试，直接抛出。
+- 异常类型：`AutoBOMAuthError`（401 / 403）、`AutoBOMRateLimitError`（限流）、`AutoBOMQuotaExceededError`（额度，带 `limit`、`used`、`resetsAt`）、`AutoBOMDuplicateError`（Excel 重复导入，带既有的 `bomFileId`）、`AutoBOMError`（其它，带 `status` 与响应体）。
+- 异步转化重复提交不抛错，返回的对象里 `duplicate` 为真并指向既有任务。
+- `persist=True` 的同步转化不传幂等键时 SDK 会自动生成一个（Node 这边只有传了才带）；异步接口的幂等键要自己传。
+- `wait_for_job` / `waitForJob` 默认每 2 秒查一次、最多等 600 秒。
+
+完整的示例见仓库里的 `integrations/sdk/README.md`。
+
+## 调用建议 {#best-practices}
+
+1. **一次转化一个幂等键**（比如用你们系统的工单号），超时后用同一个键重试——重试永远安全。
+2. 行数不确定时直接走异步接口；同步接口留给 500 行以内、要当场拿结果的场景。
+3. 轮询任务用退避（2 秒起、逐步拉长到 10 秒），并设总超时；或者订阅 Webhook、以事件为主、轮询兜底。
+4. 按 HTTP 状态与 `code` 分支处理，不要匹配文案。`429` 看 `Retry-After`，`quota_exceeded` 不重试。
+5. 保存 `bomFileId`：导出、推送、建单、生成交付包、ECO 差异都只要它。
+6. 给集成单独建一个账号与密钥：作用域只给需要的、客户范围能限定就限定、设每日额度，密钥泄露时只吊销这一把。
+7. 用 `GET /api/v1/usage` 对账：请求数、转化次数与「被拒绝」「被限流」能帮你尽早发现配置错了作用域或额度不够。
+
+## 排查 {#troubleshooting}
+
+| 现象 | 先看什么 |
+| --- | --- |
+| 一直 401 | 密钥是否以 `abk_live_` 开头、有没有多余的引号或换行；`Authorization` 头里是不是 `Bearer ` 加密钥；密钥是否已吊销或过期 |
+| 403 说缺作用域 | 集成台里这把密钥的作用域；把 BOM 内容写出 AutoBOM 的接口都要 `deliveries:write` |
+| 403 说账号没有权限 | 密钥绑定账号的角色里有没有对应权限点（作用域只是第一道门） |
+| 404 但 ID 确实存在 | 客户范围：密钥或账号看不到这个客户时一律 404 |
+| 任务停在排队中 | Worker 进程（`pnpm worker`）是否在跑；`GET /api/v1/health` 看 Redis 是否通 |
+| 收不到 Webhook | 地址是不是 `https://` 的公网地址；端点是否在超时内回了 2xx；后台 `/admin/collections/webhook-deliveries` 看投递记录的状态与响应片段 |
+| 用量里的请求数一直是 0 | 确认是密钥鉴权（会话鉴权不计）；看的是不是这把密钥与正确的时区日界 |

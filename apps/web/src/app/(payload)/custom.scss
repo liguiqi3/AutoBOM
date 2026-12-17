@@ -1,0 +1,2175 @@
+// Payload 后台的应用定制。
+// 1. 设计令牌：引入与工作台同一份 tokens.css（品牌色、语义色、圆角、阴影），再把 Payload 的中性色阶映射到应用的冷灰基调。
+//    Payload 的界面颜色几乎全部由 --color-base-0…1000 这 21 级中性色推导，深浅两套主题只是正反两个方向，
+//    所以改这一组就同时管住了两套主题
+// 2. 后台自定义组件（总览、状态徽标）的样式，类名统一以 ab- 开头
+@use '../../styles/tokens';
+
+// 这里的规则不放进任何层叠层：层叠层的先后由样式表加载顺序决定，生产构建里自定义层排在 Payload 的 payload-default 之后、
+// 开发模式下顺序反过来，同一份规则在两边表现不一致。未分层的规则恒压过分层规则，所以不需要 !important，也不依赖加载顺序
+
+:root {
+  --color-base-0: #ffffff;
+  --color-base-50: #f7f8fa;
+  --color-base-100: #eef1f4;
+  --color-base-150: #e2e7ec;
+  --color-base-200: #d7dee6;
+  --color-base-250: #cbd5df;
+  --color-base-300: #becbd7;
+  --color-base-350: #b1c0cd;
+  --color-base-400: #a3b3c2;
+  --color-base-450: #95a6b7;
+  --color-base-500: #8699ab;
+  --color-base-550: #778c9f;
+  --color-base-600: #687f93;
+  --color-base-650: #5a7185;
+  --color-base-700: #4b6377;
+  --color-base-750: #3d5568;
+  --color-base-800: #2f485a;
+  --color-base-850: #243a4b;
+  --color-base-900: #1a2e3d;
+  --color-base-950: #11212f;
+  --color-base-1000: #0b1724;
+
+  --font-body: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', Roboto, sans-serif;
+  --font-mono: 'SF Mono', 'Cascadia Code', Consolas, 'Liberation Mono', monospace;
+
+  --style-radius-s: 4px;
+  --style-radius-m: 6px;
+  --style-radius-l: 8px;
+
+  --ab-brand: var(--brand);
+  --ab-brand-soft: var(--brand-soft);
+  --ab-text: var(--theme-text);
+  --ab-text-soft: var(--text-secondary);
+  --ab-muted: var(--muted);
+  --ab-line: var(--theme-elevation-150);
+  --ab-card: var(--theme-bg);
+  --ab-card-soft: var(--theme-elevation-50);
+}
+
+// 品牌色：主按钮、链接与焦点环。Payload 的按钮外观由一组变量决定（.btn--style-primary 定义 --bg-color 等），
+// 这里改的是启用状态下的变量；禁用时仍用 Payload 的灰底
+.btn--style-primary:not(:disabled):not(.btn--disabled) {
+  --bg-color: var(--ab-brand);
+  --color: #fff;
+  --hover-bg: var(--brand-strong);
+  --hover-color: #fff;
+}
+
+.main-content a:not(.btn):not(.ab__kpi):not(.ab__link):not(.ab__row-title):not(.ab__todo):not(.ab-inline__value):not(.ab-chips__chip):not(.ab-link):not(.ab-life__count) {
+  color: var(--ab-brand);
+}
+
+:focus-visible {
+  box-shadow: 0 0 0 2px var(--ab-brand-soft), 0 0 0 4px var(--ab-brand);
+}
+
+// ---- 状态徽标（列表单元格与总览共用）----
+.ab-pill {
+  align-items: center;
+  border-radius: 999px;
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 5px;
+  letter-spacing: 0.01em;
+  line-height: 18px;
+  padding: 1px 8px 1px 6px;
+  white-space: nowrap;
+
+  &::before {
+    border-radius: 50%;
+    content: '';
+    height: 6px;
+    width: 6px;
+  }
+}
+
+.ab-pill--ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+
+  &::before {
+    background: var(--ok);
+  }
+}
+
+.ab-pill--warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+
+  &::before {
+    background: var(--warn);
+  }
+}
+
+.ab-pill--danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+
+  &::before {
+    background: var(--danger);
+  }
+}
+
+// 不带倾向的标记（已回滚）：中性色，不与成功 / 警告混淆
+.ab-pill--neutral {
+  background: var(--ab-line);
+  color: var(--ab-text);
+
+  &::before {
+    background: currentColor;
+  }
+}
+
+// 任务状态后面再跟一枚回滚标记
+.ab-status-with-note {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+}
+
+// 卡片里的小节（任务操作里的「回滚」）：与上一节之间用一条线隔开
+.ab__section {
+  border-top: 1px solid var(--ab-line);
+  margin-top: 14px;
+  padding-top: 12px;
+
+  &:first-child {
+    border-top: 0;
+    margin-top: 0;
+    padding-top: 0;
+  }
+}
+
+.ab__section--danger {
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--ab-line));
+
+  .ab__section-title {
+    color: var(--danger);
+  }
+}
+
+.ab__section-title {
+  color: var(--ab-text);
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 20px;
+  margin: 0 0 10px;
+}
+
+// ---- 后台总览 ----
+// 自定义首页不在 Payload 默认的卡片容器里，左右留白按 Payload 自己的页边距变量来（窄屏下自动收窄）
+.ab {
+  color: var(--ab-text);
+  display: grid;
+  font-size: 13px;
+  gap: 14px;
+  padding: 4px var(--gutter-h) var(--gutter-h);
+}
+
+.ab__head {
+  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+
+  h1 {
+    font-size: 22px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    line-height: 28px;
+    margin: 0;
+  }
+
+  p {
+    color: var(--ab-text-soft);
+    margin: 4px 0 0;
+  }
+}
+
+.ab__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ab__link {
+  align-items: center;
+  background: var(--ab-card);
+  border: 1px solid var(--ab-line);
+  border-radius: var(--radius);
+  color: var(--ab-text);
+  display: inline-flex;
+  font-weight: 500;
+  gap: 6px;
+  line-height: 30px;
+  padding: 0 12px;
+  text-decoration: none;
+  transition: border-color 0.15s, color 0.15s;
+
+  &:hover {
+    border-color: var(--ab-brand);
+    color: var(--ab-brand);
+  }
+}
+
+.ab__kpis {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+
+.ab__kpi {
+  background: var(--ab-card);
+  border: 1px solid var(--ab-line);
+  border-radius: var(--radius);
+  display: block;
+  padding: 12px 14px;
+  text-decoration: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+
+  &:hover {
+    border-color: var(--ab-brand);
+    box-shadow: var(--shadow);
+  }
+
+  &.ab__kpi--danger {
+    border-color: color-mix(in srgb, var(--danger) 40%, var(--ab-line));
+  }
+}
+
+.ab__kpi-label {
+  color: var(--ab-muted);
+  display: block;
+  font-size: 12px;
+}
+
+.ab__kpi-value {
+  color: var(--ab-text);
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 30px;
+  margin-top: 4px;
+
+  &.ab__kpi-value--danger {
+    color: var(--danger);
+  }
+
+  &.ab__kpi-value--warn {
+    color: var(--warn);
+  }
+}
+
+.ab__grid {
+  display: grid;
+  gap: 14px;
+  // 固定两列两行（待办 | 系统健康、最近任务 | 最近活动），不会出现第三张卡挤在第一行、第四张孤零零落在第二行；
+  // 窄屏（侧栏展开后内容区不够两列）变一列
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+
+  @media (max-width: 1100px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+// min-width: 0：网格子项默认不能收缩到内容的最小宽度以下，长文件名会把卡片撑破
+.ab__card {
+  background: var(--ab-card);
+  min-width: 0;
+  border: 1px solid var(--ab-line);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+
+  h2 {
+    color: var(--ab-text);
+    font-size: 14px;
+    font-weight: 650;
+    line-height: 20px;
+    margin: 0 0 10px;
+  }
+}
+
+.ab__card-head {
+  align-items: baseline;
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+
+  h2 {
+    margin: 0 0 10px;
+  }
+}
+
+.ab__more {
+  color: var(--ab-brand);
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.ab__list {
+  display: grid;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+// 列表是网格容器，行是网格子项：同样要允许收缩到内容宽度以下，否则长标题把行撑出卡片
+.ab__row {
+  align-items: center;
+  border-top: 1px solid var(--ab-line);
+  display: flex;
+  min-width: 0;
+  gap: 10px;
+  justify-content: space-between;
+  min-height: 36px;
+  padding: 6px 0;
+
+  &:first-child {
+    border-top: 0;
+  }
+}
+
+.ab__row-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ab__row-title {
+  color: var(--ab-text);
+  display: block;
+  overflow: hidden;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &:hover {
+    color: var(--ab-brand);
+  }
+}
+
+.ab__row-note {
+  color: var(--ab-muted);
+  display: block;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ab__row-side {
+  align-items: center;
+  display: flex;
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  gap: 8px;
+}
+
+.ab__empty {
+  color: var(--ab-muted);
+  margin: 0;
+  padding: 8px 0;
+}
+
+// ---- 详情页（审计日志等只读对象）：事实条、代码块、变更前后对比 ----
+.ab__facts {
+  background: var(--ab-card);
+  border: 1px solid var(--ab-line);
+  border-radius: var(--radius);
+  display: grid;
+  gap: 10px 24px;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  margin: 0;
+  padding: 12px 16px;
+}
+
+.ab__fact {
+  dt {
+    color: var(--ab-muted);
+    font-size: 12px;
+  }
+
+  dd {
+    color: var(--ab-text);
+    font-variant-numeric: tabular-nums;
+    margin: 2px 0 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.ab__code {
+  background: var(--ab-card-soft);
+  border: 1px solid var(--ab-line);
+  border-radius: var(--radius-sm);
+  color: var(--ab-text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 0;
+  max-height: 420px;
+  overflow: auto;
+  padding: 10px 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ab-cmp__bar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.ab-cmp__toggle {
+  align-items: center;
+  color: var(--ab-text-soft);
+  display: inline-flex;
+  font-size: 12px;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.ab-cmp__scroll {
+  margin: 0 -16px -14px;
+  overflow: auto;
+}
+
+.ab-cmp__table {
+  border-collapse: collapse;
+  min-width: 100%;
+  table-layout: fixed;
+  width: 100%;
+
+  th {
+    border-bottom: 1px solid var(--ab-line);
+    color: var(--ab-muted);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 12px;
+    position: sticky;
+    text-align: left;
+    top: 0;
+    z-index: 1;
+
+    &:first-child {
+      width: 220px;
+    }
+
+    &:not(:first-child) {
+      background: var(--ab-card);
+    }
+  }
+
+  td {
+    border-bottom: 1px solid var(--ab-line);
+    padding: 8px 12px;
+    vertical-align: top;
+  }
+
+  pre {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.6;
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
+.ab-cmp__row--added td:not(:first-child) {
+  background: color-mix(in srgb, var(--ok-soft) 55%, transparent);
+}
+
+.ab-cmp__row--removed td:not(:first-child) {
+  background: color-mix(in srgb, var(--danger-soft) 55%, transparent);
+}
+
+.ab-cmp__row--changed td:not(:first-child) {
+  background: color-mix(in srgb, var(--warn-soft) 55%, transparent);
+}
+
+.ab-cmp__key {
+  background: var(--ab-card);
+}
+
+.ab__todo {
+  align-items: center;
+  border-left: 3px solid var(--ab-line);
+  border-radius: var(--radius-sm);
+  display: flex;
+  gap: 4px 10px;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  text-decoration: none;
+  transition: border-color 0.15s;
+
+  &:hover {
+    border-left-color: var(--ab-brand);
+  }
+
+  &.ab__todo--danger {
+    background: var(--danger-soft);
+    border-left-color: var(--danger);
+
+    .ab__todo-count {
+      color: var(--danger);
+    }
+  }
+
+  &.ab__todo--warn {
+    background: var(--warn-soft);
+    border-left-color: var(--warn);
+
+    .ab__todo-count {
+      color: var(--warn);
+    }
+  }
+}
+
+.ab__todo-text {
+  color: var(--ab-text);
+  min-width: 0;
+}
+
+.ab__todo-count {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.ab__health {
+  display: grid;
+  gap: 8px;
+}
+
+.ab__check {
+  align-items: flex-start;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.ab__check-name {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.ab__dot {
+  border-radius: 50%;
+  height: 8px;
+  width: 8px;
+
+  &.ab__dot--ok {
+    background: var(--ok);
+  }
+
+  &.ab__dot--danger {
+    background: var(--danger);
+  }
+}
+
+.ab__check-state {
+  font-size: 12px;
+
+  &.ab__check-state--ok {
+    color: var(--ok);
+  }
+
+  &.ab__check-state--danger {
+    color: var(--danger);
+  }
+}
+
+.ab__check-message {
+  color: var(--danger);
+  font-size: 12px;
+  margin: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+// ---- 导入任务：列表上方的「后台数据导入」、只读详情页 ----
+// 这个插槽渲染在 Payload 的内容留白之外，所以做成通栏工具条，左右留白用 Payload 自己的页边距变量
+.ab-upload {
+  align-items: end;
+  background: var(--ab-card-soft);
+  border-bottom: 1px solid var(--ab-line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 12px var(--gutter-h);
+
+  select {
+    background: var(--ab-card);
+    border: 1px solid var(--ab-line);
+    border-radius: var(--radius-sm);
+    color: var(--ab-text);
+    font: inherit;
+    min-height: 30px;
+    padding: 0 8px;
+  }
+}
+
+.ab-upload__title {
+  color: var(--ab-text);
+  font-size: 13px;
+  line-height: 30px;
+}
+
+.ab-upload__field {
+  color: var(--ab-muted);
+  display: grid;
+  font-size: 12px;
+  gap: 3px;
+
+  span {
+    color: var(--ab-muted);
+  }
+}
+
+// 浏览器默认的文件框藏起来，由自绘按钮触发（见 ImportUpload）
+.ab-upload__input {
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+  position: absolute;
+  width: 1px;
+}
+
+.ab-upload__pick {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  min-height: 30px;
+}
+
+.ab-upload__button {
+  background: var(--ab-card);
+  border: 1px solid var(--ab-line);
+  border-radius: var(--radius-sm);
+  color: var(--ab-text);
+  font-size: 12px;
+  line-height: 28px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+.ab-upload__filename {
+  color: var(--ab-text-soft);
+  font-size: 12px;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// 类型下拉框旁边的模板下载链接，与下拉框同高对齐
+.ab-upload__control {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+
+  a {
+    font-size: 12px;
+    line-height: 30px;
+    white-space: nowrap;
+  }
+}
+
+// 详情页顶部的四个信息卡里放的是文字与徽标，不用等宽数字的大号样式
+.ab__kpi-value--text {
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 30px;
+  overflow-wrap: anywhere;
+}
+
+.ab__card--danger {
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--ab-line));
+
+  h2 {
+    color: var(--danger);
+  }
+}
+
+.ab__error {
+  border-top: 1px solid var(--ab-line);
+  padding: 8px 0;
+
+  &:first-child {
+    border-top: 0;
+  }
+
+  details {
+    margin-top: 4px;
+  }
+
+  summary {
+    color: var(--ab-muted);
+    cursor: pointer;
+    font-size: 12px;
+  }
+}
+
+.ab__fact dd.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+// ---- 规则中心：列表上方的切换条（真值表按客户）、行内编辑、带确认的操作按钮、生命周期面板 ----
+// 与「后台数据导入」条一样渲染在 Payload 的内容留白之外，做成通栏工具条
+.ab-chips {
+  align-items: center;
+  background: var(--ab-card-soft);
+  border-bottom: 1px solid var(--ab-line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px var(--gutter-h);
+}
+
+.ab-chips__label {
+  color: var(--ab-muted);
+  font-size: 12px;
+  margin-right: 4px;
+}
+
+.ab-chips__chip {
+  align-items: center;
+  background: var(--ab-card);
+  border: 1px solid var(--ab-line);
+  border-radius: 999px;
+  color: var(--ab-text-soft);
+  display: inline-flex;
+  font-size: 12px;
+  gap: 6px;
+  line-height: 22px;
+  padding: 0 10px;
+  text-decoration: none;
+  white-space: nowrap;
+
+  &:hover {
+    border-color: var(--ab-brand);
+    color: var(--ab-text);
+  }
+}
+
+.ab-chips__chip--active,
+.ab-chips__chip--active:hover {
+  background: var(--ab-brand);
+  border-color: var(--ab-brand);
+  color: #fff;
+}
+
+.ab-chips__count {
+  color: var(--ab-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ab-chips__chip--active .ab-chips__count {
+  color: rgb(255 255 255 / 80%);
+}
+
+.ab-chips__side {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+// Payload 给这个开关按钮自带的样式会把按钮外观抹掉，这里按「后台数据导入」条的按钮重新画
+.ab-chips__create {
+  background: var(--ab-card);
+  border: 1px solid var(--ab-line);
+  border-radius: var(--radius-sm);
+  color: var(--ab-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  line-height: 24px;
+  padding: 0 10px;
+  white-space: nowrap;
+
+  &:hover {
+    border-color: var(--ab-brand);
+    color: var(--ab-brand);
+  }
+}
+
+// 行内编辑：平时是一段文字加一支铅笔，点铅笔后在原位出现输入框
+.ab-inline {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.ab-inline--mono .ab-inline__value,
+.ab-inline--mono input {
+  font-family: var(--font-mono);
+}
+
+.ab-inline__value {
+  color: inherit;
+  overflow: hidden;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.ab-inline__empty {
+  color: var(--ab-muted);
+}
+
+.ab-inline__start {
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--ab-muted);
+  cursor: pointer;
+  display: inline-flex;
+  line-height: 1;
+  opacity: 0.55;
+  padding: 3px;
+
+  &:hover,
+  tr:hover & {
+    opacity: 1;
+  }
+
+  &:hover {
+    background: var(--ab-line);
+    color: var(--ab-brand);
+  }
+}
+
+.ab-inline__edit {
+  align-items: center;
+  display: inline-flex;
+  gap: 4px;
+  max-width: 100%;
+
+  input {
+    background: var(--ab-card);
+    border: 1px solid var(--ab-brand);
+    border-radius: var(--radius-sm);
+    color: var(--ab-text);
+    font-size: 13px;
+    line-height: 24px;
+    min-width: 120px;
+    padding: 0 6px;
+  }
+}
+
+.ab-inline__button {
+  background: var(--ab-card);
+  border: 1px solid var(--ab-line);
+  border-radius: var(--radius-sm);
+  color: var(--ab-text-soft);
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 22px;
+  padding: 0 6px;
+
+  &:hover {
+    border-color: var(--ab-brand);
+    color: var(--ab-text);
+  }
+}
+
+.ab-inline__button--ok {
+  border-color: var(--ab-brand);
+  color: var(--ab-brand);
+}
+
+.ab-inline__error {
+  color: var(--danger);
+  display: block;
+  font-size: 12px;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: normal;
+  word-break: break-word;
+}
+
+// 编辑中的单元格要能换行：Payload 的表格单元格默认不换行且裁切，报错文字会被切掉
+td:has(.ab-inline--editing),
+th:has(.ab-inline--editing) {
+  overflow: visible;
+  white-space: normal;
+}
+
+// 表单里只读展示的字段（真值的输入签名）：沿用 Payload 字段区的留白节奏，值用等宽字体
+.ab-readonly-field {
+  margin-bottom: var(--spacing-field);
+  width: 100%;
+
+  .field-description {
+    margin-top: 4px;
+  }
+}
+
+.ab-readonly-field__value {
+  background: var(--ab-card-soft);
+  border: 1px solid var(--ab-line);
+  border-radius: var(--style-radius-s);
+  color: var(--ab-text);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 20px;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+  padding: 8px 10px;
+}
+
+// 后台里的普通文字链接（单元格里的关联对象）
+.ab-link {
+  color: var(--ab-text);
+  overflow: hidden;
+  text-decoration: underline;
+  text-decoration-color: var(--ab-line);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &:hover {
+    color: var(--ab-brand);
+    text-decoration-color: currentcolor;
+  }
+}
+
+// 带确认的操作按钮：不可用的原因与失败原因显示在按钮下方
+.ab-confirm {
+  align-items: flex-start;
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.ab-confirm__reason,
+.ab-confirm__error {
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ab-confirm__reason {
+  color: var(--ab-muted);
+}
+
+.ab-confirm__error {
+  color: var(--danger);
+}
+
+// 确认框里的「越过」：拦在哪里的一句话，与必须填写的原因（components/admin/ConfirmActionButton.tsx）
+.ab-confirm__blocked {
+  color: var(--danger);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ab-confirm__reason-field {
+  display: grid;
+  font-size: 12px;
+  gap: 4px;
+  margin-top: 10px;
+
+  span {
+    color: var(--ab-muted);
+  }
+
+  textarea {
+    background: var(--ab-card);
+    border: 1px solid var(--ab-line);
+    border-radius: var(--radius);
+    color: var(--ab-text);
+    font: inherit;
+    font-size: 13px;
+    padding: 6px 8px;
+    resize: vertical;
+  }
+}
+
+// 原因写得不合要求、或服务端拒绝：错误留在框里（确认框不关，写过的原因也留着），原因框描成红色
+.ab-confirm__override {
+  .ab-confirm__error {
+    font-size: 13px;
+    margin-top: 8px;
+  }
+
+  textarea[aria-invalid='true'] {
+    border-color: var(--danger);
+  }
+}
+
+.ab-sim-side {
+  white-space: nowrap;
+}
+
+// ---- 规则中心：算子库上方的工具条、测试台、启用开关、编辑页顶部的版本提示 ----
+.ab-toolbar {
+  background: var(--ab-card-soft);
+  border-bottom: 1px solid var(--ab-line);
+  display: grid;
+  gap: 10px;
+  padding: 12px var(--gutter-h) 14px;
+}
+
+.ab-toolbar__row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.ab-toolbar__field {
+  color: var(--ab-muted);
+  display: inline-flex;
+  font-size: 12px;
+  gap: 8px;
+
+  span {
+    line-height: 30px;
+    white-space: nowrap;
+  }
+
+  select {
+    background: var(--ab-card);
+    border: 1px solid var(--ab-line);
+    border-radius: var(--radius-sm);
+    color: var(--ab-text);
+    font: inherit;
+    max-width: 360px;
+    min-height: 30px;
+    padding: 0 8px;
+  }
+}
+
+.ab-toolbar__button {
+  background: var(--ab-card);
+  border: 1px solid var(--ab-line);
+  border-radius: var(--radius-sm);
+  color: var(--ab-text);
+  font-size: 12px;
+  line-height: 28px;
+  padding: 0 10px;
+  text-decoration: none;
+  white-space: nowrap;
+
+  &:hover {
+    border-color: var(--ab-brand);
+    color: var(--ab-brand);
+  }
+}
+
+.ab-toolbar__button--primary {
+  background: var(--ab-brand);
+  border-color: var(--ab-brand);
+  color: #fff;
+
+  &:hover {
+    background: var(--brand-strong);
+    color: #fff;
+  }
+}
+
+.ab-toolbar__hint {
+  color: var(--ab-muted);
+  font-size: 12px;
+}
+
+.ab-toolbar__notice {
+  align-items: center;
+  color: var(--ab-text-soft);
+  display: inline-flex;
+  flex-wrap: wrap;
+  font-size: 12px;
+  gap: 8px 12px;
+}
+
+// 测试台：算子编辑页里内嵌在「正则表达式」下方的，以及列表上方整版试跑的
+.ab-bench {
+  background: var(--ab-card);
+  border: 1px solid var(--ab-line);
+  border-radius: var(--style-radius-m);
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+}
+
+.ab-bench__head {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  justify-content: space-between;
+
+  h3 {
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.4;
+    margin: 0;
+  }
+
+  p {
+    color: var(--ab-muted);
+    font-size: 12px;
+    line-height: 1.5;
+    margin: 0;
+  }
+}
+
+.ab-bench__input {
+  background: var(--ab-card);
+  border: 1px solid var(--ab-line);
+  border-radius: var(--radius-sm);
+  color: var(--ab-text);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 30px;
+  padding: 0 10px;
+  width: 100%;
+}
+
+.ab-bench__table-wrap {
+  max-height: 320px;
+  overflow: auto;
+}
+
+.ab-bench__table {
+  border-collapse: collapse;
+  font-size: 12px;
+  width: 100%;
+
+  th {
+    color: var(--ab-muted);
+    font-weight: 600;
+  }
+
+  th,
+  td {
+    border-bottom: 1px solid var(--ab-line);
+    padding: 6px 10px;
+    text-align: left;
+  }
+
+  tr:last-child td {
+    border-bottom: 0;
+  }
+}
+
+.ab-bench__empty {
+  color: var(--ab-muted);
+  padding: 14px 10px;
+  text-align: center;
+}
+
+// 下面这组样式属于工作台的正则预览组件（RegexPreview，类名 regex-preview*）。
+// 应用自己的样式表不在后台里加载，按后台的令牌在后台这侧补一份，作用域限定在测试台内
+.ab-bench .mono {
+  font-family: var(--font-mono);
+}
+
+.ab-bench .muted {
+  color: var(--ab-muted);
+}
+
+.ab-bench .regex-preview {
+  border: 1px dashed var(--ab-line);
+  border-radius: var(--style-radius-m);
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(260px, 1fr) minmax(0, 1.4fr);
+  padding: 12px;
+}
+
+.ab-bench .regex-preview-source {
+  align-content: start;
+  display: grid;
+  gap: 8px;
+}
+
+.ab-bench .regex-preview-title {
+  color: var(--ab-text);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.ab-bench .regex-preview-caption {
+  color: var(--ab-muted);
+  font-size: 11.5px;
+}
+
+.ab-bench .regex-preview textarea {
+  background: var(--ab-card);
+  border: 1px solid var(--ab-line);
+  border-radius: var(--radius-sm);
+  color: var(--ab-text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  padding: 8px;
+  resize: vertical;
+  width: 100%;
+}
+
+.ab-bench .regex-preview-note {
+  font-size: 12px;
+  line-height: 1.55;
+  margin: 0;
+
+  &.ok strong {
+    color: var(--ok);
+  }
+
+  &.warn {
+    background: color-mix(in srgb, var(--warn) 12%, transparent);
+    border-radius: var(--radius-sm);
+    color: var(--ab-text);
+    padding: 6px 8px;
+
+    strong {
+      color: var(--warn);
+    }
+  }
+
+  &.err {
+    background: color-mix(in srgb, var(--danger) 10%, transparent);
+    border-radius: var(--radius-sm);
+    color: var(--danger);
+    padding: 6px 8px;
+  }
+}
+
+.ab-bench .regex-preview-list {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ab-bench .regex-preview-line {
+  background: var(--ab-card-soft);
+  border: 1px solid var(--ab-line);
+  border-radius: var(--radius-sm);
+  display: grid;
+  gap: 2px;
+  padding: 6px 8px;
+}
+
+.ab-bench .regex-preview-text {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.ab-bench .regex-preview mark {
+  background: color-mix(in srgb, var(--ab-brand) 28%, transparent);
+  border-radius: 2px;
+  color: inherit;
+  font-weight: 700;
+  padding: 0 1px;
+}
+
+.ab-bench .regex-preview-meta {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  gap: 4px 10px;
+}
+
+.ab-bench .regex-preview-tag {
+  background: var(--ab-brand-soft);
+  border-radius: 3px;
+  color: var(--ab-brand);
+  font-weight: 650;
+  padding: 0 6px;
+}
+
+.ab-bench .regex-preview-value {
+  color: var(--ok);
+  font-weight: 650;
+}
+
+// 启用开关：列表单元格里的一个拨杆
+.ab-toggle-wrap {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.ab-toggle {
+  background: var(--theme-elevation-250);
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  display: inline-flex;
+  height: 18px;
+  padding: 2px;
+  transition: background 0.15s ease;
+  width: 32px;
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.7;
+  }
+}
+
+.ab-toggle--on {
+  background: var(--ab-brand);
+}
+
+.ab-toggle__knob {
+  background: #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
+  height: 14px;
+  transition: transform 0.15s ease;
+  width: 14px;
+}
+
+.ab-toggle--on .ab-toggle__knob {
+  transform: translateX(14px);
+}
+
+.ab-toggle__error {
+  color: var(--danger);
+  font-size: 12px;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// 编辑页顶部、文档操作按钮上方的一条提示；锁定版本的那条带底色，提醒这里只能看不能改
+.ab-notice {
+  align-items: center;
+  background: var(--ab-card-soft);
+  border-bottom: 1px solid var(--ab-line);
+  color: var(--ab-text-soft);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 13px;
+  gap: 8px 16px;
+  justify-content: space-between;
+  line-height: 1.6;
+  padding: 10px var(--gutter-h);
+
+  p {
+    margin: 0;
+  }
+}
+
+.ab-notice--locked {
+  background: color-mix(in srgb, var(--warn) 12%, var(--ab-card));
+  color: var(--ab-text);
+}
+
+// 紧凑形态的确认按钮：用在工具条这类一行放不下说明文字的地方，按钮左对齐、说明挪进悬停提示
+.ab-confirm--compact {
+  flex-direction: row;
+}
+
+// ---- 规则版本：状态列（徽标下面一行处境说明）、编辑页的生命周期条、合并对话框 ----
+.ab-status {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 3px;
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.ab-status__note {
+  color: var(--ab-muted);
+  font-size: 11.5px;
+  line-height: 1.4;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// 渲染在 Payload 的文档操作条里（保存按钮的左边）：占满剩余宽度，放不下时折行
+.ab-life {
+  align-items: center;
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-right: auto;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.ab-life__note {
+  color: var(--ab-muted);
+  font-size: 12.5px;
+  max-width: 360px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ab-life--ok .ab-life__note {
+  color: var(--ok);
+}
+
+.ab-life--warn .ab-life__note {
+  color: var(--warn);
+}
+
+.ab-life__counts {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.ab-life__count {
+  color: var(--ab-text-soft);
+  font-size: 12px;
+  text-decoration: none;
+  white-space: nowrap;
+
+  &:hover {
+    color: var(--ab-brand);
+    text-decoration: underline;
+  }
+}
+
+.ab-life__hint {
+  color: var(--ab-muted);
+  font-size: 12px;
+}
+
+// 最近一次仿真的结论与发布门槛的状态：与处境说明同一排，太长时截断，全文在悬停提示里
+.ab-life__sim {
+  align-items: center;
+  color: var(--ab-muted);
+  display: inline-flex;
+  font-size: 12px;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+
+  &--ok {
+    color: var(--ok);
+  }
+
+  &--warn {
+    color: var(--warn);
+  }
+
+  &--danger {
+    color: var(--danger);
+  }
+}
+
+.ab-life__sim-links {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 8px;
+
+  a {
+    color: var(--ab-brand);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+}
+
+.ab-merge__list {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 12px 0 0;
+  max-height: 50vh;
+  overflow: auto;
+  padding: 0;
+
+  li {
+    background: var(--ab-card-soft);
+    border: 1px solid var(--ab-line);
+    border-radius: var(--radius-sm);
+    padding: 6px 10px;
+  }
+
+  label {
+    align-items: center;
+    cursor: pointer;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+
+  input {
+    accent-color: var(--ab-brand);
+  }
+
+  .mono {
+    color: var(--ab-text);
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+  }
+}
+
+.ab-merge__meta {
+  color: var(--ab-muted);
+  font-size: 12px;
+}
+
+.ab-merge__error {
+  color: var(--danger);
+  font-size: 12.5px;
+  margin: 10px 0 0;
+}
+
+// 角色列表的「权限点」列（components/admin/RoleCells.tsx）：条数加前两项名称，宽度收着，角色名称那一列才显示得全
+.ab-perm-cell {
+  display: inline-flex;
+  gap: 6px;
+  max-width: 260px;
+}
+
+.ab-perm-cell__count {
+  background: var(--ab-card-soft);
+  border-radius: 999px;
+  color: var(--ab-text);
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+  min-width: 24px;
+  padding: 0 7px;
+  text-align: center;
+}
+
+.ab-perm-cell__names {
+  color: var(--ab-text-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// Payload 后台的门禁页：已登录但没有「进入后台」权限点的账号看到的是这一页（见 app/(payload)/admin/[[...segments]]/layout.tsx）。
+// 它渲染在 Payload 自己的根布局里，没有侧栏与内容留白，所以自己留边距、自己居中
+.ab-denied {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 48px 24px;
+  text-align: center;
+
+  h1 {
+    color: var(--ab-text);
+    font-size: 22px;
+    font-weight: 600;
+    margin: 0;
+  }
+
+  p {
+    color: var(--ab-muted);
+    font-size: 14px;
+    line-height: 1.7;
+    margin: 12px 0 0;
+    max-width: 480px;
+  }
+
+  a {
+    border: 1px solid var(--ab-line);
+    border-radius: 8px;
+    color: var(--ab-brand);
+    font-size: 13.5px;
+    font-weight: 500;
+    padding: 8px 16px;
+    text-decoration: none;
+
+    &:hover {
+      background: var(--ab-brand-soft);
+    }
+  }
+}
+
+.ab-denied__actions {
+  display: flex;
+  gap: 12px;
+}
+
+.ab-denied__brand {
+  align-items: center;
+  color: var(--ab-muted);
+  display: inline-flex;
+  font-size: 14px;
+  font-weight: 600;
+  gap: 10px;
+  letter-spacing: 0.02em;
+  margin-bottom: 28px;
+}
+
+.ab-denied__mark {
+  align-items: center;
+  background: var(--ab-brand);
+  border-radius: 10px;
+  color: #fff;
+  display: inline-flex;
+  font-size: 14px;
+  font-weight: 700;
+  height: 34px;
+  justify-content: center;
+  width: 34px;
+}
+
+// 角色表单的「权限点」勾选清单（components/admin/PermissionsField.tsx）：按域分组，两列自适应
+.ab-perm-field__summary {
+  align-items: center;
+  color: var(--ab-muted);
+  display: flex;
+  font-size: 12.5px;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.ab-perm-field__count {
+  color: var(--ab-text);
+  font-weight: 600;
+}
+
+.ab-perm-field__clear,
+.ab-perm-group__action {
+  background: none;
+  border: 0;
+  color: var(--ab-brand);
+  cursor: pointer;
+  font-size: 12.5px;
+  margin: 0;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+
+  &:hover {
+    color: var(--brand-strong);
+  }
+}
+
+.ab-perm-field__groups {
+  border: 1px solid var(--theme-elevation-250);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.ab-perm-group + .ab-perm-group {
+  border-top: 1px solid var(--theme-elevation-250);
+}
+
+.ab-perm-group__head {
+  align-items: center;
+  background: var(--ab-card-soft);
+  display: flex;
+  gap: 10px;
+  padding: 10px 16px;
+}
+
+.ab-perm-group__toggle {
+  align-items: center;
+  cursor: pointer;
+  display: flex;
+  flex: 1 1 auto;
+  font-size: 13.5px;
+  font-weight: 600;
+  gap: 10px;
+  margin: 0;
+  min-width: 0;
+
+  input {
+    accent-color: var(--ab-brand);
+    margin: 0;
+  }
+}
+
+.ab-perm-group__name {
+  color: var(--ab-text);
+}
+
+.ab-perm-group__count {
+  color: var(--ab-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.ab-perm-group__items {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+}
+
+.ab-perm-item {
+  border-top: 1px solid var(--theme-elevation-250);
+  cursor: pointer;
+  display: grid;
+  gap: 2px 10px;
+  grid-template-columns: auto 1fr;
+  margin: 0;
+  padding: 10px 16px;
+
+  &:hover {
+    background: var(--ab-card-soft);
+  }
+
+  > input {
+    accent-color: var(--ab-brand);
+    grid-row: span 2;
+    margin: 3px 0 0;
+  }
+}
+
+.ab-perm-item__text {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  min-width: 0;
+}
+
+.ab-perm-item__name {
+  color: var(--ab-text);
+  font-size: 13.5px;
+}
+
+.ab-perm-item__code {
+  color: var(--ab-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 21px;
+}
+
+.ab-perm-item__desc {
+  color: var(--ab-muted);
+  font-size: 12px;
+  grid-column: 2;
+  line-height: 1.5;
+}
+
+// 用户表单里读取角色清单失败时的提示（components/admin/RoleSelectField.tsx）
+.ab-role-field__error {
+  color: var(--danger);
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+
+// ---- 基准与规则质量视图（/admin/benchmark，蓝图阶段 4）----
+.ab-sub {
+  color: var(--ab-text);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 18px;
+  margin: 14px 0 8px;
+}
+
+// 后台自定义页面上的表格，两组类名用同一份单元格样式：
+//   ab-table（基准视图的几张表，铺满外层）与 ab__table（运维台、开放集成台、数据维护、导入任务详情，宽跟着内容走）。
+// 清单第 176 节：ab__table 这一组原先只有类名、没有样式，单元格没有内边距与分隔线，数字与文字挤在一起。
+// 这两组表的外层都换成 components/ResizableTable（表头右缘可以拖动改列宽），拖拽自己的样式在组件的样式表里；
+// 外层自己负责横向滚动
+.ab-table-wrap,
+.ab__table-wrap {
+  margin: 0 -4px;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.ab-table,
+.ab__table {
+  border-collapse: collapse;
+}
+
+.ab-table {
+  font-size: 12.5px;
+  min-width: 100%;
+}
+
+.ab-table th,
+.ab__table th {
+  color: var(--ab-muted);
+  font-weight: 600;
+  padding: 6px 8px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.ab-table td,
+.ab__table td {
+  border-top: 1px solid var(--ab-line);
+  color: var(--ab-text-soft);
+  padding: 6px 8px;
+  vertical-align: top;
+}
+
+.ab-table td:first-child,
+.ab__table td:first-child {
+  color: var(--ab-text);
+}
+
+.ab-table-note {
+  color: var(--ab-muted);
+  display: block;
+  font-size: 11.5px;
+  margin-top: 2px;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ab-table-num--danger {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.ab-bar-list {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ab-bar-list li {
+  align-items: center;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(96px, 180px) minmax(0, 1fr) 40px;
+}
+
+.ab-bar-label {
+  color: var(--ab-text-soft);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ab-bar-track {
+  background: color-mix(in srgb, var(--ab-line) 60%, transparent);
+  border-radius: 999px;
+  display: block;
+  height: 8px;
+  overflow: hidden;
+}
+
+.ab-bar-fill {
+  border-radius: 999px;
+  display: block;
+  height: 100%;
+  min-width: 2px;
+
+  &--high {
+    background: var(--ok);
+  }
+
+  &--medium {
+    background: var(--warn);
+  }
+
+  &--low,
+  &--reason {
+    background: var(--danger);
+  }
+}
+
+.ab-bar-value {
+  color: var(--ab-text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+// ---- 发布前仿真弹窗（components/admin/SimulateVersionButton.tsx）----
+.ab-simulate__content {
+  max-height: 70vh;
+  overflow-y: auto;
+
+  h1 {
+    margin-bottom: 10px;
+  }
+}
+
+.ab-simulate__field {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+
+  > span {
+    color: var(--ab-muted);
+    font-size: 12px;
+  }
+
+  select {
+    background: var(--ab-card);
+    border: 1px solid var(--ab-line);
+    border-radius: var(--radius);
+    color: var(--ab-text);
+    font-size: 13px;
+    line-height: 30px;
+    max-width: 100%;
+    padding: 0 8px;
+  }
+}
+
+.ab-simulate__error {
+  color: var(--danger);
+  font-size: 12.5px;
+  margin: 10px 0 0;
+}
+
+.ab-simulate__rate,
+.ab-simulate__counts {
+  color: var(--ab-text-soft);
+  font-size: 13px;
+  margin: 6px 0;
+}
+
+.ab-simulate__gate {
+  border-radius: var(--radius);
+  font-size: 12.5px;
+  font-weight: 600;
+  margin: 8px 0;
+  padding: 8px 10px;
+
+  &--ok {
+    background: color-mix(in srgb, var(--ok) 12%, transparent);
+    color: var(--ok);
+  }
+
+  &--danger {
+    background: color-mix(in srgb, var(--danger) 12%, transparent);
+    color: var(--danger);
+  }
+}
+
+// 样本的三个选项（固定清单 / 最近三份 / 自选），自选时在下面列出可挑的 BOM
+.ab-simulate__sources {
+  border: 1px solid var(--ab-line);
+  border-radius: var(--radius);
+  margin: 8px 0;
+  padding: 6px 10px 8px;
+
+  legend {
+    color: var(--ab-muted);
+    font-size: 12px;
+    padding: 0 4px;
+  }
+
+  label {
+    align-items: center;
+    display: flex;
+    font-size: 13px;
+    gap: 6px;
+    line-height: 26px;
+  }
+}
+
+.ab-simulate__picks {
+  border-top: 1px solid var(--ab-line);
+  margin: 4px 0 0 22px;
+  max-height: 30vh;
+  overflow-y: auto;
+
+  label {
+    line-height: 24px;
+  }
+}
+
+// 跑完之后通向仿真记录与逐行差异的两个入口
+.ab-simulate__links {
+  font-size: 13px;
+  margin: 6px 0;
+
+  a {
+    color: var(--ab-brand);
+  }
+}
+
+// 跑完之后「真值表核对」的一块（清单第 140 节）：真值命中与可以核对的行数、两边各自的计数，
+// 对不上的行先列前面一批（行号、位号、真值表说了什么、两边的结果），每一行能点回 BOM 详情的那一行
+.ab-simulate__truth {
+  border: 1px solid var(--ab-line);
+  border-radius: var(--radius);
+  font-size: 12.5px;
+  margin: 8px 0;
+  padding: 8px 10px;
+
+  h2 {
+    font-size: 13px;
+    margin: 0 0 2px;
+  }
+
+  .ab-simulate__rate {
+    margin: 4px 0;
+  }
+
+  a {
+    color: var(--ab-brand);
+  }
+}
+
+.ab-simulate__truth-rows {
+  list-style: none;
+  margin: 6px 0 0;
+  max-height: 30vh;
+  overflow-y: auto;
+  padding: 0;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    line-height: 22px;
+  }
+}
+
+.ab-simulate__truth-cell {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// 仿真逐行差异的列表里：行号是点回 BOM 详情的链接；真值核对对不上的那一种接在首选后面，标成红色
+.ab-sim-row {
+  white-space: nowrap;
+
+  &--link {
+    color: var(--ab-brand);
+    text-decoration: underline dotted;
+  }
+}
+
+.ab-sim-truth {
+  display: inline-flex;
+  flex-direction: column;
+  white-space: nowrap;
+}
+
+.ab-sim-side__truth {
+  color: var(--danger);
+}
+
+// 运维台：按追踪号查接口错误（清单第 141 节）。一行里是输入框、按钮与「全部记录」的入口；结果是一组键值与一段调用栈
+.ab-lookup {
+  &__form {
+    align-items: flex-end;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  &__field {
+    color: var(--ab-muted);
+    display: inline-flex;
+    flex-direction: column;
+    font-size: 12px;
+    gap: 4px;
+
+    span {
+      white-space: nowrap;
+    }
+  }
+
+  &__input {
+    background: var(--ab-card);
+    border: 1px solid var(--ab-line);
+    border-radius: var(--radius-sm);
+    color: var(--ab-text);
+    font-size: 13px;
+    line-height: 28px;
+    padding: 0 10px;
+    text-transform: uppercase;
+    width: 240px;
+
+    &:focus {
+      border-color: var(--ab-brand);
+      outline: none;
+    }
+  }
+
+  &__submit {
+    cursor: pointer;
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.6;
+    }
+  }
+
+  &__result {
+    display: grid;
+    gap: 10px;
+    margin-top: 12px;
+  }
+
+  // 错误那一格横跨整行：原因通常比别的格子长
+  &__error {
+    grid-column: 1 / -1;
+  }
+
+  // 最近几条的表格里：原因只露一行，整段放在 title 里
+  &__cell {
+    max-width: 320px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  // 调用栈：上面一行小标题，下面是可以滚动的代码块
+  &__stack-title {
+    font-size: 12px;
+    margin: 0 0 4px;
+  }
+
+  &__pre {
+    background: var(--ab-card);
+    border: 1px solid var(--ab-line);
+    border-radius: var(--radius-sm);
+    font-size: 12px;
+    line-height: 1.5;
+    margin: 0;
+    max-height: 320px;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    padding: 10px 12px;
+    white-space: pre-wrap;
+  }
+}

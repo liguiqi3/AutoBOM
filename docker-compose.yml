@@ -1,0 +1,98 @@
+# AutoBOM 开发环境的基础设施：数据库、缓存、对象存储。
+# 应用本身在宿主机上运行（pnpm dev 与 pnpm worker）：改代码即时生效，也不用在容器里再装一遍依赖。
+# 用法（仓库根目录）：
+#   docker compose up -d                 # 启动全部基础设施（首次会顺带建好存储桶）
+#   docker compose ps                    # 看状态
+#   docker compose logs -f postgres      # 看日志
+#   docker compose stop                  # 停掉全部（数据保留在卷里）
+#   docker compose down -v               # 停掉并删除数据卷（会清空数据库，慎用）
+# 端口只绑定在宿主机的回环地址上，与 apps/web/.env.example 的默认值一致：
+#   PostgreSQL 127.0.0.1:5432   Redis 127.0.0.1:6379   S3 接口 127.0.0.1:9000   对象存储控制台 127.0.0.1:9001
+# 生产部署用 docker-compose.prod.yml（镜像版本与这里保持一致）。
+# 本文件由 CI 的 docker 作业验证（.github/workflows/ci.yml）。
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: autobom
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d autobom"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # RustFS 以非 root 用户（10001）运行，而新建的命名卷归 root：启动前先把卷的属主改一次
+  rustfs-volume-init:
+    image: alpine:3.22
+    command: ["chown", "-R", "10001:10001", "/data", "/app/logs"]
+    volumes:
+      - object_data:/data
+      - rustfs_logs:/app/logs
+    restart: "no"
+
+  # S3 兼容的对象存储。凭据与 apps/web/.env.example 里的 S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY 一致
+  rustfs:
+    image: rustfs/rustfs:1.0.6
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_ACCESS_KEY: autobom-dev
+      RUSTFS_SECRET_KEY: autobom-dev-secret
+      RUSTFS_OBS_LOG_DIRECTORY: /app/logs
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - object_data:/data
+      - rustfs_logs:/app/logs
+    depends_on:
+      rustfs-volume-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  # 建存储桶 autobom：已存在则跳过。跑完即退出
+  create-bucket:
+    image: amazon/aws-cli:2.42.3
+    environment:
+      AWS_ACCESS_KEY_ID: autobom-dev
+      AWS_SECRET_ACCESS_KEY: autobom-dev-secret
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_EC2_METADATA_DISABLED: "true"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        aws --endpoint-url http://rustfs:9000 s3api head-bucket --bucket "autobom" 2>/dev/null \
+        || aws --endpoint-url http://rustfs:9000 s3api create-bucket --bucket "autobom"
+    depends_on:
+      rustfs:
+        condition: service_healthy
+    restart: "no"
+
+volumes:
+  postgres_data:
+  object_data:
+  rustfs_logs:

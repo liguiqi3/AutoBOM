@@ -1,0 +1,38 @@
+{
+  "title": {
+    "message": "AutoBOM Docs",
+    "description": "The title in the navbar"
+  },
+  "logo.alt": {
+    "message": "AutoBOM",
+    "description": "The alt text of navbar logo"
+  },
+  "item.label.快速开始": {
+    "message": "Quick start",
+    "description": "Navbar item with label 快速开始"
+  },
+  "item.label.用户手册": {
+    "message": "User guide",
+    "description": "Navbar item with label 用户手册"
+  },
+  "item.label.开发者文档": {
+    "message": "Developer docs",
+    "description": "Navbar item with label 开发者文档"
+  },
+  "item.label.API 参考": {
+    "message": "API reference",
+    "description": "Navbar item with label API 参考"
+  },
+  "item.label.参与贡献": {
+    "message": "Contribute",
+    "description": "Navbar item with label 参与贡献"
+  },
+  "item.label.部署": {
+    "message": "Deployment",
+    "description": "Navbar item with label 部署"
+  },
+  "item.label.GitHub": {
+    "message": "GitHub",
+    "description": "Navbar item with label GitHub"
+  }
+}

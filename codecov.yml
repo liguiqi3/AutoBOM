@@ -1,0 +1,20 @@
+# Codecov 配置（可选）：把 CI 上传的覆盖率做成趋势图，并在 PR 里标出没测到的行。
+# 只做信息展示，不作为合并门槛。说明见 apps/docs/docs/contribute/ci.md
+
+coverage:
+  status:
+    # 覆盖率下降不会让 PR 的检查变红
+    project:
+      default:
+        informational: true
+    patch:
+      default:
+        informational: true
+  ignore:
+    - apps/web/src/payload-types.ts
+    - apps/docs
+
+comment:
+  layout: 'condensed-header, diff, files, footer'
+  # 即使覆盖率没有变化也在 PR 里留下评论，方便看到绝对值
+  require_changes: false

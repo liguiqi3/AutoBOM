@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- 超过 500 行的清单提交给 AutoBOM 后台转化：每 2 分钟看一次，任务完成就把结果写回清单（mrp.bom.x_autobom_job_id 非空的）。
+         不限次数（numbercall = -1）与不补跑（doall = False）是 Odoo 17 专有的字段，18 已经删了；写在这里 18 会装不上，
+         所以装完之后由 hooks.post_init_hook 只在 17 上补 -->
+    <record id="ir_cron_autobom_apply_pending" model="ir.cron">
+        <field name="name">AutoBOM: apply pending conversion results</field>
+        <field name="model_id" ref="mrp.model_mrp_bom"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_autobom_apply_pending()</field>
+        <field name="interval_number">2</field>
+        <field name="interval_type">minutes</field>
+        <field name="active" eval="True"/>
+    </record>
+</odoo>

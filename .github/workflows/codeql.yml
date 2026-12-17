@@ -1,0 +1,41 @@
+name: CodeQL
+
+# GitHub 的静态安全扫描：TypeScript / JavaScript 代码里的注入、路径穿越、XSS、不安全的依赖用法等。
+# 结果在仓库 Security → Code scanning 里查看，发现的问题会同时标在对应的 PR 上。
+# 私有仓库需要 GitHub Advanced Security 才能扫描，所以仓库公开之前整个工作流不运行。
+# 说明见 apps/docs/docs/contribute/security.md
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # 每周一 04:17（UTC）：扫描规则库更新后重扫一遍存量代码
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: CodeQL · 静态安全扫描
+    runs-on: ubuntu-latest
+    if: github.event.repository.private == false
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: javascript-typescript
+          # 直接分析源码，不走构建：TypeScript 项目不需要构建产物就能提取
+          build-mode: none
+
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: '/language:javascript-typescript'

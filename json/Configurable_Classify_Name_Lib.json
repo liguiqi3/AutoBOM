@@ -1,0 +1,74 @@
+{
+    "Name_LIB_Cap":[
+        "(\\s|,|,\\s|-|_|/)(CAP|Capacitors?|Cerko)(\\s|,|,\\s|-|_|/)",
+        "(\\s|,|,\\s|-|_|/|)电容(\\s|,|,\\s|-|_|/|)"],
+    "Name_LIB_ElectrolyticCap":[
+        "(\\s|,|,\\s|-|_|/)(ELCAP|ELAL|ELECT|ALUM|AL-EL|C_EL|elko|ELKO|ELC|ELEC)(\\s|,|,\\s|-|_|/)",
+        "(\\s|,|,\\s|-|_|/)(Electronic Capa(citor\\s?)?|ELCAP|ELAL|ELECT|ALUM|AL-EL|C_EL|elko|ELKO|ELC|ELEC)(\\s|,|,\\s|-|_|/)",
+        "(\\s|,|,\\s|-|_|/|)(铝)电解(电容)?(\\s|,|,\\s|-|_|/|)"],
+    "Name_LIB_ThinFilmCap":[
+        "(\\s|,|,\\s|-|_|/)(FILM|MKP|MPP|MKT)(\\s|,|,\\s|-|_|/)",
+        "(\\s|,|,\\s|-|_|/|)薄膜(电容)?(\\s|,|,\\s|-|_|/|)"],
+    "Name_LIB_CERCap":[
+        "(\\s|,|,\\s|-|_|/)(CER)(\\s|,|,\\s|-|_|/)",
+        "(\\s|,|,\\s|-|_|/|)瓷片(电容)?(\\s|,|,\\s|-|_|/|)"],
+
+
+
+    "Name_LIB_Resister":[
+        "(\\s|,|,\\s|-|_|/)(Resistors?|RES|PTC|NTC)(\\s|,|,\\s|-|_|/)",
+        "(\\s|,|,\\s|-|_|/|)电阻(\\s|,|,\\s|-|_|/|)"],
+    "Name_LIB_ResisterChipArray":[
+        "(\\s|,|,\\s|-|_|/)CHIP ARRAY(\\s|,|,\\s|-|_|/)",
+        "(\\s|,|,\\s|-|_|/|)排阻(排阻)?(\\s|,|,\\s|-|_|/|)"],
+    "Name_LIB_ResisterNTC":[
+        "(\\s|,|,\\s|-|_|/)NTC(\\s|,|,\\s|-|_|/)",
+        "(\\s|,|,\\s|-|_|/|)NTC(电阻)?(\\s|,|,\\s|-|_|/|)"],
+    "Name_LIB_ResisterPTC":[
+        "(\\s|,|,\\s|-|_|/)PTC(\\s|,|,\\s|-|_|/)",
+        "(\\s|,|,\\s|-|_|/|)PTC(电阻)?(\\s|,|,\\s|-|_|/|)"],
+
+
+
+    "Name_LIB_Discrete":[
+        "(\\s|,|,\\s|-|_|/)Zeners?(\\s|,|,\\s|-|_|/)",
+        "(\\s|,|,\\s|-|_|/)Schottkys?(\\s|,|,\\s|-|_|/)",
+        "(\\s|,|,\\s|-|_|/)Diodes?(\\s|,|,\\s|-|_|/)",
+        "(\\s|,|,\\s|-|_|/)Switchings?(\\s|,|,\\s|-|_|/)",
+        "(\\s|,|,\\s|-|_|/)PNPs?(\\s|,|,\\s|-|_|/)",
+        "(\\s|,|,\\s|-|_|/)NPNs?(\\s|,|,\\s|-|_|/)",
+        "(\\s|,|,\\s|-|_|/)Transistors?(\\s|,|,\\s|-|_|/)",
+        "(\\s|,|,\\s|-|_|/)Mosfets?(\\s|,|,\\s|-|_|/)",
+        "(\\s|,|,\\s|-|_|/)MOSs?(\\s|,|,\\s|-|_|/)"],
+
+
+
+    "Name_LIB_Inductor":[
+        "(\\s|,|,\\s|-|_|/)INDUCTORS?(\\s|,|,\\s|-|_|/)"],
+
+
+
+    "Name_LIB_IC":[
+        "(\\s|,|,\\s|-|_|/)(IC|MCU)(\\s|,|,\\s|-|_|/)"],
+    "Name_LIB_LED":[
+        "(\\s|,|,\\s|-|_|/)LEDs?(\\s|,|,\\s|-|_|/)"],
+    "Name_LIB_PCB":[
+        "(\\s|,|,\\s|-|_|/)PCBs?(\\s|,|,\\s|-|_|/)"],
+    "Name_LIB_Switch":[
+        "(\\s|,|,\\s|-|_|/)Switchs?(\\s|,|,\\s|-|_|/)"],
+    "Name_LIB_Box": [
+        "(\\s|,|,\\s|-|_|/)Boxs?(\\s|,|,\\s|-|_|/)"],
+    "Name_LIB_Glue":[
+        "(\\s|,|,\\s|-|_|/)Glues?(\\s|,|,\\s|-|_|/)"],
+    "Name_LIB_Wire":[
+        "(\\s|,|,\\s|-|_|/)(Jumper Wire|Jumper|Wires?)(\\s|,|,\\s|-|_|/)"]
+
+}
+
+
+
+
+
+
+
+

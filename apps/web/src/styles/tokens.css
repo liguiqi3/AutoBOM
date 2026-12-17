@@ -1,0 +1,106 @@
+/* ============================================================
+   AutoBOM 设计令牌 —— 全站唯一的颜色、圆角、阴影、字体定义
+   工作台、官网、认证页（app/styles.css 引入）与 Payload 后台（app/(payload)/custom.scss 引入）共用这一份
+   ============================================================ */
+
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --panel: #ffffff;
+  --panel-soft: #f2f4f6;
+  --panel-strong: #e8ebee;
+  --text: #1a2332;
+  --text-secondary: #47586e;
+  --muted: #7b8a9e;
+  --line: #e2e7ec;
+  --line-strong: #cbd4dc;
+
+  --brand: #2563eb;
+  --brand-strong: #1d4ed8;
+  --brand-soft: #eff6ff;
+  --accent: #d97706;
+  --accent-soft: #fffbeb;
+
+  /* 语义色既做徽标圆点，也做徽标文字与强调文字：作为文字时对白色和各自的浅底都要不低于 4.5:1。
+     浅色主题取各自色系的 700 级（ok 5.5、warn 5.0、danger 6.5、info 5.9），深色主题取 300–400 级 */
+  --ok: #047857;
+  --ok-soft: #ecfdf5;
+  --warn: #b45309;
+  --warn-soft: #fffbeb;
+  --danger: #b91c1c;
+  --danger-soft: #fef2f2;
+  --info: #0369a1;
+  --info-soft: #f0f9ff;
+
+  /* 侧栏（深色底，浅色主题下也是）：分组标题/图标用 muted，入口用 text，两者拉开明度与字号。
+     muted 用于 11px 的分组标题，对深色底的对比度保持在 4.5:1 以上 */
+  --sidebar-bg: #0f172a;
+  --sidebar-bg-gradient: linear-gradient(180deg, #111c31 0%, #0c1424 100%);
+  --sidebar-text: #cdd7e5;
+  --sidebar-muted: #8595ab;
+  --sidebar-hover: rgba(255, 255, 255, 0.07);
+  --sidebar-active: rgba(59, 130, 246, 0.2);
+  --sidebar-active-line: rgba(96, 165, 250, 0.35);
+  --sidebar-active-icon: #93c5fd;
+  --sidebar-line: rgba(255, 255, 255, 0.08);
+
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-lg: 0 4px 12px rgba(15, 23, 42, 0.1);
+  /* 卡片：极淡的两层阴影——单边框在浅灰底上略显单薄，加一层才看得出「浮在底上」；深色主题下阴影本身不可见，靠边框区分 */
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 2px 6px rgba(15, 23, 42, 0.03);
+  --radius: 6px;
+  --radius-sm: 4px;
+  --radius-lg: 10px;
+
+  --font-mono: "SF Mono", "Cascadia Code", Consolas, "Liberation Mono", monospace;
+  --font-num: "SF Pro Display", -apple-system, system-ui, sans-serif;
+
+  --table-row-h: 34px;
+  --table-header-h: 32px;
+}
+
+[data-theme='dark'] {
+  --bg: #0f1419;
+  --surface: #141b23;
+  --panel: #18212b;
+  --panel-soft: #1e2836;
+  --panel-strong: #253244;
+  --text: #e2e8f0;
+  --text-secondary: #a3b2c7;
+  --muted: #64748b;
+  --line: #253044;
+  --line-strong: #33415c;
+
+  --brand: #3b82f6;
+  --brand-strong: #60a5fa;
+  --brand-soft: #172554;
+  --accent: #f59e0b;
+  --accent-soft: #451a03;
+
+  --ok: #34d399;
+  --ok-soft: #022c22;
+  --warn: #fbbf24;
+  --warn-soft: #451a03;
+  --danger: #f87171;
+  --danger-soft: #450a0a;
+  --info: #38bdf8;
+  --info-soft: #082f49;
+
+  --sidebar-bg: #0a0e14;
+  --sidebar-bg-gradient: linear-gradient(180deg, #0c121c 0%, #080c12 100%);
+  --sidebar-text: #c3cfdf;
+  --sidebar-muted: #7b8ba3;
+  --sidebar-hover: rgba(255, 255, 255, 0.06);
+  --sidebar-active: rgba(59, 130, 246, 0.22);
+  --sidebar-active-line: rgba(96, 165, 250, 0.3);
+  --sidebar-active-icon: #93c5fd;
+  --sidebar-line: rgba(255, 255, 255, 0.07);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 4px 12px rgba(0, 0, 0, 0.5);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 2px 8px rgba(0, 0, 0, 0.25);
+
+  color-scheme: dark;
+}

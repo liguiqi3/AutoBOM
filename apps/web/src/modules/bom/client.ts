@@ -1,0 +1,72 @@
+// BOM 管理域给浏览器代码用的公开入口：只有不依赖 Node、数据库与 Payload 的部分。
+// 客户端组件（'use client'）只能从这里导入——index.ts 带着集合配置，引用它会把 Payload 拉进浏览器包，编译直接报错。
+// 目前只有类型（详情页数据、时间线事件）：类型在编译后不产生任何运行时引入。
+// 与 index.ts 一样属于对外入口（架构守护允许直接引用）；模块内部文件之间才用相对路径
+
+export type { BomDetailData, TimelineEvent } from './services/detail'
+export type { BomLifecycleView, BomTransitionView } from './services/lifecycle'
+export type { BomSubBomOption, BomSubBomRef, BomSubBomRowOption, BomSubBomSearch, BomSubBomUsage, BomSubBomView } from './services/subBom'
+export type { MergeBomsResult, SplitBomResult } from './services/mergeSplit'
+export {
+  BOM_DERIVATION_KINDS,
+  BOM_LIFECYCLE_ACTIONS,
+  BOM_LIFECYCLE_STATUSES,
+  BOM_STAGES,
+  type BomDerivationKind,
+  type BomLifecycleAction,
+  type BomLifecycleStatus,
+  type BomStage,
+  type BomWriteLockReason,
+} from '@autobom/core'
+export type {
+  BomCompareReport,
+  BomCompareRow,
+  BomDiffFieldName,
+  BomDiffKind,
+  BomFieldChange,
+  BomVersionRef,
+  ComparableBomOption,
+  VersionReviewSnapshot,
+} from './services/versionDiff'
+// 导入规格的结构与常量来自 @autobom/importers/shared/import-spec（零 Node 依赖的子路径；不带 /import-spec 的入口会带进 ExcelJS），
+// 设计器在浏览器端直接用
+export {
+  IMPORT_DERIVED_TYPES,
+  IMPORT_FIELD_LABELS,
+  IMPORT_ROW_FILTER_TYPES,
+  IMPORT_TARGET_FIELDS,
+  type ImportColumnMapping,
+  type ImportDerivedField,
+  type ImportDerivedType,
+  type ImportRowFilter,
+  type ImportRowFilterType,
+  type ImportSpec,
+  type ImportTargetField,
+} from '@autobom/importers/shared/import-spec'
+export type { BomPreviewResult, BomPreviewRow, BomPreviewSheet } from '@autobom/importers'
+export type { ImportProfileView } from './services/importProfiles'
+export {
+  EXPORT_ALIGNMENTS,
+  EXPORT_FIELD_CATALOG,
+  EXPORT_FIELD_GROUPS,
+  EXPORT_FIELD_KEYS,
+  EXPORT_FILENAME_VARIABLES,
+  EXPORT_ROW_MODES,
+  EXPORT_ROW_STATUSES,
+  EXPORT_SORT_OPTIONS,
+  EXPORT_TEMPLATE_PRESETS,
+  type ExportAlignment,
+  type ExportColumnConfig,
+  type ExportFieldGroup,
+  type ExportFieldOption,
+  type ExportPreviewResult,
+  type ExportPreviewSheet,
+  type ExportRowMode,
+  type ExportRowStatus,
+  type ExportSheetConfig,
+  type ExportSortBy,
+  type ExportTemplateInput,
+  type ExportTemplatePreset,
+  type ExportTemplateSummary,
+  type ExportTemplateView,
+} from './services/exportTemplateSchema'

@@ -1,0 +1,55 @@
+/* ============================================================
+   官网设计令牌 —— 只作用于公共页面（官网、登录 / 注册 / 找回密码）
+   颜色从工作台的令牌（styles/tokens.css）派生，深浅主题自动跟随；这里只定官网自己的纸面、墨色、间距、圆角与阴影
+   ============================================================ */
+
+:root {
+  --site-max: 1200px;
+  --site-gutter: clamp(20px, 4.5vw, 48px);
+  --site-nav-h: 68px;
+
+  /* 纸面与墨色：白纸、冷灰洗底、近黑的墨 */
+  --site-paper: #ffffff;
+  --site-wash: #f6f8fb;
+  --site-card: #ffffff;
+  --site-ink: #0b1220;
+  --site-body: #3d4a5c;
+  --site-muted: #66768c;
+  --site-faint: #93a1b3;
+  --site-line: #e5e9ef;
+  --site-line-soft: #eef1f6;
+  --site-line-strong: #cbd4dc;
+
+  --site-brand: #2563eb;
+  --site-brand-deep: #1d4ed8;
+  --site-brand-soft: #eef4ff;
+  --site-steel: #0e7490;
+
+  /* 标题里的渐变（深蓝 → 品牌蓝 → 钢青）与深色带 */
+  --site-grad: linear-gradient(96deg, #1e40af 0%, #2563eb 46%, #0e7490 100%);
+  --site-ink-band: linear-gradient(135deg, #0b1222 0%, #0f1d3a 55%, #0c2a4a 100%);
+
+  --site-radius: 16px;
+  --site-radius-sm: 10px;
+  --site-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 12px 32px -18px rgba(15, 23, 42, 0.16);
+  --site-shadow-lift: 0 2px 4px rgba(15, 23, 42, 0.05), 0 24px 48px -20px rgba(15, 23, 42, 0.22);
+  --site-shadow-float: 0 30px 70px -30px rgba(15, 23, 42, 0.38);
+  --site-ease: cubic-bezier(0.2, 0.6, 0.2, 1);
+}
+
+[data-theme='dark'] {
+  --site-paper: #0f1419;
+  --site-wash: #141b23;
+  --site-card: #18212b;
+  --site-ink: #f1f5f9;
+  --site-body: #b7c3d4;
+  --site-muted: #8b9ab0;
+  --site-faint: #64748b;
+  --site-line: #253044;
+  --site-line-soft: #1e2836;
+  --site-line-strong: #33415c;
+
+  --site-brand: #60a5fa;
+  --site-brand-deep: #93c5fd;
+  --site-brand-soft: #172554;
+}

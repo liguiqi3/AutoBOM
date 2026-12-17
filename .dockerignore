@@ -1,0 +1,30 @@
+# 构建上下文的排除规则（上下文必须是仓库根目录）
+**/node_modules
+**/.next
+**/.docusaurus
+**/build
+.git
+.github
+.husky/_
+.local-infra
+**/test-results
+**/playwright-report
+**/coverage
+# 文档站的产物在镜像里重新构建
+apps/web/public/docs
+storage
+# 私有数据包（历史样本、物料库、真值表、客户名单）是真实业务数据，不打进镜像。
+# 随公开仓库提供的虚构示例（samples/ 下的物料库、真值表与示例 BOM）在镜像里，上传页与 seed:demo 默认读它
+test_bom
+json/Client_Name_Lib.json
+*.xlsx
+*.xls
+# 上面两条只管根目录下的文件；示例包里的工作簿一定要在镜像里，写明一句以防万一
+!samples/**/*.xlsx
+docs
+*.md
+!apps/web/README.md
+.env
+.env.*
+**/.env
+**/.env.*

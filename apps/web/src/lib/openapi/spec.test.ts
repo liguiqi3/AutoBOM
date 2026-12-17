@@ -1,0 +1,314 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import path from 'node:path'
+import { describe, expect, it } from 'vitest'
+
+import { buildOpenApiSpec } from './spec'
+
+// OpenAPI 契约守护：规范是手写的（spec.ts），磁盘上每新增一条 /api/v1 路由都要手工同步进来。
+// 漏掉的后果是对外契约少一条接口（SDK 与代码生成用的都是这份规范），所以用测试守住：
+//   1. 磁盘上每条路由的每个方法都在规范里；
+//   2. 规范里没有磁盘上已不存在的路径或方法（不留过期契约）；
+//   3. 每个操作都有 summary、operationId 与 responses（对外文档的最低要求）；
+//   4. 每个操作声明的响应码与实现对得上（下面第二组）；
+//   5. 每个操作都在文档站的开放 API 页里点名，中英同一份。
+
+const HTTP_METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const
+type HttpMethod = (typeof HTTP_METHODS)[number]
+type Operation = Record<string, unknown>
+
+// Next.js 的动态段写成 [id] / [...slug]，OpenAPI 里是 {id} / {slug}
+const toOpenApiPath = (segment: string) => segment.replace(/\[+/g, '{').replace(/\]+/g, '}').replace(/\.\.\./g, '')
+
+const exportedMethodsOf = (source: string): HttpMethod[] =>
+  HTTP_METHODS.filter((method) => {
+    const name = method.toUpperCase()
+    const pattern = new RegExp(
+      String.raw`^export\s+(?:async\s+)?function\s+${name}\b|^export\s+const\s+${name}\s*=|^export\s*\{[^}]*\b${name}\b`,
+      'm',
+    )
+    return pattern.test(source)
+  })
+
+const collectRoutes = (dir: string, prefix = ''): Array<{ path: string; methods: HttpMethod[]; file: string }> =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) return collectRoutes(full, `${prefix}/${toOpenApiPath(entry.name)}`)
+    if (entry.name !== 'route.ts') return []
+    return [{ path: prefix || '/', methods: exportedMethodsOf(readFileSync(full, 'utf8')), file: full }]
+  })
+
+const routes = collectRoutes(path.resolve(process.cwd(), 'src/app/api/v1'))
+const routeFileOf = new Map<string, string>(
+  routes.flatMap((route) => route.methods.map((method) => [`${method} ${route.path}`, route.file] as const)),
+)
+const spec = buildOpenApiSpec('http://localhost:3000') as unknown as {
+  paths: Record<string, Partial<Record<HttpMethod, Operation>>>
+}
+
+describe('OpenAPI 规范与 /api/v1 路由一致', () => {
+  it('磁盘上确实找到了 /api/v1 路由（路径解析失效时下面几条会空转成全过）', () => {
+    expect(routes.length).toBeGreaterThan(10)
+    expect(routes.map((route) => route.path)).toEqual(expect.arrayContaining(['/convert', '/boms/import', '/integrations/sync-all']))
+    expect(routes.every((route) => route.methods.length > 0)).toBe(true)
+  })
+
+  it('每条路由的每个方法都写进了规范', () => {
+    const missing = routes.flatMap((route) =>
+      route.methods.filter((method) => !spec.paths[route.path]?.[method]).map((method) => `${method.toUpperCase()} ${route.path}`),
+    )
+    expect(missing).toEqual([])
+  })
+
+  it('规范里没有磁盘上已不存在的路径或方法', () => {
+    const onDisk = new Set(routes.flatMap((route) => route.methods.map((method) => `${method} ${route.path}`)))
+    const stale = Object.entries(spec.paths).flatMap(([routePath, operations]) =>
+      HTTP_METHODS.filter((method) => operations[method] && !onDisk.has(`${method} ${routePath}`)).map(
+        (method) => `${method} ${routePath}`,
+      ),
+    )
+    expect(stale).toEqual([])
+  })
+
+  it('每个操作都有 summary、operationId 与 responses', () => {
+    const incomplete = Object.entries(spec.paths).flatMap(([routePath, operations]) =>
+      HTTP_METHODS.filter((method) => {
+        const operation = operations[method]
+        return operation && (!operation.summary || !operation.operationId || !operation.responses)
+      }).map((method) => `${method} ${routePath}`),
+    )
+    expect(incomplete).toEqual([])
+  })
+})
+
+// 这个接口自己会回的失败：逐个对着路由与服务读出来的（清单第 150 节），每一条带着它在哪儿产生。
+// 共通的那几种不写在这里，按路由的源码推出来：
+//   500                 每个路由都从统一错误出口出去（handleRouteError）
+//   401、429            路由调了 authenticateV1Request
+//   403                 同上，并且要求的 scope 不是空数组（查用量的两个接口不要求作用域，回不了 403）
+//   422                 路由里有参数校验（zod 的 parse）
+//   400、413            路由经 readJsonBody 读请求体（不是合法的 JSON、超过体积上限）
+// 改了路由或服务之后这里对不上时，先判断规范该改还是表该改，不要只把状态码抄过去
+const ENDPOINT_SPECIFIC: Record<string, Array<[code: string, where: string]>> = {
+  'get /health': [['503', '数据库、Redis 或对象存储有一项不通']],
+  'get /boms': [['422', 'status 不是 BOM 的解析状态（路由里自己回的，不经参数校验）']],
+  'post /boms/import': [
+    ['404', '按 customerCode 找不到客户'],
+    ['413', '文件超过大小上限'],
+    ['422', '请求体不是表单、缺少字段、扩展名不对、文件为空、版本标识过长（路由里自己回的）'],
+  ],
+  'get /boms/{id}': [['404', 'BOM 不存在或无权访问']],
+  'post /deliveries': [['404', 'BOM 或导出模板不存在']],
+  'post /convert': [
+    ['404', '客户不存在'],
+    ['413', '超过 500 行（convertBomHeadless）'],
+  ],
+  'post /convert/async': [['404', '客户不存在']],
+  'post /materials/match': [['413', '一次超过 100 条（matchMaterialsBatch）']],
+  'get /boms/{id}/export': [['404', 'BOM 不存在或无权访问']],
+  'get /jobs/{id}': [['404', '任务不存在或无权查看']],
+  'post /jobs/{id}/retry-auto-sync': [
+    ['400', '请求体不是合法的 JSON（路由里自己读的）'],
+    ['404', '任务或关联 BOM 不存在'],
+    ['409', '这份 BOM 正在执行另一个后台任务'],
+  ],
+  'post /integrations/odoo/convert-bom': [
+    ['404', '客户或 Odoo 连接不存在'],
+    ['413', '行数超过 500（convertOdooBomDirect）'],
+    ['502', 'pushBack 调用 Odoo 失败'],
+  ],
+  'post /integrations/odoo/convert-bom/async': [['404', '客户或 Odoo 连接不存在']],
+  'post /integrations/odoo/push': [
+    ['404', '连接或 BOM 不存在'],
+    ['502', '调用 Odoo 失败'],
+  ],
+  'post /integrations/odoo/eco-diff': [['404', '基准或目标 BOM 不存在']],
+  'post /integrations/jira/issues': [
+    ['404', '连接或 BOM 不存在'],
+    ['502', '调用 Jira 失败'],
+  ],
+  'post /integrations/jira/webhook': [
+    ['400', '载荷不是合法的 JSON 或没有 issue.key'],
+    ['401', '签名或令牌校验失败'],
+  ],
+  'post /integrations/confluence/publish': [
+    ['404', '连接、BOM 或基准 BOM 不存在'],
+    ['502', '调用 Confluence 失败'],
+  ],
+  'post /integrations/sync-all': [['404', 'BOM 不存在或无权访问']],
+}
+
+const stripComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+
+// 一个路由文件里 GET 与 POST 可以各写各的（参数校验只在一边）：规则只看这个方法的处理函数那一段。
+// 段的起点是这个方法的导出声明，终点是下一个方法的导出声明或文件末尾；写成转发（export const { GET } = …）时整份文件都算
+const handlerOf = (source: string, method: HttpMethod): string => {
+  const name = method.toUpperCase()
+  const declarations = [...source.matchAll(/^export\s+(?:async\s+)?(?:function|const)\s+(GET|POST|PUT|PATCH|DELETE)\b/gm)]
+  const mine = declarations.findIndex((declaration) => declaration[1] === name)
+  if (mine < 0) return source
+  return source.slice(declarations[mine]!.index, declarations[mine + 1]?.index ?? source.length)
+}
+
+const operationsOf = () =>
+  Object.entries(spec.paths).flatMap(([routePath, pathItems]) =>
+    HTTP_METHODS.filter((method) => pathItems[method]).map((method) => ({
+      method,
+      key: `${method} ${routePath}`,
+      shown: `${method.toUpperCase()} ${routePath}`,
+      operation: pathItems[method] as Operation,
+    })),
+  )
+
+describe('操作声明的响应码与实现对得上', () => {
+  const operations = operationsOf()
+
+  it('表里登记的都是规范里有的操作（不留过期的条目）', () => {
+    const known = new Set<string>(operations.map((operation) => operation.key))
+    const stale = Object.keys(ENDPOINT_SPECIFIC).filter((key) => !known.has(key))
+    expect(stale).toEqual([])
+    // 空转成全过的防线：确实读到了操作，表也确实登记着东西
+    expect(operations.length).toBeGreaterThan(20)
+    expect(Object.keys(ENDPOINT_SPECIFIC).length).toBeGreaterThan(15)
+  })
+
+  it('声明的失败正好是「共通的几种 + 表里登记的」，不多也不少', () => {
+    const problems: string[] = []
+    for (const { method, key, shown, operation } of operations) {
+      const file = routeFileOf.get(key)
+      if (!file) {
+        problems.push(`${shown}：找不到路由文件`)
+        continue
+      }
+      const source = handlerOf(stripComments(readFileSync(file, 'utf8')), method)
+      const expected = new Set((ENDPOINT_SPECIFIC[key] ?? []).map(([code]) => code))
+      if (!source.includes('handleRouteError(')) problems.push(`${shown}：路由不从统一错误出口出去，500 的前提不成立`)
+      expected.add('500')
+      const authCalls = [...source.matchAll(/authenticateV1Request\(([^)]*)\)/g)]
+      if (authCalls.length > 0) {
+        expected.add('401')
+        expected.add('429')
+        if (authCalls.some((call) => !call[1]!.trim().endsWith('[]'))) expected.add('403')
+      }
+      if (/(?<!JSON)\.parse\(/.test(source)) expected.add('422')
+      if (/readJsonBody\(/.test(source)) {
+        expected.add('400')
+        expected.add('413')
+      }
+      // 成功的状态码（200、201、202）由集成用例对着真实请求核对（tests/int/openApiContract.int.spec.ts），这里只管失败
+      const declared = Object.keys(operation.responses as object)
+        .filter((code) => code >= '400')
+        .sort()
+      const sorted = [...expected].sort()
+      if (declared.join(',') !== sorted.join(',')) {
+        const undeclared = sorted.filter((code) => !declared.includes(code))
+        const extra = declared.filter((code) => !expected.has(code))
+        problems.push(
+          `${shown}：${undeclared.length > 0 ? `实现会回但没声明 ${undeclared.join('、')}` : ''}${undeclared.length > 0 && extra.length > 0 ? '；' : ''}${extra.length > 0 ? `声明了但实现回不了 ${extra.join('、')}` : ''}`,
+        )
+      }
+    }
+    expect(problems).toEqual([])
+  })
+
+  it('每个失败响应的正文都是 ErrorResponse（503 的探活与纯文本的 CSV 除外）', () => {
+    const publicErrors: string[] = []
+    for (const { shown, operation } of operations) {
+      for (const [code, response] of Object.entries(operation.responses as Record<string, Record<string, unknown>>)) {
+        if (code < '400' || (shown === 'GET /health' && code === '503')) continue
+        const schema = (response.content as Record<string, { schema?: unknown }> | undefined)?.['application/json']?.schema
+        if (JSON.stringify(schema) !== JSON.stringify({ $ref: '#/components/schemas/ErrorResponse' })) publicErrors.push(`${shown} ${code}`)
+      }
+    }
+    expect(publicErrors).toEqual([])
+  })
+
+  it('BOM 状态的取值与集合配置一致（/boms 的 status 参数照它枚举）', () => {
+    const collection = readFileSync(path.resolve(process.cwd(), 'src/modules/bom/collections/BomFiles.ts'), 'utf8')
+    const field = collection.slice(collection.indexOf("name: 'parseStatus'"))
+    const options = field.slice(0, field.indexOf('index: true'))
+    const configured = [...options.matchAll(/value: '([a-z_]+)'/g)].map((match) => match[1])
+    const documented = (
+      (spec.paths['/boms']?.get as Operation).parameters as Array<{ name: string; schema?: { enum?: string[] } }>
+    ).find((parameter) => parameter.name === 'status')?.schema?.enum
+    expect(configured.length).toBeGreaterThan(4)
+    expect(documented).toEqual(configured)
+  })
+})
+
+// 文档站的开放 API 页：中英各一份，接口写成 `METHOD /path`（基地址 /api/v1 之下）
+const OPEN_API_PAGES: Record<string, string> = {
+  zh: path.resolve(process.cwd(), '../docs/docs/api/open-api.md'),
+  en: path.resolve(process.cwd(), '../docs/i18n/en/docusaurus-plugin-content-docs/current/api/open-api.md'),
+}
+
+describe('规范里的每个操作都在文档站点名', () => {
+  it('中英两页都以「方法 路径」写到每个操作', () => {
+    for (const [locale, file] of Object.entries(OPEN_API_PAGES)) {
+      const page = readFileSync(file, 'utf8')
+      const missing = operationsOf()
+        .filter(({ shown }) => !page.includes(`\`${shown}\``))
+        .map(({ shown }) => shown)
+      expect(missing, locale).toEqual([])
+    }
+  })
+})
+
+// 接口一览表（{#index} 那一节）：每一行的「成功」与「失败」两栏，就是这个接口可能回的状态码，和规范里声明的逐个操作一致。
+// 表头按名字找列（中文是「成功」「失败」，英文是 Success、Failure），一行里可以写两个接口（用量的两个）
+const indexOfSection = (page: string) => {
+  const lines = page.split('\n')
+  const start = lines.findIndex((line) => /^## .*\{#index\}\s*$/.test(line))
+  expect(start, '找不到接口一览这一节（{#index}）').toBeGreaterThan(0)
+  const end = lines.findIndex((line, index) => index > start && /^## /.test(line))
+  return lines.slice(start, end < 0 ? undefined : end)
+}
+const codesOf = (cell: string) => [...new Set(cell.match(/\b[1-5]\d\d\b/g) ?? [])].sort()
+
+describe('文档站接口一览表里的状态码与规范一致', () => {
+  it.each([
+    ['zh', '成功', '失败'],
+    ['en', 'Success', 'Failure'],
+  ] as const)('%s 页每一行的成功与失败两栏', (locale, successName, failureName) => {
+    const section = indexOfSection(readFileSync(OPEN_API_PAGES[locale]!, 'utf8'))
+    const rows = section.filter((line) => line.startsWith('| '))
+    const header = rows[0]!.split('|').map((cell) => cell.trim())
+    const columnOf = (name: string, english: string) => {
+      const index = header.findIndex((cell) => cell === name || cell === english)
+      expect(index, `表头里找不到「${name}」这一栏：${header.join(' | ')}`).toBeGreaterThan(0)
+      return index
+    }
+    const pathColumn = columnOf('方法与路径', 'Method and path')
+    const successColumn = columnOf(successName, successName)
+    const failureColumn = columnOf(failureName, failureName)
+
+    const declared = new Map(operationsOf().map(({ shown, operation }) => [shown, Object.keys(operation.responses as object)]))
+    const seen = new Set<string>()
+    const problems: string[] = []
+    // 第一行是表头，第二行是分隔线
+    for (const row of rows.slice(2)) {
+      const cells = row.split('|').map((cell) => cell.trim())
+      const operations = [...cells[pathColumn]!.matchAll(/`(GET|POST|PUT|PATCH|DELETE) ([^`?]+)`/g)].map((match) => `${match[1]} ${match[2]}`)
+      if (operations.length === 0) {
+        problems.push(`这一行没有写到接口：${row.slice(0, 60)}`)
+        continue
+      }
+      const expected = { success: new Set<string>(), failure: new Set<string>() }
+      for (const shown of operations) {
+        seen.add(shown)
+        const codes = declared.get(shown)
+        if (!codes) {
+          problems.push(`${shown}：规范里没有这个操作`)
+          continue
+        }
+        for (const code of codes) (code < '400' ? expected.success : expected.failure).add(code)
+      }
+      const success = codesOf(cells[successColumn]!)
+      const failure = codesOf(cells[failureColumn]!)
+      if (success.join(',') !== [...expected.success].sort().join(',')) problems.push(`${operations.join('、')}：成功一栏是 ${success.join('、') || '（空）'}`)
+      if (failure.join(',') !== [...expected.failure].sort().join(',')) problems.push(`${operations.join('、')}：失败一栏是 ${failure.join('、') || '（空）'}`)
+    }
+    expect(problems).toEqual([])
+    // 空转成全过的防线：规范里的每个操作都在表里出现过
+    expect([...declared.keys()].filter((shown) => !seen.has(shown))).toEqual([])
+  })
+})

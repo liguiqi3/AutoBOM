@@ -1,0 +1,168 @@
+# AutoBOM 生产部署。
+# 用法（仓库根目录）：
+#   cp .env.production.example .env.production   # 填写数据库口令、对象存储口令、PAYLOAD_SECRET、对外地址等
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+# 首次启动的顺序：
+#   postgres → migrate（建表并执行全部迁移）────────────┐
+#   rustfs（等 rustfs-volume-init 修正卷属主）→ create-bucket（建存储桶）┴→ web 与 worker
+# 升级版本：git pull → 重复上面的 up -d --build。migrate 与 create-bucket 会各再跑一次，只做还没做过的事。
+#
+# 对象存储用 RustFS（S3 兼容，Apache-2.0，带控制台）。要换成别的 S3 兼容服务（云厂商对象存储、自建 MinIO 等）：
+# 删掉 rustfs / rustfs-volume-init / create-bucket 三个服务，把下面 app-env 里的 S3_* 改成指向你的服务，
+# 并去掉 web 与 worker 对 create-bucket 的依赖。
+
+x-app-env: &app-env
+  env_file:
+    - .env.production
+  environment:
+    DATABASE_URL: postgres://${POSTGRES_USER:-autobom}:${POSTGRES_PASSWORD:?请在 .env.production 里设置 POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-autobom}
+    REDIS_URL: redis://redis:6379
+    S3_ENDPOINT: http://rustfs:9000
+    S3_BUCKET: ${S3_BUCKET:-autobom}
+    S3_REGION: us-east-1
+    S3_ACCESS_KEY_ID: ${S3_ROOT_USER:-autobom}
+    S3_SECRET_ACCESS_KEY: ${S3_ROOT_PASSWORD:?请在 .env.production 里设置 S3_ROOT_PASSWORD}
+    S3_FORCE_PATH_STYLE: "true"
+    # 生产环境禁止 push：表结构只通过迁移变更
+    PAYLOAD_DB_PUSH: "false"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-autobom}
+      POSTGRES_USER: ${POSTGRES_USER:-autobom}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请在 .env.production 里设置 POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-autobom} -d ${POSTGRES_DB:-autobom}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # RustFS 以非 root 用户（10001）运行，而新建的命名卷归 root：启动前先把卷的属主改一次
+  rustfs-volume-init:
+    image: alpine:3.22
+    command: ["chown", "-R", "10001:10001", "/data", "/app/logs"]
+    volumes:
+      - object_data:/data
+      - rustfs_logs:/app/logs
+    restart: "no"
+
+  rustfs:
+    image: rustfs/rustfs:1.0.6
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_ACCESS_KEY: ${S3_ROOT_USER:-autobom}
+      RUSTFS_SECRET_KEY: ${S3_ROOT_PASSWORD:?请在 .env.production 里设置 S3_ROOT_PASSWORD}
+      RUSTFS_OBS_LOG_DIRECTORY: /app/logs
+    volumes:
+      - object_data:/data
+      - rustfs_logs:/app/logs
+    # 控制台只绑定在宿主机的回环地址上：需要时经 SSH 隧道访问，不直接暴露到公网
+    ports:
+      - "127.0.0.1:${S3_CONSOLE_PORT:-9001}:9001"
+    depends_on:
+      rustfs-volume-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  # 建存储桶：已存在则跳过。跑完即退出，web 与 worker 等它成功结束后再启动
+  create-bucket:
+    image: amazon/aws-cli:2.42.3
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ROOT_USER:-autobom}
+      AWS_SECRET_ACCESS_KEY: ${S3_ROOT_PASSWORD:?请在 .env.production 里设置 S3_ROOT_PASSWORD}
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_EC2_METADATA_DISABLED: "true"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        aws --endpoint-url http://rustfs:9000 s3api head-bucket --bucket "${S3_BUCKET:-autobom}" 2>/dev/null \
+        || aws --endpoint-url http://rustfs:9000 s3api create-bucket --bucket "${S3_BUCKET:-autobom}"
+    depends_on:
+      rustfs:
+        condition: service_healthy
+    restart: "no"
+
+  # 执行数据库迁移：跑完即退出
+  # 三个应用服务都直接用 node 启动（与 package.json 里的 migrate / start / worker 脚本等价），
+  # 不经过 pnpm：容器启动路径上只有 node 与镜像里的文件。一次性运维命令仍可用
+  # `docker compose exec web pnpm <脚本>`（工作目录已是 /repo/apps/web，不要再加 --dir）
+  migrate:
+    image: autobom:${AUTOBOM_TAG:-latest}
+    build: .
+    <<: *app-env
+    working_dir: /repo/apps/web
+    # 迁移脚本自己找到 Payload 的可执行文件，并在非交互终端自动带上 --force
+    command: ["node", "--import", "tsx", "scripts/migrate.ts"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  web:
+    image: autobom:${AUTOBOM_TAG:-latest}
+    <<: *app-env
+    # 启动命令用镜像默认的 CMD（next start）
+    # WEB_BIND 是宿主机上绑定的地址：默认是全部网卡；前面有 nginx 反向代理时设成 127.0.0.1，应用端口就不直接对外
+    ports:
+      - "${WEB_BIND:-0.0.0.0}:${WEB_PORT:-3000}:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      create-bucket:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      # 健康接口会同时探测数据库、Redis 与对象存储，三者都通才返回 200
+      test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3000/api/health', (r) => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
+  worker:
+    image: autobom:${AUTOBOM_TAG:-latest}
+    <<: *app-env
+    working_dir: /repo/apps/web
+    command: ["node", "--import", "tsx", "src/worker/index.ts"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      create-bucket:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+  object_data:
+  rustfs_logs:

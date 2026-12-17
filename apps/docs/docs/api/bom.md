@@ -1,0 +1,269 @@
+---
+title: BOM 转化接口
+description: 上传 BOM、分页读取行、重新解析、生成与下载导出结果
+sidebar_position: 3
+---
+
+import { AppLink } from '@site/src/components/AppLink';
+
+## 上传 BOM {#import}
+
+`POST /api/bom/import`（`multipart/form-data`）
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `customerId` | text | 是 | 客户 ID |
+| `file` | file | 是 | `.xlsx` 或 `.xlsm`，不超过 50 MB（`BOM_UPLOAD_MAX_BYTES`） |
+| `importProfileId` | text | 否 | 指定导入配置；不传用该客户的默认配置 |
+| `arrangement` | text | 否 | `行`、`列`（默认）、`列，有合并` |
+| `matchMode` | text | 否 | `性能优先`（默认）、`MPN优先` |
+| `needGearQuery` | text | 否 | 传 `on` 时启用档位候选提示 |
+
+```json
+{ "success": true, "importJobId": "…", "storedFileId": "…", "sha256": "…", "status": "queued" }
+```
+
+同一客户已存在内容相同的文件时不重复导入：
+
+```json
+{ "success": true, "duplicate": true, "bomFileId": "…", "message": "相同 hash 的 BOM 已存在，默认跳过重复业务数据创建。" }
+```
+
+| 状态码 | 原因 |
+| --- | --- |
+| `401` | 未登录 |
+| `403` | 审计员账号只读；或当前账号的客户范围里没有这个客户 |
+| `413` | 文件过大 |
+| `422` | 缺少客户或文件、文件类型不支持 |
+
+任务完成后，`GET /api/import-jobs/{importJobId}` 的 `finalStats` 里有生成的 `bomFile`、`matchingRun`、`rowCount`、`matchedRows`、`pendingRows`、使用的导入配置，以及这次生效的 `parameterPatterns`（规则版本与个人规则）。
+
+上一次导入失败之后（例如表头没识别出来），把同一个文件再传一次是允许的：只要这个客户名下还没有这份 BOM，就会建一个新的导入任务并照常处理。同一份文件、同一个客户被同时传了两次时，先处理完的那一份生成 BOM，后一份不重复创建，任务以「相同 Hash 的 BOM 已存在」的原因结束。
+
+## 示例文件 {#samples}
+
+上传页「用示例文件试一试」用的两个接口。示例文件放在服务端的一个目录里，默认是仓库里的示例数据包 `samples/bom`（环境变量 `AUTOBOM_SAMPLE_BOM_DIR` 可改；示例数据包是虚构数据，随仓库与生产镜像提供）；怎么用见[上传 BOM](/user-guide/bom-import#samples)。
+
+`GET /api/bom/samples`
+
+```json
+{
+  "success": true,
+  "samples": [
+    {
+      "id": "RXhhbXBsZVdvcmtzX0NvbnRyb2xCb2FyZF9SMDMueGxzeA",
+      "file": "ExampleWorks_ControlBoard_R03.xlsx",
+      "group": "",
+      "relPath": "ExampleWorks_ControlBoard_R03.xlsx",
+      "size": 12378,
+      "recommended": true,
+      "note": "ExampleWorks 的控制板，最常见的一套表头。有料号的行、只写参数的阻容、库里没有的结构件都有；匹配上的行已经替你确认过了，首选并列的 3 行（公差 1% 对 5% 的电阻）留给你自己挑",
+      "noteEn": "ExampleWorks control board with the most common headers: rows with an MPN, parameter-only passives and a few mechanical parts that are not in the library. Matched rows are already confirmed; the 3 rows with a tied top candidate (a 1% against a 5% resistor) are left for you to choose",
+      "customer": "ExampleWorks"
+    },
+    {
+      "id": "RXhhbXBsZVdvcmtzX1Bvd2VyQm9hcmRfUjAxLnhsc3g",
+      "file": "ExampleWorks_PowerBoard_R01.xlsx",
+      "group": "",
+      "relPath": "ExampleWorks_PowerBoard_R01.xlsx",
+      "size": 9666,
+      "recommended": true,
+      "note": "ExampleWorks 的电源板，客户没有给料号、整张表只写参数，留在复核队列里。阻容感靠参数都对上了；分不出的并列候选、库里没有的容量、参数不够的 IC 要人来判断",
+      "noteEn": "ExampleWorks power board without an MPN column, left in the review queue: passives are all found by parameters; tied candidates, a capacitance that is not in the library and ICs with too few parameters are left to the reviewer",
+      "customer": "ExampleWorks"
+    },
+    {
+      "id": "RmVybndvb2RfTWFpbkJvYXJkX0FWTF9SMDIueGxzeA",
+      "file": "Fernwood_MainBoard_AVL_R02.xlsx",
+      "group": "",
+      "relPath": "Fernwood_MainBoard_AVL_R02.xlsx",
+      "size": 13235,
+      "recommended": true,
+      "note": "Fernwood Instruments 的 AVL：英文表头与英文描述。有不写料号、靠描述里的器件关键词找回来的行",
+      "noteEn": "AVL from Fernwood Instruments with English headers and descriptions, including rows without an MPN that are found by the device keyword in the description",
+      "customer": "Fernwood Instruments"
+    },
+    {
+      "id": "TGFrZXNob3JlX0lPQm9hcmRfTXVsdGlQTl9SMDEueGxzeA",
+      "file": "Lakeshore_IOBoard_MultiPN_R01.xlsx",
+      "group": "",
+      "relPath": "Lakeshore_IOBoard_MultiPN_R01.xlsx",
+      "size": 10161,
+      "recommended": true,
+      "note": "Lakeshore Controls 的接口板：表头上方多一行标题，一部分行写着两个料号（两种封装均可，或是新旧两个品牌的料号）。演示数据里没有预置这一份，选它自己导一次",
+      "noteEn": "Lakeshore Controls IO board with a title row above the headers and two part numbers on some rows (either package fits, or an old brand next to a new one). It is not preloaded in the demo data, so import it yourself",
+      "customer": "Lakeshore Controls"
+    }
+  ]
+}
+```
+
+这是仓库里的示例数据包的真实返回，四份都在。`note` 是中文说明、`noteEn` 是英文说明：接口两种文字都给，不按请求的语言取，由页面按界面语言挑（中文界面取中文，其余语言取英文）。`id` 是文件相对路径的 base64url，原样带回下一个接口；清单里没有的 `id` 取不到文件。置顶的几份排在最前（`recommended` 为 `true`，带 `note` 与 `noteEn`），其余按 `relPath` 排序，`group` 是所在的一级目录（顶层文件是空串）。`customer` 是置顶示例的归属客户名（上传页选用后把客户下拉换成它）；不是置顶示例时它与两条说明都是 `null`。接口不回行数：行数只写在清单 `samples.json` 里，上传页不用它。示例数据包的四份都置顶，其中三份预置进演示数据，多料号的那一份不预置。示例目录里没有工作簿时 `samples` 是空数组。
+
+`GET /api/bom/samples/{id}/file`
+
+返回文件本身（`Content-Disposition: attachment`）。上传页把选中的示例取回来，再经上面的上传接口提交，所以导入、去重与审计和手工上传没有区别。
+
+| 状态码 | 原因 |
+| --- | --- |
+| `401` | 未登录 |
+| `403` | 当前账号不能上传 BOM |
+| `404` | `id` 不是清单里的文件，或这个部署没有配置示例目录 |
+
+## 读取 BOM 行 {#rows}
+
+`GET /api/bom/{id}/rows`
+
+| 查询参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `page` | `1` | 页码 |
+| `limit` | `20` | 每页最多 `100` |
+| `status` | 全部 | 按行状态筛选：`unprocessed`、`parsed`、`matched`、`needs_review`、`confirmed`、`rejected`、`ignored` |
+
+```json
+{
+  "success": true,
+  "rows": [
+    { "id": "…", "rowNo": 1, "refdes": "R101", "customerPartNumber": "…", "manufacturerPN": "…", "description": "…", "packageRaw": "0603", "currentStatus": "matched", "normalizedData": { } }
+  ],
+  "page": 1,
+  "limit": 20,
+  "totalDocs": 362,
+  "totalPages": 19
+}
+```
+
+不在客户范围内的 BOM 返回 `403`。审计员不能逐行读取数据（只读审计通过导出文件与审计日志进行）。
+
+## 重新解析 {#reparse}
+
+`POST /api/bom/{id}/reparse`
+
+从原始文件重建行。**新建一个导入任务**，沿用产生这份 BOM 的上一个任务里的排列、匹配策略与导入配置。
+
+生成的是另一份 BOM，原 BOM 不变。原 BOM 行上的子 BOM 引用按「工作表 + 行号」带到新的 BOM 的同一行上，带之前重新核对；结果记在这次任务的完成统计 `finalStats.subBomCarryOver` 里（带过去的行、没带过去的行与原因）。
+
+```json
+{ "success": true, "status": "queued", "importJobId": "…", "reparseOf": "<原 BOM ID>" }
+```
+
+BOM 正在解析或匹配中时返回 `422`。
+
+## 生成导出 {#export}
+
+`POST /api/bom/{id}/export`
+
+按最近一次匹配运行生成转化结果文件（异步）。请求体可选 JSON `{ "templateId"?: "<模板 ID 或 legacy>", "locale"?: "zh" | "en" | "ja" | "fr" | "de" | "ko" }`：`templateId` 省略时按「客户默认启用模板 → 全局默认启用模板 → 系统默认 30 列」回退，传 `"legacy"` 强制走系统传统 30 列；`locale` 省略时跟随请求里的界面语言（Worker 按它写工作表名、列标题与取值，并在导出统计里记下 `exportLocale`）。客户启用四眼审批且未通过时返回 `403`。
+
+```json
+{ "success": true, "status": "queued", "exportJobId": "…", "matchingRunId": "…", "templateId": "…", "templateName": "ERP 精简交付表" }
+```
+
+重跑匹配完成后系统也会自动重新导出，保证下载到的不是旧版本。
+
+## 导出模板 {#export-templates}
+
+| 方法与路径 | 说明 | 权限 |
+| --- | --- | --- |
+| `GET /api/export-templates` | 列出当前账号可见的导出模板（全局 + 客户范围）；支持 `?customerId=` 与 `?status=active\|archived\|all` | `bom.read` |
+| `POST /api/export-templates` | 新建导出模板（Zod 校验工作表与 38 种字段源，同范围默认唯一） | `rules.write`（全局模板需全库范围） |
+| `GET /api/export-templates/{id}` | 读取单个模板详情 | `bom.read`（含客户范围） |
+| `PATCH /api/export-templates/{id}` | 更新模板（同范围设默认会自动取消旧默认） | `rules.write` |
+| `POST /api/export-templates/{id}` | 复制模板（生成新编码、非默认副本） | `rules.write` |
+| `DELETE /api/export-templates/{id}` | 删除模板（不影响已导出的历史文件） | `rules.write` |
+| `POST /api/export-templates/preview` | 实时预览：`{ "template": { … }, "bomFileId"?: "…", "locale"?: "zh" \| … \| "ko" }`，返回渲染后的文件名与每张表前 25 行（`locale` 省略时取界面语言） | `bom.read`（指定 BOM 时核对客户范围） |
+
+## 上传前解析预览与导入配置 {#import-profiles}
+
+| 方法与路径 | 说明 | 权限 |
+| --- | --- | --- |
+| `POST /api/bom/import/preview` | 上传前实时解析预览（`multipart/form-data`：`file`、`arrangement?`、`customerId?`、`spec?` JSON），返回工作表探测、建议列映射、前 30 行标准化结果与跳过行号，不入库不建任务；文件不是能打开的 Excel 工作簿时回 `422` 与原因 | `bom.import`（带 `customerId` 时核对客户范围） |
+| `GET /api/import-profiles` | 列出当前账号客户范围内的导入配置（支持 `?customerId=`） | `customers.read` |
+| `POST /api/import-profiles` | 新建导入配置（Zod 校验 `spec` 结构化规格，同客户默认唯一） | `rules.write`（客户范围内） |
+| `GET /api/import-profiles/{id}` | 读取单条导入配置详情（含 `spec` 与旧五列兼容字段） | `customers.read`（客户范围内） |
+| `PATCH /api/import-profiles/{id}` | 更新导入配置（设默认自动取消同客户旧默认） | `rules.write`（客户范围内） |
+| `POST /api/import-profiles/{id}` | 复制导入配置（生成非默认副本） | `rules.write`（客户范围内） |
+| `DELETE /api/import-profiles/{id}` | 删除导入配置（不影响已导入的 BOM） | `rules.write`（客户范围内） |
+
+## 转化方案 {#conversion-profiles}
+
+`POST /api/bom/import`（`multipart/form-data`）另支持三个可选字段：`conversionProfileId`、`matchingProfileId`、`exportTemplateId`（显式单项优先于方案绑定值；重解析与重试沿用）。`conversionProfileId` 给 `none` 表示不用方案，三个环节各自按显式给的单项来；都没有给时各环节按默认解析——导入配置用该客户的默认配置，匹配方案按「客户的首选匹配方案 → 客户默认 → 全局默认 → 系统默认策略」，导出模板按「客户偏好的模板 → 客户默认 → 全局默认 → 系统传统的 30 列」。没有选方案、这个客户也没有默认方案时，显式给的单项同样生效。
+
+| 方法与路径 | 说明 | 权限 |
+| --- | --- | --- |
+| `GET /api/conversion-profiles` | 列出当前账号客户范围内的转化方案（支持 `?customerId=`） | `customers.read` |
+| `POST /api/conversion-profiles` | 新建转化方案（校验所引用三环节的客户归属与启用状态，同客户唯一默认） | `rules.write`（客户范围内） |
+| `GET /api/conversion-profiles/{id}` | 读取单个转化方案详情 | `customers.read`（客户范围内） |
+| `PATCH /api/conversion-profiles/{id}` | 更新转化方案（未传的关联沿用原值） | `rules.write`（客户范围内） |
+| `DELETE /api/conversion-profiles/{id}` | 删除转化方案（已触发的任务不受影响） | `rules.write`（客户范围内） |
+
+## 查询导出任务 {#export-status}
+
+`GET /api/exports/{exportJobId}`（要有「导出任务：查看」权限点）
+
+```json
+{
+  "success": true,
+  "exportJobId": "…",
+  "state": "completed",
+  "progress": 100,
+  "result": null,
+  "failedReason": null
+}
+```
+
+任务失败时 `failedReason` 是失败的原因，按请求的语言取词（与报错的文案同一条规则，见[接口概述](/api/overview#contract)）；没有登记译文的出错原文原样返回。
+
+导出完成后，文件 ID 写在该次匹配运行的 `stats.conversionFile` 里（`GET /api/matching-runs/{id}`）。
+
+## 下载文件 {#download}
+
+`GET /api/stored-files/{id}/download`
+
+返回文件流，响应头带 `Content-Disposition: attachment`。可下载的文件包括上传的原始 BOM 与导出的转化结果。
+
+允许的调用方：上传人本人、管理人员、审计员，以及文件所属客户范围内的用户。其它情况返回 `403`。每次下载都写一条 `download_file` 审计。
+
+文件库里有记录、对象存储里已经没有这个文件时回 `404`，原因里说明文件的内容已经不在、请联系管理员做一次存储对账（这类记录在后台的数据维护台里列为「对象缺失」）。
+
+## 项目与客户偏好 {#projects-and-preferences}
+
+- `GET /api/projects`：列出当前账号客户范围内的项目，支持 `customerId`、`status`（`active` / `on_hold` / `archived`）、`q` 查询参数，返回每个项目的 BOM 数、待复核数与已完成数（需 `customers.read`）。
+- `POST /api/projects`：新建项目（需 `customers.write` 且客户在范围内）；`code` 留空按名称自动派生，同客户下不区分大小写唯一。
+- `GET /api/projects/{id}`：查看项目详情与下属 BOM 列表（范围外与不存在一律返回 `404`）。
+- `PATCH /api/projects/{id}`：编辑项目；改名自动同步下属 BOM 的 `projectName`；若项目下已有 BOM 则禁止更换所属客户（`422`）。
+- `DELETE /api/projects/{id}`：删除项目；若仍有 BOM 归属该项目则返回 `422`。
+- `GET /api/customers/{id}/preferences` / `PATCH /api/customers/{id}/preferences`：读取或更新客户偏好（`preferredExportTemplateId`、`preferredMatchingProfileId`、`substitutePolicy`、`preferredManufacturers`、`reviewSlaHours`、`reviewApprovalRequired`），跨客户专属模板或已归档项一律 `422`。
+
+上传接口 `POST /api/bom/import` 支持可选表单字段 `projectId`（需属于该客户）与 `autoCarryOver=on`（需 `bom.review`，匹配完成后以该项目最新完成的 BOM 为基准沿用未变化行结论），分诊接口 `PATCH /api/bom/{id}/review-triage` 同步支持 `projectId`（传 `null` 解绑）。
+
+## 换版对比与结论沿用 {#version-compare}
+
+- `GET /api/bom/compare?base={id}&target={id}`：对比同一客户下的两份 BOM（需 `bom.read`，两份都按客户范围读取，范围外或不存在一律 `404`；跨客户 `422`；同一份 `422`）。返回 `summary`（`unchanged` / `refdesMoved` / `changed` / `added` / `removed` 与 `carryEligibleUnchanged` / `carryEligibleMoved`）与逐行的 `rows`（`kind`、`base` / `target` 各带行字段、行状态与最新人工结论、逐字段 `changes`、增删位号、`canCarryOver` / `canCarryOverIfMoved`）。
+- `POST /api/bom/{id}/carry-over`（`id` 为目标新版 BOM，需 `bom.review` 且在客户范围内）：请求体 `{ "baseBomId": "...", "rowIds": ["..."]?, "includeRefdesMoved": false? }`。把基准 BOM 中未变化行（可选含仅位号移动行）的最新人工结论沿用到新版；`rowIds` 省略时沿用全部符合条件的行。只追加确认记录、不覆盖新版已有的结论；新版正在解析或匹配时 `422`；返回 `{ carryOver: { batchId, carriedCount, skippedCount, carriedRowIds, openRows, completedAt } }`。
+
+## 生命周期状态机、冻结与合并拆分 {#lifecycle-merge-split}
+
+- `GET /api/bom/{id}/lifecycle`：读取当前 BOM 的推导阶段（`converting` / `failed` / `pending_review` / `in_review` / `pending_approval` / `ready_to_deliver` / `delivered` / `archived`）、冻结状态、锁定原因、可执行动作与最近 50 条状态流转记录（需 `bom.read`，客户范围外返回 `404`）。
+- `POST /api/bom/{id}/lifecycle`：执行一次状态流转或冻结/解冻（需 `bom.lifecycle` 且在客户范围内），请求体 `{ "action": "deliver" | "reopen_delivery" | "archive" | "unarchive" | "freeze" | "unfreeze", "note"?: "..." }`。交付前校验匹配完成、无待处理行与四眼审批通过；`reopen_delivery` 必填 `note`；在锁住 BOM 的同一数据库事务内更新状态并追加 `bom-status-transitions` 记录。处于冻结 / 已交付 / 已归档时，所有写操作（复核、沿用、队列、审批、评论、重跑、重析）一律返回 `422`。
+- `POST /api/bom/merge`：将同一客户下 2～20 份非转化中/非失败的 BOM 合并为一份新 BOM（需 `bom.import` 且全部来源在客户范围内），请求体 `{ "sourceBomIds": ["..."], "versionLabel": "...", "projectId"?: "...", "notes"?: "...", "runMatching"?: true }`，返回 `201` 及 `{ bomFileId, versionLabel, customerId, rowCount, sourceBomIds, matchingQueued }`。跨客户 `422`，范围外 `404`。
+- `POST /api/bom/{id}/split`：从当前 BOM 非破坏性地复制选中行生成新 BOM（需 `bom.import` 且在客户范围内），请求体 `{ "rowIds": ["..."], "versionLabel": "...", "projectId"?: "...", "notes"?: "...", "runMatching"?: true }`，返回 `201` 及 `{ bomFileId, versionLabel, customerId, rowCount, sourceBomId, matchingQueued }`。原 BOM 不受任何改动；夹带不属于该 BOM 的行返回 `422`。
+
+## 多级 BOM {#sub-bom}
+
+BOM 的行可以引用同一客户的另一份 BOM 作子装配（`bom-rows` 的 `subBom` 字段；在后台的 BOM 行表单里设置，或在 BOM 详情页的「子 BOM」一栏里设置）。报价时，引用了子 BOM 的那一行带着子 BOM 展开出来的行，成本从这些行滚上来，见 [报价单](/api/quotations)。
+
+- `POST /api/bom/{id}/sub-bom`：给这份 BOM 的某一行设置或取消子 BOM（需 `data.maintain` 且 BOM 在客户范围内），请求体 `{ "rowId": "...", "subBomId"?: "..." }`，`subBomId` 不给或为 `null` 是取消引用；返回 `{ rowId, subBomId, previousSubBomId, changed }`。行不属于这份 BOM 时 `404`；引用没有变时 `changed` 为 `false`，不记审计。
+- `GET /api/bom/{id}/sub-bom?kind=rows&q=<关键字>`：设置引用用的两个下拉按关键字找（需 `data.maintain` 且 BOM 在客户范围内）。`kind=rows` 在这份 BOM 的全部行里找：位号、客户料号、制造商料号、描述里包含关键字（不区分大小写，按字面——`%` 与 `_` 不是通配符），纯数字的关键字把行号正好是它的行排在最前，其余按行号；回 `{ success, kind: "rows", keyword, limit, matched, rows: [{ id, rowNo, sheet, customerPartNumber, refdes, description, subBom: { id, versionLabel } | null }] }`。`kind=targets` 在同一个客户的 BOM 里找（版本标识、项目名；不含这一份自己，只列当前账号读得到的，最近上传的在前）；回 `{ success, kind: "targets", keyword, limit, matched, options: [...] }`，`options` 的每一项与详情页那一栏的可选项相同（`id`、`versionLabel`、`projectName`、`parseStatus`、`rowCount`）。各最多回 `limit`（50）条，匹配的总数在 `matched`；`q` 不给或为空时按默认顺序列前几条，超过 120 个字符的部分不计；`kind` 不是这两个值之一时 `422`；没登录 `401`，没有权限点 `403`，范围外与不存在都是 `404`。
+- 设置引用时的核对（`422`）：子 BOM 不存在；引用了自己所在的 BOM；子 BOM 属于别的客户；会成环（从这份子 BOM 往下展开会回到当前的 BOM）；嵌套超过 10 层；这份 BOM 已冻结、已交付或已归档。核对写在 `bom-rows` 集合的变更钩子里，经 Payload 的 REST 接口或后台表单改这一个字段时同样生效。
+- 被别的 BOM 的行引用作子 BOM 的那份 BOM 不能删除（`422`，原因里给出引用它的行数）。导入任务生成的 BOM 已经被引用时，这个导入任务不能回滚。
+
+## 权限小结 {#permissions}
+
+| 接口 | 审计员 | 普通用户 |
+| --- | --- | --- |
+| 上传、重新解析、导出 | ✗ | 限客户范围 |
+| 读取行 | ✗ | 限客户范围 |
+| 下载 | ✓ | 上传人本人或客户范围内 |
+
+页面层面的说明见 [上传 BOM 与导入任务](/user-guide/bom-import)。

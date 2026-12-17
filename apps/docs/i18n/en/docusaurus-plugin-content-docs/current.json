@@ -1,0 +1,26 @@
+{
+  "version.label": {
+    "message": "Next",
+    "description": "The label for version current"
+  },
+  "sidebar.docsSidebar.category.用户手册": {
+    "message": "User guide",
+    "description": "The label for category '用户手册' in sidebar 'docsSidebar'"
+  },
+  "sidebar.docsSidebar.category.API 参考": {
+    "message": "API reference",
+    "description": "The label for category 'API 参考' in sidebar 'docsSidebar'"
+  },
+  "sidebar.docsSidebar.category.开发者文档": {
+    "message": "Developer docs",
+    "description": "The label for category '开发者文档' in sidebar 'docsSidebar'"
+  },
+  "sidebar.docsSidebar.category.部署与运维": {
+    "message": "Deployment & operations",
+    "description": "The label for category '部署与运维' in sidebar 'docsSidebar'"
+  },
+  "sidebar.docsSidebar.category.参与贡献": {
+    "message": "Contributing",
+    "description": "The label for category '参与贡献' in sidebar 'docsSidebar'"
+  }
+}
