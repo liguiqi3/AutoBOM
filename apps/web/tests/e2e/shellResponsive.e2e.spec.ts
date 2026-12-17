@@ -12,7 +12,8 @@ const base = 'http://localhost:3000'
 // 侧栏与手机宽度（清单第 190 节），外加「BOM 对比」的入口：
 //   桌面（1440）：侧栏能收成只留图标的一条，记在本机，刷新后还是收着的
 //   1200 及以下（1024、390）：侧栏是抽屉，默认收着、不占页面的宽度；页头的菜单按钮打开，换页、Esc、点遮罩关上
-//   390：几个主要的工作台页面不出现横向滚动（表格在自己的容器里滚）；总览的指标卡一行两张；并排差异表改成两列的格子
+//   390：几个主要的工作台页面不出现横向滚动（表格在自己的容器里滚）；总览的指标卡一行两张；并排差异表改成两列的格子；
+//        页头里放不下的页名带省略号收住；对比页选版本的下拉里只有短的一句占位，整句说明在表单底下
 //   入口：侧栏里有「BOM 对比」，总览与对比页的起始面板里列出现成可对比的版本，点一下就并排看差异
 test.describe('Sidebar, narrow screens and the BOM compare entry', () => {
   let page: Page
@@ -197,6 +198,43 @@ test.describe('Sidebar, narrow screens and the BOM compare entry', () => {
     await expect(page.locator('#app-sidebar .sidebar-logout')).toBeVisible()
     await page.keyboard.press('Escape')
     await expectDrawerClosed()
+  })
+
+  test('390px: a page name too long for the header ends with an ellipsis, and the compare form keeps its instruction out of the selects', async () => {
+    // 英文里对比页的页名最长（BOM version compare）
+    await page.context().addCookies([{ name: 'autobom-locale', value: 'en', url: base }])
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(`${base}/bom/compare`)
+    const current = page.locator('.work-header .breadcrumb .current')
+    await expect(current).toHaveText('BOM version compare')
+    const title = await current.evaluate((node) => {
+      const actions = document.querySelector('.work-header .header-actions')
+      return {
+        overflow: getComputedStyle(node).textOverflow,
+        clipped: node.scrollWidth > node.clientWidth,
+        right: node.getBoundingClientRect().right,
+        actionsLeft: actions ? actions.getBoundingClientRect().left : 0,
+      }
+    })
+    expect(title.overflow, '页名放不下时带省略号').toBe('ellipsis')
+    // 这一句确认在 390 宽下确实放不下：量的是截断，不是「刚好放得下」
+    expect(title.clipped, '英文的页名在 390 宽下比留给它的位置长').toBe(true)
+    expect(title.right, '页名不压到右边那一组').toBeLessThanOrEqual(title.actionsLeft)
+
+    // 选版本的两个下拉：占位只有短的一句，整句说明在表单底下一行（下拉里放不下，会被截成省略号）
+    const pick = await page.getByTestId('cmp-base').evaluate((node) => {
+      const style = getComputedStyle(node)
+      const context = document.createElement('canvas').getContext('2d')
+      const text = node.querySelector('option[value=""]')?.textContent || ''
+      if (!context) return { text, fits: false }
+      context.font = `${style.fontSize} ${style.fontFamily}`
+      // 右边留给下拉箭头与两侧的内边距
+      return { text, fits: context.measureText(text).width + 48 <= node.clientWidth }
+    })
+    expect(pick.text).toBe('Pick a BOM')
+    expect(pick.fits, '占位在下拉里放得下').toBe(true)
+    await expect(page.getByTestId('cmp-pick-hint')).toHaveText('Select two different BOMs under the same customer to view differences and carry over decisions.')
+    await page.context().clearCookies({ name: 'autobom-locale' })
   })
 
   test('the BOM compare is one click away: sidebar entry, dashboard panel with ready pairs, and the compare hub', async () => {

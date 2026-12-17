@@ -457,7 +457,7 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
         <div className="field">
           <label htmlFor="cmp-base">{t('cmp.base')}</label>
           <select data-testid="cmp-base" id="cmp-base" name="base" onChange={(event) => setBaseId(event.target.value)} value={baseId}>
-            <option value="">{t('cmp.pickPrompt')}</option>
+            <option value="">{t('cmp.pickShort')}</option>
             {boms.map((item) => (
               <option key={item.id} value={item.id}>
                 {optionLabel(item)}
@@ -468,7 +468,7 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
         <div className="field">
           <label htmlFor="cmp-target">{t('cmp.target')}</label>
           <select data-testid="cmp-target" id="cmp-target" name="target" onChange={(event) => setTargetId(event.target.value)} value={targetId}>
-            <option value="">{t('cmp.pickPrompt')}</option>
+            <option value="">{t('cmp.pickShort')}</option>
             {boms.map((item) => (
               <option key={item.id} value={item.id}>
                 {optionLabel(item)}
@@ -484,6 +484,10 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
             {t('cmp.swap')}
           </button>
         </div>
+        {/* 选版本的那句话写在表单底下：放进下拉的占位里的话，下拉只有 320 宽（手机上更窄），会被截成省略号 */}
+        <p className="muted form-hint" data-testid="cmp-pick-hint">
+          {t('cmp.pickPrompt')}
+        </p>
       </form>
 
       {error && (

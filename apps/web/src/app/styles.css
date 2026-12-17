@@ -1492,6 +1492,12 @@ tbody tr:hover {
   align-self: end;
 }
 
+/* 表单底下的说明行整行放（对比页选版本的那句话不塞进下拉的占位里：下拉只有一列宽，长句会被截成省略号） */
+.form-grid > .form-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
 /* 整行放的字段里的下拉框不跟着铺开：选项再长，框也只要一个合适的宽度（下拉展开时看得全） */
 .form-grid > .field > select,
 .et-basic-grid > .field > select {
@@ -1733,6 +1739,13 @@ tbody tr:hover {
 
   .work-header .breadcrumb span:nth-child(2) {
     display: none;
+  }
+
+  /* 放不下的页名带着省略号收住（英文的 BOM version compare 在 390 宽下比留给它的位置长），不压到右边那一组 */
+  .work-header .breadcrumb .current {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .work-header .header-actions {
