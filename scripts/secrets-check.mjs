@@ -116,6 +116,9 @@ if (fs.existsSync(wordsFile)) {
 }
 const wordsExcludedFile = (file) => wordsExcluded.some((item) => (item.endsWith('/') ? file.startsWith(item) : file === item))
 const SKIP_CONTENT = /(^|\/)pnpm-lock\.yaml$|\.(png|jpe?g|gif|webp|ico|pdf|zip|woff2?|ttf|xlsx?|mp4|webm|jar|class)$/i
+// 文档里「只对维护者成立」的那一段用一对 HTML 注释围起来，写法见文档规范（开头是「<!-- …：开始 -->」，结尾是「<!-- …：结束 -->」）
+const PRIVATE_BLOCK_START = /<!--\s*\S[^\n]*：开始\s*-->/
+const PRIVATE_BLOCK_END = /<!--\s*\S[^\n]*：结束\s*-->/
 
 // ---------- 取文件与内容（暂存模式读索引里的那一份） ----------
 const files = staged
@@ -143,8 +146,9 @@ for (const file of files) {
   const lines = buffer.toString('utf8').split('\n')
   let privateBlock = false
   lines.forEach((line, index) => {
-    // 夹在「仅私有仓库」两个注释之间的话在生成公开仓库时整段去掉（AGENTS.md），不查
-    if (line.includes('<!-- 仅私有仓库：开始 -->')) privateBlock = true
+    // 文档里夹在一对「<!-- …：开始 -->」「<!-- …：结束 -->」注释之间的话只对维护者成立，生成公开仓库时整段去掉（见文档规范），不查。
+    // 那一对注释里的字这里不写全：生成公开仓库的过滤器照这一对注释把中间的内容整段去掉，写全了会把脚本自己这一段也去掉
+    if (PRIVATE_BLOCK_START.test(line)) privateBlock = true
     if (!privateBlock) {
       for (const [label, test] of CONTENT_RULES) {
         const hit = test(line, file)
@@ -155,7 +159,7 @@ for (const file of files) {
         if (word) problems.push({ file, line: index + 1, rule: '会进公开仓库的文件里不该有的说法（服务器上的其它项目、维护人本机的东西；词表在维护者本机）', hit: word[0] })
       }
     }
-    if (line.includes('<!-- 仅私有仓库：结束 -->')) privateBlock = false
+    if (PRIVATE_BLOCK_END.test(line)) privateBlock = false
   })
 }
 

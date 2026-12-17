@@ -930,7 +930,10 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
                               <span className="muted">—</span>
                             )}
                           </td>
-                          <td style={{ whiteSpace: 'nowrap' }}>{row.kind === 'unchanged' ? <span className="muted">—</span> : decisionButtons(row)}</td>
+                          {/* 取舍的按钮都在这一个格子里：格子通用的「最宽 280 像素、超出裁掉」要放开（类名 cmp-choice），否则排在最后的按钮被裁掉 */}
+                          <td className="cmp-choice" style={{ maxWidth: 'none', whiteSpace: 'nowrap' }}>
+                            {row.kind === 'unchanged' ? <span className="muted">—</span> : decisionButtons(row)}
+                          </td>
                         </tr>
                       )
                     })}

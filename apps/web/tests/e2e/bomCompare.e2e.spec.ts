@@ -312,4 +312,35 @@ test.describe('BOM version compare & carry-over', () => {
     })
     expect(missing.status()).toBe(404)
   })
+
+  test('every action button fits inside its own cell in the split view and the row list (English labels are the longest)', async () => {
+    // 清单第 191 节的补丁：格子的宽度上限（280 像素、超出裁掉）原先也管着操作列，这一版多了「保留原始 / 确认更改」与撤销之后，
+    // 排在最后的「Review row」被裁掉——英文界面里每一行都看不见。量的是每一个按钮都落在它自己那一格的范围里（表格比外面宽时横向滚动不算）
+    await page.goto(`${base}/bom/compare?base=${baseBomId}&target=${targetBomId}`)
+    const table = page.getByTestId('cmp-table')
+    await expect(table.locator('tbody tr[data-kind="changed"]').getByTestId(/^cs-keep-/)).toBeVisible()
+    const measure = (cellSelector: string) =>
+      table.evaluate((node, selector) => {
+        const cells = [...node.querySelectorAll<HTMLElement>(selector)]
+        const outside = cells.flatMap((cell) => {
+          const bounds = cell.getBoundingClientRect()
+          return [...cell.querySelectorAll<HTMLElement>('a.button, button')]
+            .filter((item) => {
+              const rect = item.getBoundingClientRect()
+              return rect.width > 0 && (rect.right > bounds.right + 0.5 || rect.left < bounds.left - 0.5)
+            })
+            .map((item) => (item.textContent || '').trim())
+        })
+        return { cells: cells.length, outside }
+      }, cellSelector)
+    const split = await measure('tbody tr td.diff-actions')
+    expect(split.cells).toBeGreaterThan(0)
+    expect(split.outside, '并排视图：操作列里的按钮都落在自己那一格里').toEqual([])
+
+    await page.getByTestId('cmp-view-rows').click()
+    await expect(table.locator('tbody td.cmp-choice').first()).toBeVisible()
+    const rows = await measure('tbody tr td.cmp-choice')
+    expect(rows.cells).toBeGreaterThan(0)
+    expect(rows.outside, '逐行视图：取舍的按钮都落在自己那一格里').toEqual([])
+  })
 })

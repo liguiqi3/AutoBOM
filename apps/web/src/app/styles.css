@@ -4052,6 +4052,10 @@ select:not([multiple]):not([size]) {
   background: var(--panel);
   box-shadow: -6px 0 8px -6px color-mix(in srgb, var(--text) 25%, transparent);
   white-space: nowrap;
+  /* 格子通用的「最宽 280 像素、超出裁掉」在这里要放开：按钮多起来之后（保留原始 / 确认更改 / 撤销 / 复核此行）
+     这一类格子会比上限宽，被裁掉的是排在最后的「复核此行」（英文界面里每一行都整个看不见）。放开了这一列按内容取宽，
+     表格因此比外面宽时横向滚动，操作列照旧钉在右缘 */
+  max-width: none;
 }
 
 .diff-table th.diff-actions {

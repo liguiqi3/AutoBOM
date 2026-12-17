@@ -88,7 +88,7 @@ The configuration lives in `release.config.js` in the repository root. **It only
 
 ### Releasing locally when the pipeline cannot run {#local-release}
 
-Sometimes continuous integration cannot run (for example an Actions quota or billing problem). The maintainer can then run **the same** semantic-release locally; the artifacts are the ones the pipeline would have produced. v1.0.0, v2.0.0, v2.1.0, v2.2.0, v2.3.0, v2.4.0, v2.4.1, v2.5.0, v2.6.0, v2.7.0, v2.8.0, v2.9.0, v2.10.0, v2.11.0, v2.12.0, v2.13.0, v2.14.0, v2.14.1, v2.15.0, v2.16.0, v2.17.0, v2.18.0, v2.19.0, v2.19.1 and v2.20.0 were released this way. Steps:
+Sometimes continuous integration cannot run (for example an Actions quota or billing problem). The maintainer can then run **the same** semantic-release locally; the artifacts are the ones the pipeline would have produced. v1.0.0, v2.0.0, v2.1.0, v2.2.0, v2.3.0, v2.4.0, v2.4.1, v2.5.0, v2.6.0, v2.7.0, v2.8.0, v2.9.0, v2.10.0, v2.11.0, v2.12.0, v2.13.0, v2.14.0, v2.14.1, v2.15.0, v2.16.0, v2.17.0, v2.18.0, v2.19.0, v2.19.1, v2.20.0 and v2.20.1 were released this way. Steps:
 
 1. Make sure the commits on `main` have been verified locally (run the local checklist on the [Continuous integration](/contribute/ci) page).
 2. Push `main` to the remote. The tool requires the local branch head to equal the remote one; otherwise it reports that the local branch is behind the remote and does not release.
@@ -110,7 +110,7 @@ GH_TOKEN=$(gh auth token) pnpm exec semantic-release --no-ci --repositoryUrl git
 
 A few things to know: `GH_TOKEN` is only used for the GitHub API; git pushes go over SSH, which is why `--repositoryUrl` must be the SSH URL. The release commit is authored by `semantic-release-bot` (on the pipeline it is `github-actions[bot]`). The date in the changelog heading is the UTC date. The pipeline checks (quality, tests, image, Odoo) did not run on GitHub this time, and the release notes must say so.
 
-**When SSH to GitHub is intermittent, release over HTTPS instead** (v2.20.0 was released this way: that night three or four out of ten SSH connections to GitHub stalled during the key exchange, and an established session stalled as well, while HTTPS stayed stable). Give `--repositoryUrl` the HTTPS URL and let the helper built into the GitHub CLI supply the credential inside the process (nothing is stored and nothing pops up); everything else stays the same:
+**When SSH to GitHub is intermittent, release over HTTPS instead** (v2.20.0 and v2.20.1 were released this way: that night three or four out of ten SSH connections to GitHub stalled during the key exchange, and an established session stalled as well, while HTTPS stayed stable). Give `--repositoryUrl` the HTTPS URL and let the helper built into the GitHub CLI supply the credential inside the process (nothing is stored and nothing pops up); everything else stays the same:
 
 ```bash
 export GIT_CONFIG_COUNT=2
