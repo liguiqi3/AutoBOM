@@ -341,6 +341,8 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
       if (row.layerNos.length === 0) unlabelled += 1
       for (const layerNo of row.layerNos) counts.set(layerNo, (counts.get(layerNo) ?? 0) + 1)
     }
+    // 两版里一行层都没有时不出这一条：全是「未标层」时它和「全部」没有区别（v2.22.0 在没有层的 BOM 上也出过）
+    if (counts.size === 0) return []
     return [
       ...[...counts].sort((a, b) => a[0] - b[0]).map(([layerNo, count]) => ({ key: String(layerNo), layerNos: [layerNo], count })),
       ...(unlabelled > 0 ? [{ key: 'none', layerNos: [], count: unlabelled }] : []),

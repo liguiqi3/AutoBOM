@@ -94,6 +94,8 @@ test.describe('BOM version compare & carry-over', () => {
     await expect(cards.nth(3).locator('.metric-value')).toHaveText('1')
     await expect(cards.nth(4).locator('.metric-value')).toHaveText('1')
     await expect(cards.nth(5).locator('.metric-value')).toHaveText('1')
+    // 两版的行都没有写层：不出「贴装层」那一条（v2.22.0 在没有层的 BOM 上也出过，v2.22.1 修掉）
+    await expect(page.getByTestId('cmp-layer-bar')).toHaveCount(0)
     // 默认只看差异：变更 1 行 + 新增 1 行 + 删除 1 行
     const table = page.getByTestId('cmp-table')
     await expect(table.locator('tbody tr[data-kind="changed"]')).toHaveCount(1)
