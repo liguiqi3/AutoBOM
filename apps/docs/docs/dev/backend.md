@@ -106,12 +106,12 @@ flowchart TB
 
 ## 三层接口 {#api-tiers}
 
-`src/app` 下共 150 个路由处理文件（`route.ts`），分三层：
+`src/app` 下共 157 个路由处理文件（`route.ts`），分三层：
 
 | 层 | 数量 | 鉴权 | 说明 |
 | --- | --- | --- | --- |
 | 页面用的公共 API（`src/app/api/*`） | 123 | 登录会话 + 权限点 | 工作台页面与脚本用，如 `api/bom`、`api/admin/*`、`api/auth/*` |
-| 开放 API（`api/v1/*`） | 24 | API 密钥（无密钥时回退会话） | 给外部 ERP/PLM/CI 程序调用，统一入口 `authenticateV1Request`，带限流、作用域、每日转化额度；OpenAPI 规范在 `/api/v1/openapi.json` |
+| 开放 API（`api/v1/*`） | 31 | API 密钥（无密钥时回退会话） | 给外部 ERP/PLM/CI 程序调用，统一入口 `authenticateV1Request`，带限流、作用域、每日转化额度；OpenAPI 规范在 `/api/v1/openapi.json` |
 | Payload 自带（`(payload)/api`） | 3 | Payload 会话 | REST 聚合路由（`[...slug]`）、GraphQL 与 GraphQL 演练场；集合的 access 函数照常生效，Payload 自带的登录入口已被关闭 |
 
 路由处理函数保持薄，固定形状：
@@ -230,7 +230,7 @@ Worker 进程里还有几个不走队列的定时循环：任务外箱中继（�
 ## 配置与启动 {#config}
 
 - **必填项只有两个**：`PAYLOAD_SECRET` 与 `DATABASE_URL`（`lib/env.ts` 的 `assertRequiredEnv`，`payload.config.ts` 在构建配置时调用）——缺失时启动直接失败，不带空配置静默运行。可选项缺失与可疑值走降级告警：`REDIS_URL`（队列不可用）、`S3_ENDPOINT`（退本地存储）、`PAYLOAD_SECRET` 少于 16 位、生产环境没配 `PAYLOAD_SERVER_URL`、生产环境邮件/短信提供方还是 mock、用量时区不合法（回退 UTC）。全部变量见[配置项](/dev/configuration)。
-- 表结构只经迁移创建与升级（53 条迁移，`pnpm migrate`）；按配置推送结构只在 `PAYLOAD_DB_PUSH=true` 且库名以 `_push` 结尾时生效。数据库要事先建好：Payload 默认的「连不上就自己建空库」被关掉了，库名写错时启动直接失败。
+- 表结构只经迁移创建与升级（54 条迁移，`pnpm migrate`）；按配置推送结构只在 `PAYLOAD_DB_PUSH=true` 且库名以 `_push` 结尾时生效。数据库要事先建好：Payload 默认的「连不上就自己建空库」被关掉了，库名写错时启动直接失败。
 - 邮件、短信、IM 群机器人与验证码的提供方在 `apps/web/config/messaging.json` 里选，仓库默认全部 mock（消息记进程内发件箱，不联网）；口令与密钥只放环境变量。
 - **`payload.config` 懒加载**（`lib/payload.ts`）：配置引用全部模块的集合，任何模块或平台文件在顶层引入它都会形成「模块 → 配置 → 模块」的初始化环；`getPayloadClient` 在第一次真正用到 Payload 时才 `import()` 配置并缓存，此后所有模块都已加载完。
 - Web 进程启动时 `src/instrumentation.ts` 只挂 HTTP 指标采集（动态引入，不拖进 Payload 与 BullMQ）。

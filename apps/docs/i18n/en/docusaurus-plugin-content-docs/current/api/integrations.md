@@ -14,7 +14,7 @@ Issue scoped API Keys from `/admin/integrations` (requires `roles.manage`):
 
 - The plaintext key (`abk_live_...`) is returned once on creation; only the prefix and SHA-256 hash are stored.
 - Authenticate via `Authorization: Bearer abk_live_...` or `X-API-Key: abk_live_...`.
-- Each key enforces explicit scopes (`boms:read`, `boms:write`, `materials:read`, `materials:write`, `deliveries:read`, `deliveries:write`, `reports:read`, `webhooks:manage`; which permission point each one maps to is in the [Open API usage specification](/api/open-api#scopes)), customer-scope intersection, and a per-key fixed-window rate limit (`X-RateLimit-Limit`, `X-RateLimit-Remaining`, `Retry-After`).
+- Each key enforces explicit scopes (`boms:read`, `boms:write`, `materials:read`, `materials:write`, `deliveries:read`, `deliveries:write`, `reports:read`, `webhooks:manage`, `reviews:write`; which permission point each one maps to is in the [Open API usage specification](/api/open-api#scopes)), customer-scope intersection, and a per-key fixed-window rate limit (`X-RateLimit-Limit`, `X-RateLimit-Remaining`, `Retry-After`).
 - Each key can also carry a daily conversion quota (empty means unlimited); per-day usage is described in section 2.7.
 
 ## 2. Headless BOM Conversion Endpoints

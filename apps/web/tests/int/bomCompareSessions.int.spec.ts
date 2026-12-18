@@ -378,6 +378,21 @@ describe('对比记录与逐行的取舍（清单第 191 节）', () => {
       // 同一个客户的只读账号看得到，范围外的账号一条也看不到
       expect((await listCompareSessions(payload, { user: accounts.reader })).totalDocs).toBe(mine.totalDocs + open.totalDocs)
       expect((await listCompareSessions(payload, { user: accounts.outsider })).totalDocs).toBe(0)
+      // 按哪一对版本筛（开放接口用）：只列这一对版本的记录，定稿的也在内；换一对不存在的版本一条也没有
+      const ofSession = mine.docs.find((item) => item.id === sessionId)!
+      const samePair = (item: { baseBomId: string; targetBomId: string }) => item.baseBomId === ofSession.baseBomId && item.targetBomId === ofSession.targetBomId
+      const pair = await listCompareSessions(payload, { user: accounts.reviewer, baseBomId: ofSession.baseBomId, targetBomId: ofSession.targetBomId })
+      expect(pair.totalDocs).toBeGreaterThan(0)
+      expect(pair.docs.length).toBe(Math.min(pair.totalDocs, 20))
+      expect(pair.docs.every(samePair)).toBe(true)
+      const every = await listCompareSessions(payload, { user: accounts.reviewer, limit: 100 })
+      expect(pair.totalDocs).toBe(every.docs.filter(samePair).length)
+      expect((await listCompareSessions(payload, { user: accounts.reviewer, baseBomId: '00000000-0000-4000-8000-000000000000' })).totalDocs).toBe(0)
+      // 每页条数：给了就按给的（至多 100），没给是 20
+      expect(open.limit).toBe(20)
+      expect(every.limit).toBe(100)
+      expect((await listCompareSessions(payload, { user: accounts.reviewer, limit: 500 })).limit).toBe(100)
+      expect((await listCompareSessions(payload, { user: accounts.reviewer, limit: 3 })).limit).toBe(3)
       await expect(listCompareSessions(payload, { user: null })).rejects.toMatchObject({ status: 401 })
     })
 

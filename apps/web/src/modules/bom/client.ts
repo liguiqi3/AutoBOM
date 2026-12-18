@@ -6,6 +6,8 @@
 export type { BomDetailData, TimelineEvent } from './services/detail'
 export type { BomLifecycleView, BomTransitionView } from './services/lifecycle'
 export type { BomSubBomOption, BomSubBomRef, BomSubBomRowOption, BomSubBomSearch, BomSubBomUsage, BomSubBomView } from './services/subBom'
+// 换版沿用带上子 BOM 的引用之后的结果（对比页的整批沿用）
+export type { CarryOverWithReferencesResult, VersionCarryReferences } from './services/versionCarry'
 export type { MergeBomsResult, SplitBomResult } from './services/mergeSplit'
 export {
   BOM_DERIVATION_KINDS,

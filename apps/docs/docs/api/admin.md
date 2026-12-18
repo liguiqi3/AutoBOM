@@ -403,7 +403,7 @@ GET /api/maintenance-runs?limit=20&sort=-createdAt
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `name` | string | 是 | 名称，最多 120 个字符 |
-| `scopes` | string[] | 是 | 至少一个作用域：`boms:read`、`boms:write`、`materials:read`、`materials:write`、`deliveries:read`、`deliveries:write`、`reports:read`、`webhooks:manage` |
+| `scopes` | string[] | 是 | 至少一个作用域：`boms:read`、`boms:write`、`materials:read`、`materials:write`、`deliveries:read`、`deliveries:write`、`reports:read`、`webhooks:manage`、`reviews:write` |
 | `ownerId` | string | 否 | 绑定账号，默认是操作人自己 |
 | `allowedCustomers` | string[] | 否 | 额外的客户范围限制，与绑定账号的范围取交集 |
 | `rateLimitPerMinute` | integer | 否 | 每分钟限流，10 到 10000，默认 120 |

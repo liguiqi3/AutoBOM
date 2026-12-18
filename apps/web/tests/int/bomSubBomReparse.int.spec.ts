@@ -22,7 +22,8 @@ import { processBomImport, type BomImportJobData } from '@/worker/importWorker'
 
 // 重新解析带上子 BOM 的引用（清单第 170 节，真实数据库）。重新解析生成的是一份新的 BOM：原 BOM 行上的引用按「工作表 + 行号」
 // 找到新 BOM 里的同一行，带过去之前逐行重新核对（与手工设置是同一道关）；对不上的、核对不过的列进没带过去的行，不影响其余的行。
-// 前两条走真实的导入任务（来源是一份 JSON，直接拿任务数据调 Worker 的处理函数），其余的直接调服务。
+// 前两条走真实的导入任务（来源是一份 JSON，直接拿任务数据调 Worker 的处理函数），其余的直接调服务；
+// 第三条（清单第 192 节）也走真实的导入任务：上传时沿用旧版结论，被沿用那一行的引用跟着带过去。
 // 用例自建的记录全部按 ID 清理；绕过钩子直接改引用的一处（别的客户的子 BOM）在同一个用例里改回去
 
 describe('重新解析带上子 BOM 的引用', () => {
@@ -94,6 +95,8 @@ describe('重新解析带上子 BOM 的引用', () => {
       sort: 'createdAt',
     })
   const carry = (baseBomId: string, targetBomId: string) => carryOverSubBomReferencesOnReparse(payload, { baseBomId, targetBomId, actorId: userId })
+  // 某一份 BOM 最近的一次匹配运行：沿用结论读的是基准 BOM 这次运行下的结论
+  const latestRunId = async (bomFileId: string) => String((await payload.find({ collection: 'matching-runs', where: { bomFile: { equals: bomFileId } }, sort: '-createdAt', limit: 1, depth: 0, overrideAccess: true })).docs[0].id)
 
   // 真实的导入：来源是一份 JSON（与 Headless API 落库的一样）。重新解析的任务与 BOM 详情页那条路由一样，指向同一份来源文件，
   // 只在受理时写下的参数里多一个 reparseOf；直接拿任务数据调 Worker 的处理函数
@@ -108,12 +111,14 @@ describe('重新解析带上子 BOM 的引用', () => {
     track.stored.push(String(stored.id))
     return String(stored.id)
   }
-  const runImport = async (options: { versionLabel: string; reparseOf?: string }) => {
+  // 上传时沿用旧版结论的任务换一份来源文件（同一份文件、同一个客户只留一份 BOM），任务数据里带 carryOverFromBomId
+  const runImport = async (options: { versionLabel: string; reparseOf?: string; sourceFile?: string; carryOverFromBomId?: string }) => {
+    const sourceFile = options.sourceFile ?? storedFileId
     const job = await payload.create({
       collection: 'import-jobs',
       data: {
         jobType: 'bom_import',
-        sourceFile: storedFileId,
+        sourceFile,
         sourceHash: `${marker}-rows`,
         status: 'queued',
         retryCount: 0,
@@ -125,7 +130,7 @@ describe('重新解析带上子 BOM 的引用', () => {
     })
     track.jobs.push(String(job.id))
     const result = await processBomImport({
-      data: { importJobId: String(job.id), storedFileId, customerId, uploadedBy: userId, versionLabel: options.versionLabel, bomSource: 'api-json' },
+      data: { importJobId: String(job.id), storedFileId: sourceFile, customerId, uploadedBy: userId, versionLabel: options.versionLabel, bomSource: 'api-json', ...(options.carryOverFromBomId ? { carryOverFromBomId: options.carryOverFromBomId } : {}) },
       updateProgress: async () => undefined,
     } as unknown as Job<BomImportJobData>)
     const bomFileId = String(result.bomFileId)
@@ -303,6 +308,71 @@ describe('重新解析带上子 BOM 的引用', () => {
       await linkSql(baseRow3, null)
     }
   }, 120_000)
+
+  it('上传时沿用旧版结论（任务带 carryOverFromBomId）：被沿用那一行在旧版上的引用带到新 BOM 的同一行，任务统计、任务详情与审计里都有；结论没有沿用的行不带', async () => {
+    // 旧版三行：第 1、2 行上有子 BOM 的引用，两行都有一个结论（忽略）；第 3 行没有结论
+    const oldSource = await storeJson([
+      { refdes: 'C1', manufacturerPN: `${marker}-C1`, description: '电容', qty: 4 },
+      { refdes: 'C2', manufacturerPN: `${marker}-C2`, description: '电阻', qty: 2 },
+      { refdes: 'C3', manufacturerPN: `${marker}-C3`, description: '电感', qty: 1 },
+    ])
+    const base = await runImport({ versionLabel: `${marker}-old`, sourceFile: oldSource })
+    expect(base.job.status).toBe('completed')
+    const boardA = await lightBom(customerId, 'board-a')
+    const boardB = await lightBom(customerId, 'board-b')
+    const baseRow1 = (await rowIdsAt(base.bomFileId, 1))[0]
+    const baseRow2 = (await rowIdsAt(base.bomFileId, 2))[0]
+    await setRef(baseRow1, boardA)
+    await setRef(baseRow2, boardB)
+    const baseRunId = await latestRunId(base.bomFileId)
+    for (const rowId of [baseRow1, baseRow2]) {
+      await payload.create({
+        collection: 'bom-row-reviews',
+        data: { bomRow: rowId, matchingRun: baseRunId, customer: customerId, action: 'ignore_row', reviewedBy: userId, reviewedAt: new Date().toISOString() },
+        overrideAccess: true,
+      })
+      await payload.update({ collection: 'bom-rows', id: rowId, data: { currentStatus: 'ignored' }, overrideAccess: true })
+    }
+    // 新版：第 2 行换了料号（变了），第 1、3 行没变。上传时勾了「换版自动沿用」，以旧版为基准
+    const newSource = await storeJson([
+      { refdes: 'C1', manufacturerPN: `${marker}-C1`, description: '电容', qty: 4 },
+      { refdes: 'C2', manufacturerPN: `${marker}-C2B`, description: '电阻', qty: 2 },
+      { refdes: 'C3', manufacturerPN: `${marker}-C3`, description: '电感', qty: 1 },
+    ])
+    const target = await runImport({ versionLabel: `${marker}-new`, sourceFile: newSource, carryOverFromBomId: base.bomFileId })
+    expect(target.job.status).toBe('completed')
+    const newRow1 = (await rowIdsAt(target.bomFileId, 1))[0]
+    const newRow2 = (await rowIdsAt(target.bomFileId, 2))[0]
+    const statusOf = async (rowId: string) => String((await payload.findByID({ collection: 'bom-rows', id: rowId, depth: 0, overrideAccess: true })).currentStatus)
+    // 第 1 行没变、结论沿用过来了，引用跟着过来；第 2 行变了、结论不沿用，引用也不带；第 3 行没有结论，什么都不发生
+    expect(await rowsOf(target.bomFileId)).toEqual([
+      ['', 1, boardA],
+      ['', 2, null],
+      ['', 3, null],
+    ])
+    expect(await statusOf(newRow1)).toBe('ignored')
+    expect(await statusOf(newRow2)).not.toBe('ignored')
+    expect(statsOf(target.job).subBomCarryOver).toEqual({ baseBomId: base.bomFileId, carried: [{ rowId: newRow1, rowNo: 1, sheet: '', subBomId: boardA }], notCarried: [], failed: false })
+    // 审计记的是换版沿用（与重新解析那一条分得开），基准是旧版
+    const audits = await carryAudits(target.bomFileId)
+    expect(audits.docs).toHaveLength(1)
+    expect(audits.docs[0]).toMatchObject({
+      targetType: 'bom-files',
+      beforeData: { baseBomId: base.bomFileId },
+      afterData: { source: 'compare', carriedCount: 1, notCarriedCount: 0, carried: [{ rowId: newRow1, rowNo: 1, subBomId: boardA }], notCarried: [] },
+    })
+    expect(String(audits.docs[0].actor)).toBe(userId)
+    // 旧版上的引用与结论原样留着；任务详情页那个面板列得出这一行，链接指向旧版
+    expect(await rowsOf(base.bomFileId)).toEqual([
+      ['', 1, boardA],
+      ['', 2, boardB],
+      ['', 3, null],
+    ])
+    const detail = await loadImportJobDetail(target.jobId, user)
+    expect(detail?.subBomCarryOver).toEqual({ baseBom: { id: base.bomFileId, versionLabel: `${marker}-old` }, carried: [{ rowId: newRow1, rowNo: 1, sheet: '' }], notCarried: [], failed: false })
+    // 既没有重新解析、也没有沿用结论的任务照旧没有这一项（第一条用例里的那一次）
+    expect(statsOf(base.job).subBomCarryOver).toBeUndefined()
+  }, 180_000)
 
   it('多工作表：行号相同、工作表不同的两行不是同一行', async () => {
     const base = await lightBom(customerId, 'sheet-base')
@@ -510,7 +580,15 @@ describe('重新解析带上子 BOM 的引用', () => {
       expect(session).toBe('waiting')
       writing.go()
       expect((await carrying).carried).toHaveLength(1)
-      expect(await tryLock()).toBe(true)
+      // 提交之后这一次沿用不再握着锁。别的用例文件可能正好在设置引用、上面那个等锁的会话也可能正好接上，
+      // 所以等到锁空出来为止（至多 5 秒）；真漏了放开就一直等不到
+      let released = false
+      for (const until = Date.now() + 5000; !released && Date.now() < until; ) {
+        released = await tryLock()
+        if (released) await client.query('SELECT pg_advisory_unlock_all()')
+        else await new Promise((resolve) => setTimeout(resolve, 50))
+      }
+      expect(released).toBe(true)
     } finally {
       reading.go()
       writing.go()

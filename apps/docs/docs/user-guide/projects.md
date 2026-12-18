@@ -40,7 +40,7 @@ import { AppLink } from '@site/src/components/AppLink';
 2. **分诊**时指定或改派项目，见[复核队列 › 领取、释放、分派、分诊](/user-guide/review-queue#actions)。
 3. 异步 JSON 转化接口的 `projectId` 字段，见[开放 API 使用规范](/api/open-api#convert-async)。
 
-上传时还能勾选「换版自动沿用」：匹配完成后以**这个项目**里最新完成的 BOM 为基准，把未变化行的人工结论沿用过来（要「BOM：人工确认」权限点；系统设置里可以整体关掉）。
+上传时还能勾选自动沿用（勾选框上的文字是「匹配完成后自动沿用该项目上一版 BOM 中未变化行的人工复核结论」）：匹配完成后以**这个项目**里最新完成的 BOM 为基准，把未变化行的人工结论沿用过来（要「BOM：人工确认」权限点；系统设置里可以整体关掉）。
 
 ## 客户偏好 {#preferences}
 

@@ -49,6 +49,7 @@ import * as migration_quotationExportFormat from './20261212_230000_quotation_ex
 import * as migration_quotationRevisions from './20261213_010000_quotation_revisions';
 import * as migration_bomSubBom from './20261213_020000_bom_sub_bom_and_quotation_levels';
 import * as migration_compareSessions from './20261217_010000_compare_sessions_and_decisions';
+import * as migration_apiKeyReviewsScope from './20261218_010000_api_key_reviews_scope';
 import * as migration_addTrgmIndexes from './add-trgm-indexes';
 import * as migration_sanitizeAuditSecrets from './sanitize-audit-secrets';
 
@@ -322,5 +323,10 @@ export const migrations = [
     up: migration_compareSessions.up,
     down: migration_compareSessions.down,
     name: '20261217_010000_compare_sessions_and_decisions',
+  },
+  {
+    up: migration_apiKeyReviewsScope.up,
+    down: migration_apiKeyReviewsScope.down,
+    name: '20261218_010000_api_key_reviews_scope',
   },
 ];

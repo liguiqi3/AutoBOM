@@ -342,6 +342,11 @@ curl -s -H "X-API-Key: $AUTOBOM_API_KEY" "$BASE/api/v1/boms?limit=5"
 | `POST` | `/api/v1/jobs/{id}/retry-auto-sync` | 自动联动失败的连接一键重试 | `deliveries:write` |
 | `GET` | `/api/v1/boms`、`/api/v1/boms/{id}` | 列出 BOM、读 BOM 与行 | `boms:read` |
 | `GET` | `/api/v1/boms/{id}/export` | 取转化结果（`json` / `odoo_json` / `odoo_csv`） | `boms:read` |
+| `GET` | `/api/v1/boms/compare` | 换版对比：五类差异与可以沿用结论的行（每一行带 `rowKey`） | `boms:read` |
+| `POST` | `/api/v1/boms/{id}/carry-over` | 把旧版的人工结论整批沿用到新版，引用的子 BOM 一起带过去 | `reviews:write` |
+| `GET` / `POST` | `/api/v1/boms/compare/sessions` | 对比记录的列表 / 建记录 | `boms:read` / `reviews:write` |
+| `GET` | `/api/v1/boms/compare/sessions/{id}` | 一份对比记录 | `boms:read` |
+| `POST` / `DELETE` | `/api/v1/boms/compare/sessions/{id}/decisions`、`…/decisions/{decisionId}`、`…/finalize` | 逐行取舍、撤销、定稿 | `reviews:write` |
 | `GET` | `/api/v1/materials` | 分页查物料 | `materials:read` |
 | `POST` | `/api/v1/materials/match` | 批量物料匹配建议 | `materials:read` |
 | `GET` / `POST` | `/api/v1/deliveries` | 交付台账 / 生成交付包 | `deliveries:read` / `deliveries:write` |

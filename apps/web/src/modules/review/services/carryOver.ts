@@ -68,6 +68,10 @@ export type CarryOverInput = {
   kinds?: readonly BomDiffKind[]
 }
 
+// 沿用到新版的那几行：旧版的行与新版的行怎么对应。换版沿用还要把旧版这一行引用的子 BOM 一起带过去（清单第 192 节），
+// 那是 BOM 模块的事，这里只把对应关系交出去
+export type CarryOverPair = { baseRowId: string; targetRowId: string }
+
 export type CarryOverResult = {
   batchId: string
   baseBomId: string
@@ -75,6 +79,7 @@ export type CarryOverResult = {
   carriedCount: number
   skippedCount: number
   carriedRowIds: string[]
+  carriedPairs: CarryOverPair[]
   openRows: number
   completedAt: string | null
 }
@@ -182,6 +187,7 @@ const executeCarryOver = async (
   const allowedKinds = new Set<BomDiffKind>(options.kinds ?? (includeRefdesMoved ? ['unchanged', 'refdes_moved'] : ['unchanged']))
 
   type PlannedCarry = {
+    baseRowId: string
     targetRowId: string
     action: Exclude<ReviewAction, 'reopen'>
     selectedCandidateId?: string
@@ -233,6 +239,7 @@ const executeCarryOver = async (
     const prevComment = String(baseRev.comment ?? '').trim()
     const comment = prevComment ? `${prefix}：${prevComment}` : prefix
     planned.push({
+      baseRowId: entry.base.rowId,
       targetRowId: entry.target.rowId,
       action,
       selectedCandidateId,
@@ -346,6 +353,7 @@ const executeCarryOver = async (
     carriedCount: planned.length,
     skippedCount,
     carriedRowIds: planned.map((item) => item.targetRowId),
+    carriedPairs: planned.map((item) => ({ baseRowId: item.baseRowId, targetRowId: item.targetRowId })),
     openRows: settled.openRows,
     completedAt: settled.completedAt,
   }

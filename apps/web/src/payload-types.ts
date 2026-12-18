@@ -1789,6 +1789,7 @@ export interface ApiKey {
   scopes: (
     | 'boms:read'
     | 'boms:write'
+    | 'reviews:write'
     | 'materials:read'
     | 'materials:write'
     | 'deliveries:read'

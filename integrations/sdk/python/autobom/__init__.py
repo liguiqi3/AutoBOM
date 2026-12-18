@@ -3,7 +3,7 @@
 让第三方 ERP / PLM（含 Odoo PLM）/ MES / CI 脚本无需打开浏览器，即可调用 AutoBOM 的
 7.3 万+ 标准化元器件库完成后台 BOM 自动转化。与 AutoBOM v0.30.0+ 的公共 API v1 契约一致
 （:meth:`AutoBOMClient.convert_async` 需要 v0.34.0+，:meth:`AutoBOMClient.get_usage` 需要 v0.41.0+，
-:meth:`AutoBOMClient.export_usage` 需要 v0.42.0+）。
+:meth:`AutoBOMClient.export_usage` 需要 v0.42.0+，换版对比与取舍的那几个方法需要 v2.21.0+）。
 
 快速开始::
 
@@ -656,5 +656,122 @@ class AutoBOMClient:
                     "compareBaseBomId": compare_base_bom_id,
                     "title": title,
                 },
+            )
+        )
+
+    # ------------------------------------------------------------------ 换版对比与取舍（AutoBOM v2.21.0+）
+
+    def compare_bom_versions(self, base_bom_id: str, target_bom_id: str) -> Dict[str, Any]:
+        """换版对比：对比同一客户下的两份 BOM（``GET /api/v1/boms/compare``，需要 ``boms:read``）。
+
+        报告的每一行带 ``rowKey``，之后取舍时用它指定是哪一行。
+        """
+        query = urllib.parse.urlencode({"baseBomId": base_bom_id, "targetBomId": target_bom_id})
+        return self._data(self._request("GET", "/api/v1/boms/compare?" + query))
+
+    def carry_over_reviews(
+        self, target_bom_id: str, base_bom_id: str, *, include_refdes_moved: Optional[bool] = None
+    ) -> Dict[str, Any]:
+        """整批沿用旧版的人工结论到新版，引用的子 BOM 一起带过去，并记进对比记录。
+
+        ``POST /api/v1/boms/{id}/carry-over``，需要 ``reviews:write``。返回 ``{"carryOver": {...}, "session": {...} | None}``；
+        ``carryOver["subBomReferences"]`` 说的是子 BOM 的引用带得怎么样。
+        """
+        return self._data(
+            self._request(
+                "POST",
+                "/api/v1/boms/%s/carry-over" % urllib.parse.quote(target_bom_id, safe=""),
+                json_body={"baseBomId": base_bom_id, "includeRefdesMoved": include_refdes_moved},
+            )
+        )
+
+    def list_compare_sessions(
+        self,
+        *,
+        page: Optional[int] = None,
+        limit: Optional[int] = None,
+        kind: Optional[str] = None,
+        status: Optional[str] = None,
+        base_bom_id: Optional[str] = None,
+        target_bom_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """对比记录的列表（``GET /api/v1/boms/compare/sessions``，需要 ``boms:read``）。
+
+        ``kind`` 取 ``version`` / ``conversion`` / ``files``，``status`` 取 ``open`` / ``finalized``，``limit`` 是 1 到 100。
+        返回 ``{"data": [...], "pagination": {...}}``。
+        """
+        params = {
+            "page": page,
+            "limit": limit,
+            "kind": kind,
+            "status": status,
+            "baseBomId": base_bom_id,
+            "targetBomId": target_bom_id,
+        }
+        query = urllib.parse.urlencode({key: value for key, value in params.items() if value is not None})
+        return self._request("GET", "/api/v1/boms/compare/sessions" + ("?" + query if query else ""))
+
+    def create_compare_session(self, base_bom_id: str, target_bom_id: str) -> Dict[str, Any]:
+        """为一对版本建对比记录（已经有了就回那一条），连此刻的对比报告一起回。
+
+        ``POST /api/v1/boms/compare/sessions``，需要 ``reviews:write``。返回 ``{"session": {...}, "report": {...}}``。
+        """
+        return self._data(
+            self._request(
+                "POST",
+                "/api/v1/boms/compare/sessions",
+                json_body={"baseBomId": base_bom_id, "targetBomId": target_bom_id},
+            )
+        )
+
+    def get_compare_session(self, session_id: str) -> Dict[str, Any]:
+        """一份对比记录：应定的行、每一行最新的取舍与全部取舍的历史（``GET /api/v1/boms/compare/sessions/{id}``）。"""
+        return self._data(
+            self._request("GET", "/api/v1/boms/compare/sessions/" + urllib.parse.quote(session_id, safe=""))
+        )
+
+    def decide_compare_row(
+        self,
+        session_id: str,
+        row_key: str,
+        choice: str,
+        *,
+        candidate_id: Optional[str] = None,
+        comment: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """一处取舍（``POST /api/v1/boms/compare/sessions/{id}/decisions``，需要 ``reviews:write``）。
+
+        ``choice`` 取 ``keep``（保留原始：旧版怎么定、新版这一行就怎么定）或 ``accept``（确认更改：新版这一行按新的来）。
+        保留原始是沿用旧版这一行的结论，返回里可能带 ``subBomReferences``（子 BOM 的引用带得怎么样）。
+        """
+        if choice not in ("keep", "accept"):
+            raise ValueError("choice 只能是 keep 或 accept。")
+        return self._data(
+            self._request(
+                "POST",
+                "/api/v1/boms/compare/sessions/%s/decisions" % urllib.parse.quote(session_id, safe=""),
+                json_body={"rowKey": row_key, "choice": choice, "candidateId": candidate_id, "comment": comment},
+            )
+        )
+
+    def revert_compare_decision(self, session_id: str, decision_id: str) -> Dict[str, Any]:
+        """撤销一处取舍（``DELETE /api/v1/boms/compare/sessions/{id}/decisions/{decisionId}``，需要 ``reviews:write``）。
+
+        只有这一行最新的一条取舍能撤销；返回撤销之后这份记录此刻的样子。
+        """
+        return self._data(
+            self._request(
+                "DELETE",
+                "/api/v1/boms/compare/sessions/%s/decisions/%s"
+                % (urllib.parse.quote(session_id, safe=""), urllib.parse.quote(decision_id, safe="")),
+            )
+        )
+
+    def finalize_compare_session(self, session_id: str) -> Dict[str, Any]:
+        """定稿一份对比记录（``POST /api/v1/boms/compare/sessions/{id}/finalize``，需要 ``reviews:write``）。应定的都定了才成。"""
+        return self._data(
+            self._request(
+                "POST",
+                "/api/v1/boms/compare/sessions/%s/finalize" % urllib.parse.quote(session_id, safe=""),
             )
         )

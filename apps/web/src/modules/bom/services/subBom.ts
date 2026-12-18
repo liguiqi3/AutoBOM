@@ -434,7 +434,8 @@ export const setRowSubBom = async (
 }
 
 // 沿用子 BOM 的引用（清单第 170 节）：重新解析生成的是一份新的 BOM，原 BOM 行上的引用按行带到新 BOM 上。
-// 哪两行算「同一行」由调用方配好（重新解析见 pairRowsForReparse）。带过去之前逐行重新核对，与手工设置是同一道关
+// 哪两行算「同一行」由调用方配好（重新解析见 pairRowsForReparse；换版沿用见 versionCarry.ts，用的是对比引擎配好的对）。
+// 带过去之前逐行重新核对，与手工设置是同一道关
 // （子 BOM 存在、同一个客户、不成环、层数有上限，BOM 没有冻结 / 已交付 / 已归档）：核对不过的那一行不猜，记下原因，
 // 不拦下整次导入；新 BOM 的行上已经设了别的引用时不覆盖。核对与写入排成队，与后台表单、Payload REST、工作台是同一把锁
 
@@ -541,7 +542,8 @@ export const carryOverSubBomReferences = async (
     // 配不上对的来源行，连同原因一起记进结果与审计
     unmatched?: Array<{ baseRowId: string; reason: 'noRow' | 'ambiguous' }>
     actorId: string
-    source: 'reparse'
+    // 这一次沿用是从哪条路来的：reparse 是重新解析（原 BOM → 新生成的那一份），compare 是换版沿用（旧版 → 新版，清单第 192 节）
+    source: 'reparse' | 'compare'
   },
 ): Promise<SubBomCarryOverResult> => {
   const unmatched = input.unmatched ?? []

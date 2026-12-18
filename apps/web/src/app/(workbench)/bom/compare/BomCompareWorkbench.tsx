@@ -10,11 +10,24 @@ import { StatusBadge } from '@/components/StatusBadge'
 import { useLocale, useT } from '@/i18n/I18nProvider'
 import { countText } from '@/i18n/dictionaries'
 import { formatDateTime } from '@/lib/utils/datetime'
-import type { BomCompareReport, BomCompareRow, BomMaterialDiffEntry, ComparableBomOption, CompareDecisionChoice, CompareSessionView } from '@/modules/bom/client'
+import type { BomCompareReport, BomCompareRow, BomMaterialDiffEntry, ComparableBomOption, CompareDecisionChoice, CompareSessionView, CarryOverWithReferencesResult, VersionCarryReferences } from '@/modules/bom/client'
 import type { CarryOverResult } from '@/modules/review/client'
 
 import { CompareStartPanel } from './CompareStartPanel'
 import { CompareSessionBar, CompareSessionHistory, rowKeyOf } from './CompareSessionParts'
+
+// 沿用之后子 BOM 的引用没带过去的原因（清单第 192 节）：与导入任务详情用的是同一组说法（那里说的「新的 BOM」在这里就是新版）
+const SUB_BOM_CARRY_REASON_TEXT = {
+  noRow: 'job.d.subBomCarry.reason.noRow',
+  ambiguous: 'job.d.subBomCarry.reason.ambiguous',
+  alreadySet: 'job.d.subBomCarry.reason.alreadySet',
+  locked: 'job.d.subBomCarry.reason.locked',
+  missing: 'job.d.subBomCarry.reason.missing',
+  customer: 'job.d.subBomCarry.reason.customer',
+  cycle: 'job.d.subBomCarry.reason.cycle',
+  tooDeep: 'job.d.subBomCarry.reason.tooDeep',
+  other: 'job.d.subBomCarry.reason.other',
+} as const
 
 // 并排视图两侧的列：原始的七个字段
 type SplitField = 'refdes' | 'customerPartNumber' | 'manufacturerPN' | 'description' | 'packageRaw' | 'qty' | 'layer'
@@ -202,6 +215,10 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
   const [includeMoved, setIncludeMoved] = useState(false)
   const [notice, setNotice] = useState('')
   const [carrying, setCarrying] = useState(false)
+  // 沿用之后子 BOM 的引用带得怎么样（清单第 192 节）：只在真带了、有没带过去的、或出了意外时提一句
+  const [refNote, setRefNote] = useState<VersionCarryReferences | null>(null)
+  const noteReferences = (refs: VersionCarryReferences | undefined | null) =>
+    setRefNote(refs && (refs.failed || refs.carried.length > 0 || refs.notCarried.length > 0) ? refs : null)
   // 对比记录与逐行的取舍（清单第 191 节）：每一处差异由人定「保留原始」还是「确认更改」，定过的行可以撤销，都定了可以定稿。
   // 以服务端给的为准（换了版本、地址栏点了名时它跟着换）；刚做完一处取舍、服务端还没换的这一会儿用本地的那一份，
   // 服务端送来新的（initialSession 换了一个对象）就自然作废
@@ -358,6 +375,7 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
     setCarrying(true)
     setNotice('')
     setError('')
+    setRefNote(null)
     try {
       // 沿用是这一页上的一处取舍：先拿到对比记录（没有就建）。建不成照样沿用，只是不记
       const record = await ensureSession().catch(() => null)
@@ -366,13 +384,14 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ baseBomId: report.base.id, includeRefdesMoved: includeMoved }),
       })
-      const data = (await res.json().catch(() => ({}))) as { carryOver?: CarryOverResult; message?: string }
+      const data = (await res.json().catch(() => ({}))) as { carryOver?: CarryOverWithReferencesResult; message?: string }
       if (!res.ok || !data.carryOver) throw new Error(data.message || `HTTP ${res.status}`)
       const result = data.carryOver
       setNotice(replace(t('cmp.carry.done'), { carried: result.carriedCount, skipped: result.skippedCount, open: result.openRows }))
       await recordCarry(result, record?.id ?? null)
       await runCompare(report.base.id, report.target.id, { keepSession: true, sessionId: record?.id ?? null })
       setNotice(replace(t('cmp.carry.done'), { carried: result.carriedCount, skipped: result.skippedCount, open: result.openRows }))
+      noteReferences(result.subBomReferences)
     } catch (err) {
       setError(err instanceof Error ? err.message : t('cmp.carry.failed'))
     } finally {
@@ -389,6 +408,7 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
     setCarrying(true)
     setNotice('')
     setError('')
+    setRefNote(null)
     try {
       const record = await ensureSession().catch(() => null)
       const res = await fetch(`/api/bom/${report.target.id}/carry-over`, {
@@ -396,12 +416,13 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ baseBomId: report.base.id, rowIds: [targetRowId], includeRefdesMoved: true }),
       })
-      const data = (await res.json().catch(() => ({}))) as { carryOver?: CarryOverResult; message?: string }
+      const data = (await res.json().catch(() => ({}))) as { carryOver?: CarryOverWithReferencesResult; message?: string }
       if (!res.ok || !data.carryOver) throw new Error(data.message || `HTTP ${res.status}`)
       const result = data.carryOver
       await recordCarry(result, record?.id ?? null)
       await runCompare(report.base.id, report.target.id, { keepSession: true, sessionId: record?.id ?? null })
       setNotice(replace(t('cmp.carry.done'), { carried: result.carriedCount, skipped: result.skippedCount, open: result.openRows }))
+      noteReferences(result.subBomReferences)
     } catch (err) {
       setError(err instanceof Error ? err.message : t('cmp.carry.failed'))
     } finally {
@@ -416,6 +437,7 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
     setDeciding(key)
     setError('')
     setNotice('')
+    setRefNote(null)
     try {
       const current = await ensureSession()
       if (!current) return
@@ -424,11 +446,13 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ rowKey: key, choice }),
       })
-      const data = (await res.json().catch(() => ({}))) as { session?: CompareSessionView; message?: string }
+      // 「保留原始」是沿用旧版这一行的结论：旧版这一行引用的子 BOM 也一起带过来，带得怎么样跟在记录后面回来
+      const data = (await res.json().catch(() => ({}))) as { session?: CompareSessionView & { subBomReferences?: VersionCarryReferences }; message?: string }
       if (!res.ok || !data.session) throw new Error(data.message || `HTTP ${res.status}`)
       setSession(data.session)
       await runCompare(report.base.id, report.target.id, { keepSession: true, sessionId: current.id })
       setSession(data.session)
+      noteReferences(data.session.subBomReferences)
       return true
     } catch (err) {
       setError(err instanceof Error ? err.message : t('rw.actionFailed'))
@@ -705,10 +729,47 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
           {error}
         </p>
       )}
-      {notice && (
-        <p className="status ok" role="status" style={{ display: 'block', marginBottom: 12 }}>
-          {notice}
-        </p>
+      {/* 沿用结论时被沿用那一行引用的子 BOM 一起带过来（清单第 192 节）：带过去几行、哪几行没带过去与原因；出了意外时结论已经沿用好。
+          与上面的提示放在同一个播报区里，读屏软件念一次 */}
+      {(notice || refNote) && (
+        <div role="status">
+          {notice && (
+            <p className="status ok" style={{ display: 'block', marginBottom: 12 }}>
+              {notice}
+            </p>
+          )}
+          {refNote && (
+            <div
+              className={`status ${refNote.failed || refNote.notCarried.length > 0 ? 'warn' : 'ok'}`}
+              data-testid="cmp-carry-refs"
+              style={{ display: 'block', marginBottom: 12 }}
+            >
+              {refNote.failed ? (
+                <p style={{ margin: 0 }}>{t('cmp.carry.refs.failed')}</p>
+              ) : (
+                <>
+                  {refNote.carried.length > 0 && <p style={{ margin: 0 }}>{replace(t('cmp.carry.refs.done'), { carried: refNote.carried.length })}</p>}
+                  {refNote.notCarried.length > 0 && (
+                    <>
+                      <p style={{ margin: refNote.carried.length > 0 ? '6px 0 0' : 0 }}>{replace(t('cmp.carry.refs.skipped'), { skipped: refNote.notCarried.length })}</p>
+                      <ul data-testid="cmp-carry-refs-skipped" style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+                        {refNote.notCarried.map((item) => (
+                          <li key={`${item.rowId}:${item.rowNo}:${item.sheet}`}>
+                            {replace(t(item.sheet ? 'cmp.carry.refs.sheetRow' : 'cmp.carry.refs.row'), {
+                              row: item.rowNo,
+                              sheet: item.sheet,
+                              reason: t(SUB_BOM_CARRY_REASON_TEXT[item.reason]),
+                            })}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+        </div>
       )}
 
       {!report && !error && <CompareStartPanel boms={boms} onCompare={runCompare} />}

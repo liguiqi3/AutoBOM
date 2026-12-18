@@ -2,6 +2,7 @@ import { APIError } from 'payload'
 import type { Payload, Where } from 'payload'
 import {
   diffBomVersions,
+  diffEntryKey,
   summarizeBomMaterials,
   type BomDiffEntry,
   type BomDiffFieldName,
@@ -345,6 +346,16 @@ export const compareBomVersions = async (
     materials: materialDiff,
   }
 }
+
+// 开放接口回给调用方的报告（清单第 192 节）：每一行另带 rowKey，取舍时用它指定是哪一行——
+// 新版有的行是新版的行，被删除的行是旧版的行（与对比记录里取舍的键是同一个）。页面上用的报告不带
+export type BomCompareRowWithKey = BomCompareRow & { rowKey: string }
+export type BomCompareReportWithKeys = Omit<BomCompareReport, 'rows'> & { rows: BomCompareRowWithKey[] }
+
+export const withRowKeys = (report: BomCompareReport): BomCompareReportWithKeys => ({
+  ...report,
+  rows: report.rows.map((row) => ({ rowKey: diffEntryKey(row), ...row })),
+})
 
 // 列出可用于对比的 BOM：若给了 anchorBomId，优先排同项目再排同客户（按创建时间倒序）；否则列出范围内最近 BOM
 export const listComparableBoms = async (

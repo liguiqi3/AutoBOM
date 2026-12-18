@@ -4,7 +4,8 @@ import { z } from 'zod'
 import { can } from '@/lib/access/policy'
 import { getPayloadClient } from '@/lib/payload'
 import { handleRouteError, jsonError, jsonOk, parseRequestJSON } from '@/lib/utils/http'
-import { CARRY_OVER_MESSAGES, carryOverReviews } from '@/modules/review'
+import { carryOverVersionReviews } from '@/modules/bom'
+import { CARRY_OVER_MESSAGES } from '@/modules/review'
 
 export const runtime = 'nodejs'
 
@@ -14,7 +15,8 @@ const schema = z.object({
   includeRefdesMoved: z.boolean().optional(),
 })
 
-// 跨版沿用人工复核结论（蓝图 4.4、阶段 5 N5-02）：POST /api/bom/[id]/carry-over
+// 跨版沿用人工复核结论（蓝图 4.4、阶段 5 N5-02）：POST /api/bom/[id]/carry-over。
+// 清单第 192 节起：被沿用那一行在旧版上引用的子 BOM 一起带到新版（结果里的 subBomReferences），带不过去的逐行列出原因
 export const POST = async (request: Request, context: { params: Promise<{ id: string }> }) => {
   try {
     const { id } = await context.params
@@ -27,7 +29,7 @@ export const POST = async (request: Request, context: { params: Promise<{ id: st
     const parsed = schema.safeParse(await parseRequestJSON(request))
     if (!parsed.success) return jsonError('沿用结论的请求参数不合法。', 422, parsed.error.flatten())
 
-    const result = await carryOverReviews(payload, {
+    const result = await carryOverVersionReviews(payload, {
       baseBomId: parsed.data.baseBomId,
       targetBomId: id,
       user: auth.user,

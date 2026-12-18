@@ -115,6 +115,13 @@ def main() -> int:
     eco = client.eco_diff(base_bom_id, target_bom_id)
     assert len(eco["ecoChangeLines"]) > 0, eco
 
+    # 换版对比（v2.21.0）：只读的两个调用。取舍类的接口会写结论，由 Node SDK 的契约用例覆盖同一批路由
+    assert "/boms/compare" in spec["paths"] and "/boms/compare/sessions" in spec["paths"], "OpenAPI 规范缺少换版对比的路径"
+    compared = client.compare_bom_versions(base_bom_id, target_bom_id)
+    assert compared["rows"] and all(row.get("rowKey") for row in compared["rows"]), compared.get("summary")
+    sessions = client.list_compare_sessions(base_bom_id=base_bom_id, target_bom_id=target_bom_id)
+    assert isinstance(sessions["data"], list) and "pagination" in sessions, sessions
+
     # 服务端的 404 与 401 分别映射为 AutoBOMError 与 AutoBOMAuthError
     try:
         client.get_job("00000000-0000-0000-0000-000000000000")

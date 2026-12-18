@@ -342,6 +342,11 @@ The parameters, responses and status codes of every endpoint are in the [Open AP
 | `POST` | `/api/v1/jobs/{id}/retry-auto-sync` | Retry the connections that failed in the automatic sync | `deliveries:write` |
 | `GET` | `/api/v1/boms`, `/api/v1/boms/{id}` | List BOMs; read a BOM with its rows | `boms:read` |
 | `GET` | `/api/v1/boms/{id}/export` | Fetch the converted result (`json` / `odoo_json` / `odoo_csv`) | `boms:read` |
+| `GET` | `/api/v1/boms/compare` | Version compare: the five kinds of differences and the rows whose decisions can be carried over (each row carries `rowKey`) | `boms:read` |
+| `POST` | `/api/v1/boms/{id}/carry-over` | Carry the baseline's manual review decisions over to the target in bulk, sub-BOM references included | `reviews:write` |
+| `GET` / `POST` | `/api/v1/boms/compare/sessions` | List compare records / create a record | `boms:read` / `reviews:write` |
+| `GET` | `/api/v1/boms/compare/sessions/{id}` | One compare record | `boms:read` |
+| `POST` / `DELETE` | `/api/v1/boms/compare/sessions/{id}/decisions`, `…/decisions/{decisionId}`, `…/finalize` | Decide one row, revert, finalize | `reviews:write` |
 | `GET` | `/api/v1/materials` | Page through materials | `materials:read` |
 | `POST` | `/api/v1/materials/match` | Batch material match suggestions | `materials:read` |
 | `GET` / `POST` | `/api/v1/deliveries` | Delivery ledger / create a delivery package | `deliveries:read` / `deliveries:write` |

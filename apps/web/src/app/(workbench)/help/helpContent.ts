@@ -198,7 +198,7 @@ export const helpParts: HelpPart[] = [
               },
               {
                 type: 'para',
-                text: '把 BOM 归到项目有三种入口：上传时选项目；在复核队列分诊时指定或改派；调开放接口时带项目字段。归属只影响归集与筛选，不改转化流程。上传时还能勾选「换版自动沿用」：匹配完成后以这个项目里最新完成的 BOM 为基准，把未变化行的人工结论沿用过来（要「BOM：人工确认」权限点，系统设置里可以整体关掉）。',
+                text: '把 BOM 归到项目有三种入口：上传时选项目；在复核队列分诊时指定或改派；调开放接口时带项目字段。归属只影响归集与筛选，不改转化流程。上传时还能勾选自动沿用（勾选框上的文字是「匹配完成后自动沿用该项目上一版 BOM 中未变化行的人工复核结论」）：匹配完成后以这个项目里最新完成的 BOM 为基准，把未变化行的人工结论沿用过来（要「BOM：人工确认」权限点，系统设置里可以整体关掉）。',
               },
               {
                 type: 'table',
@@ -264,7 +264,7 @@ export const helpParts: HelpPart[] = [
               },
               {
                 type: 'para',
-                text: '换版对比与结论沿用：客户新发一版 BOM 后，不需要把整份 BOM 重新复核一遍。对比页有四个入口：侧栏工作台一组的「BOM 对比」、总览的「BOM 对比（类 Git Diff）」面板、BOM 详情页工具栏的「换版对比」、项目详情页的「对比最新两版」。刚进对比页时，起始面板列着同一项目下现成的版本对（点「并排看差异」直接看）；也可以在上面的两个下拉里选同一客户下的基准版本（旧版）与目标版本（新版）。对比之后每一行被归为「未变化」「位号移动」「变更」「新增」「删除」五类。旧版有人工结论、新版对应行尚未做结论、且两版完全未变化的行会被标为可沿用；点「沿用未变化行结论」把旧版的结论原样沿用到新版对应的行——确认记录是追加写入的，新版上已经有人工结论的行不会被覆盖；旧版确认的物料在新版候选里已经不存在时，自动降级为手工绑定该物料。上传时勾选「换版自动沿用」则在新 BOM 匹配完成后自动沿用。变更、新增的行永远需要重新复核；沿用需要「BOM：人工确认」权限点。',
+                text: '换版对比与结论沿用：客户新发一版 BOM 后，不需要把整份 BOM 重新复核一遍。对比页有四个入口：侧栏工作台一组的「BOM 对比」、总览的「BOM 对比（类 Git Diff）」面板、BOM 详情页工具栏的「换版对比」、项目详情页的「对比最新两版」。刚进对比页时，起始面板列着同一项目下现成的版本对（点「并排看差异」直接看）；也可以在上面的两个下拉里选同一客户下的基准版本（旧版）与目标版本（新版）。对比之后每一行被归为「未变化」「位号移动」「变更」「新增」「删除」五类。旧版有人工结论、新版对应行尚未做结论、且两版完全未变化的行会被标为可沿用；点「沿用未变化行结论」把旧版的结论原样沿用到新版对应的行——确认记录是追加写入的，新版上已经有人工结论的行不会被覆盖；旧版确认的物料在新版候选里已经不存在时，自动降级为手工绑定该物料。上传时勾选了自动沿用（勾选框上的文字是「匹配完成后自动沿用该项目上一版 BOM 中未变化行的人工复核结论」）的，新 BOM 匹配完成后自动沿用。被沿用那一行在旧版上引用的子 BOM 也一起带到新版的同一行（带之前逐行重新核对，新版这一行上已经设了别的引用时不覆盖；带不过去的行连同原因在沿用后的提示里逐行列出，结论照常沿用）。变更、新增的行永远需要重新复核；沿用需要「BOM：人工确认」权限点。',
               },
               {
                 type: 'para',
@@ -1289,6 +1289,7 @@ corepack pnpm --dir apps/web import:bom -- --file ../../test_bom/<样本>.xlsx -
                   '行数、条数这类上限不要写进路由的 zod 校验（max）：校验里写了上限，超限回的是 422，而约定是 413。',
                   '另一个守护用例（src/app/api/routeDocs.test.ts）核对自己写的每个路由都在文档站 api/ 页面里以「方法 + 路径」点名，中英同一批；新增路由要同时写文档，否则用例失败。',
                   '接口名只认一张手写的路由表 V1_USAGE_ROUTES，有单元用例把它与磁盘上的路由逐个核对——新增路由忘了登记会失败。',
+                  '作用域在库里是枚举类型（enum_api_keys_scopes）：新增一个作用域，除了改 ApiKeys.ts 的选项与 SCOPE_TO_PERMISSION，还要手写一条迁移把枚举值追加进去（ALTER TYPE … ADD VALUE），并在签发密钥的两处作用域清单（后台的签发表单与 /api/admin/api-keys 的校验）里补上。',
                   '公开错误在响应体顶层带 code（rate_limited / quota_exceeded），按鸭子类型认、不做 instanceof（服务端产物里同一个类可能有多份副本）；SDK 按 code 分辨，不解析文案。',
                   'SDK 在 integrations/sdk/python 与 integrations/sdk/node，零依赖、方法一一对应。离线用例用替身服务器，测不出契约问题：新增或改动接口时先对照路由的 zod 校验，再在端到端里对着运行中的应用逐个方法真实调用一遍。',
                 ],
@@ -1727,6 +1728,7 @@ corepack pnpm --dir apps/web import:bom -- --file ../../test_bom/<sample>.xlsx -
                 'Do not put ceilings such as row or item counts into a route\'s zod schema (max): with a ceiling in the schema an over-limit request answers 422, while the convention is 413.',
                 'Another guard test (src/app/api/routeDocs.test.ts) checks that every route the application writes itself is named as "method + path" in the api/ pages of the documentation site, the same set in Chinese and in English; a new route needs its documentation in the same change, or the test fails.',
                 'Endpoint names come only from one hand-written route table, V1_USAGE_ROUTES, and a unit test compares it with the routes on disk — forgetting to register a new route fails the test.',
+                'Scopes are an enum type in the database (enum_api_keys_scopes): adding a scope means changing the options in ApiKeys.ts and SCOPE_TO_PERMISSION, hand-writing a migration that appends the enum value (ALTER TYPE … ADD VALUE), and adding it to the two scope lists used when issuing keys (the issue form in the admin panel and the validation of /api/admin/api-keys).',
                 'Public errors carry a code at the top of the response body (rate_limited / quota_exceeded), recognized by duck typing rather than instanceof (the same class can exist in several copies in the server build); the SDKs branch on code and never parse messages.',
                 'The SDKs live in integrations/sdk/python and integrations/sdk/node, zero-dependency, with matching methods. Their offline tests use a stand-in server and cannot catch contract problems: when adding or changing an endpoint, compare against the route\'s zod schema first, then call every method for real against the running app in an end-to-end test.',
               ],

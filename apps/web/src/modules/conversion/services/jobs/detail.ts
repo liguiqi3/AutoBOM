@@ -41,7 +41,7 @@ const displayStoredFile = (value: unknown) => {
   }
 }
 
-// 任务统计里的子 BOM 引用沿用结果（重新解析时 Worker 写的）：行号与工作表取出来，原因只认 SUB_BOM_CARRY_REASONS 里的值。
+// 任务统计里的子 BOM 引用沿用结果（Worker 在重新解析与上传时沿用结论之后写的）：行号与工作表取出来，原因只认 SUB_BOM_CARRY_REASONS 里的值。
 // 任务统计是 JSON，别的值一律当 other，页面按键取词时不会取到词典外面的键
 const displayCarryRows = (value: unknown, withReason: boolean) =>
   (Array.isArray(value) ? value : []).flatMap((item) => {
@@ -77,7 +77,7 @@ export const loadImportJobDetail = async (id: string, user?: User | null) => {
   const unsupported: RollbackAssessment = { ok: false, reason: 'unsupported' }
   const assessment = job.rollbackable || job.rollbackStatus ? await assessRollback(payload, job) : unsupported
 
-  // 重新解析时子 BOM 的引用带过来的情况：原 BOM 按当前用户的客户范围读，读不到时只列行、不给链接
+  // 子 BOM 的引用带过来的情况（重新解析带原 BOM 的引用，上传时沿用结论带被沿用那一行的引用）：基准 BOM 按当前用户的客户范围读，读不到时只列行、不给链接
   const carry = asRecord(finalStats.subBomCarryOver)
   const carryBaseBomId = typeof carry.baseBomId === 'string' ? carry.baseBomId : ''
   const carryBaseBom = carryBaseBomId
@@ -119,7 +119,7 @@ export const loadImportJobDetail = async (id: string, user?: User | null) => {
       blockedCount: !assessment.ok && assessment.count !== undefined ? assessment.count : 0,
     },
     triggeredBy: displayUser(job.triggeredBy),
-    // 只有重新解析的任务有这一项（清单第 170 节）
+    // 带了子 BOM 引用的任务才有这一项：重新解析（清单第 170 节）与上传时沿用结论（清单第 192 节）
     subBomCarryOver: carryBaseBomId
       ? {
           baseBom: carryBaseBom ? { id: carryBaseBom.id, versionLabel: carryBaseBom.versionLabel } : null,

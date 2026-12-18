@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 import urllib.error
+import urllib.parse
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -527,6 +528,85 @@ class SdkTest(unittest.TestCase):
                     c.export_usage(days=bad)
         self.assertEqual(opener.call_count, 1)
         self.assertTrue(opener.call_args[0][0].full_url.endswith("/api/v1/usage/export?days=7"))
+
+    def test_compare_and_decisions_hit_their_endpoints(self):
+        c = self.client()
+        seen = []
+        bodies = {}
+        session = {"id": "s-1", "status": "open", "decided": 0}
+        report = {"rows": [{"rowKey": "row-1", "kind": "added"}]}
+
+        def fake_urlopen(req, timeout=None):
+            path = urllib.parse.urlparse(req.full_url).path
+            seen.append("%s %s" % (req.get_method(), req.full_url.replace("https://autobom.test", "")))
+            if req.data:
+                bodies[path] = json.loads(req.data.decode("utf-8"))
+            if path.endswith("/carry-over"):
+                return _Resp({"success": True, "data": {"carryOver": {"carriedCount": 1}, "session": session}})
+            if path.endswith("/decisions"):
+                return _Resp(
+                    {"success": True, "data": dict(session, subBomReferences={"carried": [], "notCarried": [], "failed": False})}
+                )
+            if path.endswith("/sessions") and req.get_method() == "POST":
+                return _Resp({"success": True, "data": {"session": session, "report": report}})
+            if path.endswith("/sessions"):
+                return _Resp({"success": True, "data": [{"id": "s-1"}], "pagination": {"page": 1, "limit": 5}})
+            if "/sessions/s-1" in path:
+                return _Resp({"success": True, "data": session})
+            return _Resp({"success": True, "data": report})
+
+        with mock.patch("urllib.request.urlopen", fake_urlopen):
+            self.assertEqual(c.compare_bom_versions("base-1", "target-1")["rows"][0]["rowKey"], "row-1")
+            carried = c.carry_over_reviews("target-1", "base-1", include_refdes_moved=True)
+            self.assertEqual(carried["carryOver"]["carriedCount"], 1)
+            self.assertEqual(carried["session"]["id"], "s-1")
+            listed = c.list_compare_sessions(base_bom_id="base-1", limit=5)
+            self.assertEqual(listed["data"][0]["id"], "s-1")
+            self.assertEqual(listed["pagination"]["limit"], 5)
+            opened = c.create_compare_session("base-1", "target-1")
+            self.assertEqual(opened["session"]["id"], "s-1")
+            self.assertEqual(opened["report"]["rows"][0]["kind"], "added")
+            self.assertEqual(c.get_compare_session("s-1")["id"], "s-1")
+            decided = c.decide_compare_row("s-1", "row-1", "keep", comment="按旧版")
+            self.assertFalse(decided["subBomReferences"]["failed"])
+            self.assertEqual(c.revert_compare_decision("s-1", "d-1")["id"], "s-1")
+            self.assertEqual(c.finalize_compare_session("s-1")["id"], "s-1")
+            with self.assertRaises(ValueError):
+                c.decide_compare_row("s-1", "row-1", "nope")
+            # 没给筛选条件时地址里不带问号
+            self.assertEqual(c.list_compare_sessions()["data"][0]["id"], "s-1")
+        self.assertEqual(
+            seen,
+            [
+                "GET /api/v1/boms/compare?baseBomId=base-1&targetBomId=target-1",
+                "POST /api/v1/boms/target-1/carry-over",
+                "GET /api/v1/boms/compare/sessions?limit=5&baseBomId=base-1",
+                "POST /api/v1/boms/compare/sessions",
+                "GET /api/v1/boms/compare/sessions/s-1",
+                "POST /api/v1/boms/compare/sessions/s-1/decisions",
+                "DELETE /api/v1/boms/compare/sessions/s-1/decisions/d-1",
+                "POST /api/v1/boms/compare/sessions/s-1/finalize",
+                "GET /api/v1/boms/compare/sessions",
+            ],
+        )
+        # 没给的可选参数不进请求体；取舍的 choice 不对时不发请求
+        self.assertEqual(bodies["/api/v1/boms/target-1/carry-over"], {"baseBomId": "base-1", "includeRefdesMoved": True})
+        self.assertEqual(
+            bodies["/api/v1/boms/compare/sessions/s-1/decisions"], {"rowKey": "row-1", "choice": "keep", "comment": "按旧版"}
+        )
+
+    def test_decide_compare_row_missing_scope_is_auth_error(self):
+        c = self.client()
+
+        def fake_urlopen(req, timeout=None):
+            self.assertEqual(req.get_method(), "POST")
+            self.assertTrue(req.full_url.endswith("/api/v1/boms/compare/sessions/s-1/finalize"))
+            raise _http_error(403, {"success": False, "message": "该 API 密钥缺少「reviews:write」作用域。"})
+
+        with mock.patch("urllib.request.urlopen", fake_urlopen):
+            with self.assertRaises(autobom.AutoBOMAuthError) as caught:
+                c.finalize_compare_session("s-1")
+        self.assertIn("reviews:write", str(caught.exception))
 
 
 if __name__ == "__main__":

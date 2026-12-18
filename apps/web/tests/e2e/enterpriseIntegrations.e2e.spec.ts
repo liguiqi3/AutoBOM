@@ -33,8 +33,12 @@ test.describe('v0.31.0：企业集成全链路（Headless 转化 → 外部系�
     bomFileIds: [] as string[],
     storedFileIds: [] as string[],
     jobIds: [] as string[],
+    // 换版对比的对比记录（Node SDK 契约那一条用例建的）
+    sessionIds: [] as string[],
   }
   let apiKeyPlain = ''
+  // 只带 boms:read 的密钥：看得了对比与记录，调不了取舍类的接口
+  let readOnlyKeyPlain = ''
   let bomFileId = ''
   let userEmail = ''
   let auditorEmail = ''
@@ -144,7 +148,7 @@ test.describe('v0.31.0：企业集成全链路（Headless 转化 → 外部系�
     const adminActor = await payload.findByID({ collection: 'users', id: String(user.id), depth: 1, overrideAccess: true })
     const key = await createApiKey(payload, {
       name: `e2e-ent-key-${marker}`,
-      scopes: ['boms:read', 'boms:write', 'materials:read', 'deliveries:write'],
+      scopes: ['boms:read', 'boms:write', 'materials:read', 'deliveries:write', 'reviews:write'],
       ownerId: String(user.id),
       allowedCustomers: [String(customer.id)],
       rateLimitPerMinute: 300,
@@ -152,15 +156,32 @@ test.describe('v0.31.0：企业集成全链路（Headless 转化 → 外部系�
     })
     created.apiKeyIds.push(key.id)
     apiKeyPlain = key.plainTextKey
+    const readOnly = await createApiKey(payload, {
+      name: `e2e-ent-readonly-${marker}`,
+      scopes: ['boms:read'],
+      ownerId: String(user.id),
+      allowedCustomers: [String(customer.id)],
+      rateLimitPerMinute: 300,
+      actor: adminActor as never,
+    })
+    created.apiKeyIds.push(readOnly.id)
+    readOnlyKeyPlain = readOnly.plainTextKey
   })
 
   test.afterAll(async () => {
     const pool = getDbPool()
+    if (created.sessionIds.length > 0) {
+      await pool.query('DELETE FROM compare_decisions WHERE session_id = ANY($1::uuid[])', [created.sessionIds])
+      await pool.query('DELETE FROM compare_sessions WHERE id = ANY($1::uuid[])', [created.sessionIds])
+      await pool.query('DELETE FROM audit_logs WHERE target_id = ANY($1::text[])', [created.sessionIds])
+    }
     if (created.bomFileIds.length > 0) {
       // 导入完成会给上传人与复核人发站内通知：按目标 ID 清掉本次用例 BOM 对应的通知，再删业务记录
       await pool.query('DELETE FROM notifications WHERE target_id::text = ANY($1::text[])', [created.bomFileIds])
       await pool.query('DELETE FROM external_links WHERE local_id = ANY($1::text[])', [created.bomFileIds])
       await pool.query('DELETE FROM matching_candidates WHERE bom_row_id IN (SELECT id FROM bom_rows WHERE bom_file_id = ANY($1::uuid[]))', [created.bomFileIds])
+      // 对比记录上逐行取舍写出的复核结论
+      await pool.query('DELETE FROM bom_row_reviews WHERE bom_row_id IN (SELECT id FROM bom_rows WHERE bom_file_id = ANY($1::uuid[]))', [created.bomFileIds])
       await pool.query('DELETE FROM bom_rows WHERE bom_file_id = ANY($1::uuid[])', [created.bomFileIds])
       await pool.query('DELETE FROM matching_runs WHERE bom_file_id = ANY($1::uuid[])', [created.bomFileIds])
       const sfRows = await pool.query<{ file_id: string }>('SELECT file_id FROM bom_files WHERE id = ANY($1::uuid[])', [created.bomFileIds])
@@ -383,7 +404,38 @@ test.describe('v0.31.0：企业集成全链路（Headless 转化 → 外部系�
     const eco = asObj(await client.ecoDiff(String(persisted.bomFileId), String(done.bomFileId)))
     expect(asArr(eco.ecoChangeLines).length).toBeGreaterThan(0)
 
-    // 6. 服务端真实的 401 映射为 AutoBOMAuthError
+    // 6. 换版对比与取舍（AutoBOM v2.21.0+）：对比 → 整批沿用（连对比记录一起回）→ 建记录回的是同一条 →
+    //    逐行取舍 → 撤销 → 没定完不能定稿；只读的密钥看得了、取舍不了
+    const compared = asObj(await client.compareBomVersions(sdkBomIds.base, sdkBomIds.target))
+    const comparedRows = asArr(compared.rows).map(asObj)
+    expect(comparedRows.length).toBeGreaterThan(0)
+    expect(comparedRows.every((row) => String(row.rowKey).length > 0)).toBe(true)
+    const carried = asObj(await client.carryOverReviews(sdkBomIds.target, sdkBomIds.base))
+    expect(typeof asObj(carried.carryOver).carriedCount).toBe('number')
+    const carriedSession = asObj(carried.session)
+    expect(String(carriedSession.id)).toMatch(/^[0-9a-f-]{36}$/)
+    created.sessionIds.push(String(carriedSession.id))
+    const opened = asObj(await client.createCompareSession(sdkBomIds.base, sdkBomIds.target))
+    expect(asObj(opened.session).id).toBe(carriedSession.id)
+    expect(asArr(asObj(opened.report).rows)).toHaveLength(comparedRows.length)
+    const listed = await client.listCompareSessions({ baseBomId: sdkBomIds.base, targetBomId: sdkBomIds.target })
+    expect(listed.data.map((item) => asObj(item).id)).toEqual([carriedSession.id])
+    expect(asObj(await client.getCompareSession(String(carriedSession.id))).id).toBe(carriedSession.id)
+    // 新增的行「保留原始」= 新版里不要它（按忽略处理），不需要候选
+    const addedRowKey = String(comparedRows.find((row) => row.kind === 'added')?.rowKey)
+    expect(addedRowKey.length).toBeGreaterThan(0)
+    const decided = asObj(await client.decideCompareRow(String(carriedSession.id), addedRowKey, 'keep'))
+    const decision = asObj(asObj(decided.decisions)[addedRowKey])
+    expect(String(decision.id).length).toBeGreaterThan(0)
+    const reverted = asObj(await client.revertCompareDecision(String(carriedSession.id), String(decision.id)))
+    expect(asArr(reverted.history).map((item) => asObj(item).choice)[0]).toBe('revert')
+    // 应定的行还没定完：定稿回 422（普通 AutoBOMError，不是认证错误）
+    await expect(client.finalizeCompareSession(String(carriedSession.id))).rejects.toMatchObject({ status: 422 })
+    const reader = new sdk.AutoBOMClient(serverURL, { apiKey: readOnlyKeyPlain })
+    expect(asArr(asObj(await reader.compareBomVersions(sdkBomIds.base, sdkBomIds.target)).rows)).toHaveLength(comparedRows.length)
+    await expect(reader.finalizeCompareSession(String(carriedSession.id))).rejects.toBeInstanceOf(sdk.AutoBOMAuthError)
+
+    // 7. 服务端真实的 401 映射为 AutoBOMAuthError
     const invalid = new sdk.AutoBOMClient(serverURL, { apiKey: 'abk_live_invalid_key_for_e2e' })
     await expect(invalid.getJob(String(job.jobId))).rejects.toBeInstanceOf(sdk.AutoBOMAuthError)
   })

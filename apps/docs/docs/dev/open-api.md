@@ -28,7 +28,7 @@ app/api/v1/<资源>/route.ts
 
 - **取密钥**：`X-API-Key`，或以 `abk_` 开头的 `Authorization: Bearer`。密钥形如 `abk_live_` 加 48 位十六进制，签发时只返回一次；`api_keys` 表里只有前 16 位前缀与 SHA-256 哈希。查找按前缀取最多 10 行，再对每一行做 `timingSafeEqual` 的哈希比对。
 - **按顺序的出口**：哈希不匹配 401 → 已吊销 401 → 已过期 401 → 超过限流 429 → 缺作用域 403 → 绑定账号不存在或不是启用状态 401 → 账号缺权限点 403。
-- **作用域到权限点的映射**是唯一来源 `SCOPE_TO_PERMISSION`（`boms:read` → `bom.read`、`boms:write` → `bom.import`、`materials:read` / `materials:write`、`deliveries:read` → `bom.read`、`deliveries:write` → `bom.export`、`reports:read` → `bom.read`、`webhooks:manage` → `roles.manage`）。作用域全集定义在 `modules/platform/collections/ApiKeys.ts`。要的作用域可以传数组（每个都要有）。
+- **作用域到权限点的映射**是唯一来源 `SCOPE_TO_PERMISSION`（`boms:read` → `bom.read`、`boms:write` → `bom.import`、`materials:read` / `materials:write`、`deliveries:read` → `bom.read`、`deliveries:write` → `bom.export`、`reports:read` → `bom.read`、`webhooks:manage` → `roles.manage`、`reviews:write` → `bom.review`）。作用域全集定义在 `modules/platform/collections/ApiKeys.ts`。要的作用域可以传数组（每个都要有）。
 - **客户范围只会收窄**：密钥上填了允许的客户时，与绑定账号的客户范围取交集（`apiKeys.ts` 里 `seesEverything` 与 `accessibleCustomers` 的那段）；账号本来就更窄时保持账号的。
 - **会话回退**：没有密钥头时用 `payload.auth` 取登录用户，限流每个账号每分钟 240 次，按作用域对应的权限点判断，没有每日额度。
 - 成功返回 `V1AuthContext`：`authType`（`api_key` / `session`）、`actor`、`apiKeyId`、`keyPrefix`、`rateLimit`、`dailyConversionQuota`。

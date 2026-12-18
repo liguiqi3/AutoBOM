@@ -87,6 +87,22 @@ export interface ConvertAsyncResult {
   exportUrl?: string | null
 }
 
+/** 对比记录列表的筛选条件（AutoBOM v2.21.0+）。 */
+export interface CompareSessionListOptions {
+  /** 页码，从 1 开始。 */
+  page?: number
+  /** 每页条数，1 到 100，默认 20。 */
+  limit?: number
+  /** 按种类筛：version 两个版本的换版对比，conversion 一份 BOM 的转换前后，files 两个上传的文件。 */
+  kind?: 'version' | 'conversion' | 'files'
+  /** 按状态筛：open 进行中，finalized 已定稿。 */
+  status?: 'open' | 'finalized'
+  /** 只列这一份 BOM 作为旧版的记录。 */
+  baseBomId?: string
+  /** 只列这一份 BOM 作为新版的记录。 */
+  targetBomId?: string
+}
+
 export interface SyncAllResult {
   total: number
   succeeded: number
@@ -652,6 +668,65 @@ export class AutoBOMClient {
         json: { connectionId, bomFileId, ...options },
       }),
     ) as Json
+  }
+
+  // ------------------------------------------------------------------ 换版对比与取舍（AutoBOM v2.21.0+）
+
+  /** 换版对比：对比同一客户下的两份 BOM（GET /api/v1/boms/compare）。需要 boms:read。报告的每一行带 rowKey，取舍时用它指定是哪一行。 */
+  async compareBomVersions(baseBomId: string, targetBomId: string): Promise<Json> {
+    const query = new URLSearchParams({ baseBomId, targetBomId })
+    return AutoBOMClient.unwrap(await this.request('GET', `/api/v1/boms/compare?${query}`)) as Json
+  }
+
+  /** 整批沿用旧版的人工结论到新版，引用的子 BOM 一起带过去，并记进对比记录（POST /api/v1/boms/{id}/carry-over）。需要 reviews:write。 */
+  async carryOverReviews(targetBomId: string, baseBomId: string, options: { includeRefdesMoved?: boolean } = {}): Promise<Json> {
+    return AutoBOMClient.unwrap(
+      await this.request('POST', `/api/v1/boms/${encodeURIComponent(targetBomId)}/carry-over`, { json: { baseBomId, ...options } }),
+    ) as Json
+  }
+
+  /** 对比记录的列表（GET /api/v1/boms/compare/sessions）。需要 boms:read。返回 { data, pagination }。 */
+  async listCompareSessions(options: CompareSessionListOptions = {}): Promise<{ data: Json[]; pagination: Json }> {
+    const query = new URLSearchParams()
+    for (const [key, value] of Object.entries(options)) if (value !== undefined && value !== '') query.set(key, String(value))
+    return (await this.request('GET', `/api/v1/boms/compare/sessions${query.size ? `?${query}` : ''}`)) as { data: Json[]; pagination: Json }
+  }
+
+  /** 为一对版本建对比记录（已经有了就回那一条），连此刻的对比报告一起回（POST /api/v1/boms/compare/sessions）。需要 reviews:write。 */
+  async createCompareSession(baseBomId: string, targetBomId: string): Promise<{ session: Json; report: Json }> {
+    return AutoBOMClient.unwrap(await this.request('POST', '/api/v1/boms/compare/sessions', { json: { baseBomId, targetBomId } })) as {
+      session: Json
+      report: Json
+    }
+  }
+
+  /** 一份对比记录：应定的行、每一行最新的取舍与全部取舍的历史（GET /api/v1/boms/compare/sessions/{id}）。需要 boms:read。 */
+  async getCompareSession(sessionId: string): Promise<Json> {
+    return AutoBOMClient.unwrap(await this.request('GET', `/api/v1/boms/compare/sessions/${encodeURIComponent(sessionId)}`)) as Json
+  }
+
+  /** 一处取舍（POST /api/v1/boms/compare/sessions/{id}/decisions）。choice：keep 保留原始，accept 确认更改。需要 reviews:write。 */
+  async decideCompareRow(
+    sessionId: string,
+    rowKey: string,
+    choice: 'keep' | 'accept',
+    options: { candidateId?: string; comment?: string } = {},
+  ): Promise<Json> {
+    return AutoBOMClient.unwrap(
+      await this.request('POST', `/api/v1/boms/compare/sessions/${encodeURIComponent(sessionId)}/decisions`, { json: { rowKey, choice, ...options } }),
+    ) as Json
+  }
+
+  /** 撤销一处取舍（DELETE /api/v1/boms/compare/sessions/{id}/decisions/{decisionId}）。只有这一行最新的一条取舍能撤销。需要 reviews:write。 */
+  async revertCompareDecision(sessionId: string, decisionId: string): Promise<Json> {
+    return AutoBOMClient.unwrap(
+      await this.request('DELETE', `/api/v1/boms/compare/sessions/${encodeURIComponent(sessionId)}/decisions/${encodeURIComponent(decisionId)}`),
+    ) as Json
+  }
+
+  /** 定稿一份对比记录（POST /api/v1/boms/compare/sessions/{id}/finalize）。应定的都定了才成。需要 reviews:write。 */
+  async finalizeCompareSession(sessionId: string): Promise<Json> {
+    return AutoBOMClient.unwrap(await this.request('POST', `/api/v1/boms/compare/sessions/${encodeURIComponent(sessionId)}/finalize`)) as Json
   }
 }
 

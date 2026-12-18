@@ -403,7 +403,7 @@ Requires the "Roles: manage" permission point (among the built-in roles only the
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `name` | string | yes | Name, up to 120 characters |
-| `scopes` | string[] | yes | At least one scope: `boms:read`, `boms:write`, `materials:read`, `materials:write`, `deliveries:read`, `deliveries:write`, `reports:read`, `webhooks:manage` |
+| `scopes` | string[] | yes | At least one scope: `boms:read`, `boms:write`, `materials:read`, `materials:write`, `deliveries:read`, `deliveries:write`, `reports:read`, `webhooks:manage`, `reviews:write` |
 | `ownerId` | string | no | Owning account, defaults to the caller |
 | `allowedCustomers` | string[] | no | Additional customer restriction, intersected with the owner's scope |
 | `rateLimitPerMinute` | integer | no | Per-minute rate limit, 10 to 10000, 120 by default |

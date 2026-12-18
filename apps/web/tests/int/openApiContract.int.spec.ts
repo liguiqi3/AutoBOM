@@ -6,6 +6,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { GET as getV1Boms } from '@/app/api/v1/boms/route'
 import { GET as getV1Bom } from '@/app/api/v1/boms/[id]/route'
 import { GET as getV1BomExport } from '@/app/api/v1/boms/[id]/export/route'
+import { POST as postV1CarryOver } from '@/app/api/v1/boms/[id]/carry-over/route'
+import { GET as getV1Compare } from '@/app/api/v1/boms/compare/route'
+import { GET as getV1CompareSessions, POST as postV1CompareSessions } from '@/app/api/v1/boms/compare/sessions/route'
+import { GET as getV1CompareSession } from '@/app/api/v1/boms/compare/sessions/[id]/route'
+import { POST as postV1CompareDecision } from '@/app/api/v1/boms/compare/sessions/[id]/decisions/route'
+import { DELETE as deleteV1CompareDecision } from '@/app/api/v1/boms/compare/sessions/[id]/decisions/[decisionId]/route'
+import { POST as postV1CompareFinalize } from '@/app/api/v1/boms/compare/sessions/[id]/finalize/route'
 import { POST as postV1BomImport } from '@/app/api/v1/boms/import/route'
 import { POST as postV1Convert } from '@/app/api/v1/convert/route'
 import { POST as postV1ConvertAsync } from '@/app/api/v1/convert/async/route'
@@ -33,10 +40,11 @@ import { getPayloadClient } from '@/lib/payload'
 import { deleteObject } from '@/lib/storage/objectStorage'
 import { resetMemoryRateLimits } from '@/lib/security/rateLimit'
 import { createApiKey, type ApiKeyScope } from '@/modules/platform'
+import { ensureDefaultRuleVersion } from '@/modules/matching/services/simpleMatcher'
 import { roleId } from '../helpers/roles'
 import { lockTeardown } from '../helpers/teardownLock'
 
-// 开放接口的契约用例（清单第 150 节）：OpenAPI 里 25 个操作，逐个对着真实请求核对。
+// 开放接口的契约用例（清单第 150 节；第 192 节加上换版对比与取舍）：OpenAPI 里 33 个操作，逐个对着真实请求核对。
 //   1. 不带凭据：要认证的操作都回 401（清单直接取自 OpenAPI，新增接口不补进来就过不了），三个公开接口各回各的；
 //   2. 每个操作的成功码；
 //   3. 接口自己会回的失败码（404、413、422、409……）各核对一类。
@@ -59,6 +67,7 @@ describe('开放 API 契约：每个操作的成功码与失败码都对得上 O
     bomFiles: [] as string[],
     jobs: [] as string[],
     deliveries: [] as string[],
+    sessions: [] as string[],
   }
   let payload: Awaited<ReturnType<typeof getPayloadClient>>
   let key = ''
@@ -102,9 +111,17 @@ describe('开放 API 契约：每个操作的成功码与失败码都对得上 O
   let confluenceConnection = ''
   let queuedJob = ''
   let xlsxBuf = Buffer.alloc(0)
+  // 换版对比用：新版里新增的那一行（取舍它）、新版里未变化的那一行、定完稿的那份记录与第二份记录
+  let addedRowId = ''
+  let targetKeptRowId = ''
+  let firstSessionId = ''
+  let firstDecisionId = ''
+  let secondSessionId = ''
+  let otherPairSessionId = ''
 
   const ctx = (id: string) => ({ params: Promise.resolve({ id }) })
-  const request = (method: 'GET' | 'POST', path: string, options: { body?: BodyInit | null; json?: unknown; raw?: string; key?: string; headers?: Record<string, string> } = {}) => {
+  const ctx2 = (id: string, decisionId: string) => ({ params: Promise.resolve({ id, decisionId }) })
+  const request = (method: 'GET' | 'POST' | 'DELETE', path: string, options: { body?: BodyInit | null; json?: unknown; raw?: string; key?: string; headers?: Record<string, string> } = {}) => {
     const headers: Record<string, string> = { ...options.headers }
     let body = options.body ?? null
     if (options.json !== undefined || options.raw !== undefined) {
@@ -176,6 +193,7 @@ describe('开放 API 契约：每个操作的成功码与失败码都对得上 O
       'deliveries:write',
       'reports:read',
       'webhooks:manage',
+      'reviews:write',
     ]
     // 密钥限定在客户 A：拿它去看客户 B 就是 403
     const full = await createApiKey(payload, {
@@ -289,6 +307,49 @@ describe('开放 API 契约：每个操作的成功码与失败码都对得上 O
     bomA2 = await makeBom(customerA, 'A2', `${marker}-h2`)
     bomB = await makeBom(customerB, 'B1', `${marker}-h3`)
 
+    // 换版对比的沿用与取舍要落在有匹配运行的两份 BOM 上（清单第 192 节）：两份各加一次运行与 C1 的候选，
+    // 旧版 C1 有人工结论（确认候选），新版另有一行新增的行 R9 与它的候选
+    const ruleVersionId = String((await ensureDefaultRuleVersion(payload)).id)
+    const makeRun = async (bomId: string, rowCount: number) =>
+      String(
+        (
+          await payload.create({
+            collection: 'matching-runs',
+            data: { bomFile: bomId, customer: customerA, ruleVersion: ruleVersionId, status: 'completed', stats: { rowCount } },
+            overrideAccess: true,
+          })
+        ).id,
+      )
+    const makeCandidate = async (rowId: string, runId: string) =>
+      String(
+        (
+          await payload.create({
+            collection: 'matching-candidates',
+            data: { bomRow: rowId, matchingRun: runId, customer: customerA, material: created.materials[0], rank: 1, score: 90, matchSource: 'pn', reviewStatus: 'pending', isSelected: false },
+            overrideAccess: true,
+          })
+        ).id,
+      )
+    const firstRowOf = async (bomId: string) => String((await payload.find({ collection: 'bom-rows', where: { bomFile: { equals: bomId } }, limit: 1, depth: 0, overrideAccess: true })).docs[0].id)
+    const baseRowId = await firstRowOf(bomA1)
+    const baseRunId = await makeRun(bomA1, 1)
+    const baseCandidateId = await makeCandidate(baseRowId, baseRunId)
+    await payload.create({
+      collection: 'bom-row-reviews',
+      data: { bomRow: baseRowId, matchingRun: baseRunId, customer: customerA, selectedCandidate: baseCandidateId, selectedMaterial: created.materials[0], action: 'confirm_candidate', reviewedBy: String(admin.id), reviewedAt: new Date().toISOString() },
+      overrideAccess: true,
+    })
+    const targetRunId = await makeRun(bomA2, 2)
+    targetKeptRowId = await firstRowOf(bomA2)
+    await makeCandidate(targetKeptRowId, targetRunId)
+    const added = await payload.create({
+      collection: 'bom-rows',
+      data: { bomFile: bomA2, customer: customerA, rowNo: 2, refdes: 'R9', manufacturerPN: materialPN, description: '100nF 0603', packageRaw: '0603', qty: 1, rawData: {}, currentStatus: 'matched' },
+      overrideAccess: true,
+    })
+    addedRowId = String(added.id)
+    await makeCandidate(addedRowId, targetRunId)
+
     const workbook = new ExcelJS.Workbook()
     const sheet = workbook.addWorksheet('BOM')
     sheet.addRow(['位号', '制造商料号', '描述', '封装', '数量'])
@@ -306,6 +367,7 @@ describe('开放 API 契约：每个操作的成功码与失败码都对得上 O
       const uuids = async (sql: string, values: unknown[]) => (await client.query(sql, values)).rows.map((row: { id: string }) => row.id)
       const rows = await uuids('SELECT id FROM bom_rows WHERE bom_file_id = ANY($1::uuid[])', [created.bomFiles])
       const candidates = await uuids('SELECT id FROM matching_candidates WHERE bom_row_id = ANY($1::uuid[])', [rows])
+      const reviews = await uuids('SELECT id FROM bom_row_reviews WHERE bom_row_id = ANY($1::uuid[])', [rows])
       const runs = await uuids('SELECT id FROM matching_runs WHERE bom_file_id = ANY($1::uuid[])', [created.bomFiles])
       const staging = await uuids('SELECT id FROM staging_bom_rows WHERE import_job_id = ANY($1::uuid[])', [created.jobs])
       const fromBoms = await client.query<{ file_id: string | null }>('SELECT file_id FROM bom_files WHERE id = ANY($1::uuid[])', [created.bomFiles])
@@ -318,7 +380,7 @@ describe('开放 API 契约：每个操作的成功码与失败码都对得上 O
       const stored = [...new Set(created.stored)]
       // 对象存储里的文件不参与外键：记下位置，删完记录再删
       const storedObjects = (await client.query('SELECT bucket, storage_key FROM stored_files WHERE id = ANY($1::uuid[])', [stored])).rows
-      const targets = [...created.bomFiles, ...created.jobs, ...created.deliveries, ...created.connections]
+      const targets = [...created.bomFiles, ...created.jobs, ...created.deliveries, ...created.connections, ...created.sessions]
       await client.query('DELETE FROM notifications WHERE target_id::text = ANY($1::text[])', [[...created.bomFiles, ...created.jobs]])
       await client.query('DELETE FROM audit_logs WHERE actor_id = ANY($1::uuid[]) OR target_id = ANY($2::text[])', [created.users, targets])
       await client.query('DELETE FROM external_links WHERE connection_id = ANY($1::uuid[]) OR local_id = ANY($2::text[])', [
@@ -327,6 +389,10 @@ describe('开放 API 契约：每个操作的成功码与失败码都对得上 O
       ])
       await client.query('DELETE FROM integration_connections WHERE id = ANY($1::uuid[])', [created.connections])
       await client.query('DELETE FROM delivery_records WHERE id = ANY($1::uuid[])', [created.deliveries])
+      // 换版对比的记录与取舍、沿用与取舍写出的复核结论
+      await client.query('DELETE FROM compare_decisions WHERE session_id = ANY($1::uuid[])', [created.sessions])
+      await client.query('DELETE FROM compare_sessions WHERE id = ANY($1::uuid[])', [created.sessions])
+      await client.query('DELETE FROM bom_row_reviews WHERE id = ANY($1::uuid[])', [reviews])
       await client.query('DELETE FROM matching_candidates WHERE id = ANY($1::uuid[])', [candidates])
       await client.query('DELETE FROM bom_rows WHERE id = ANY($1::uuid[])', [rows])
       await client.query('DELETE FROM matching_runs WHERE id = ANY($1::uuid[])', [runs])
@@ -407,6 +473,33 @@ describe('开放 API 契约：每个操作的成功码与失败码都对得上 O
         () => postV1Confluence(request('POST', '/api/v1/integrations/confluence/publish', { json: { connectionId: confluenceConnection, bomFileId: bomA1 } })),
       ],
       ['POST /integrations/sync-all', () => postV1SyncAll(request('POST', '/api/v1/integrations/sync-all', { json: { bomFileId: bomA1 } }))],
+      // 换版对比与取舍（清单第 192 节）
+      ['GET /boms/compare', () => getV1Compare(request('GET', `/api/v1/boms/compare?baseBomId=${bomA1}&targetBomId=${bomA2}`))],
+      ['GET /boms/compare/sessions', () => getV1CompareSessions(request('GET', '/api/v1/boms/compare/sessions'))],
+      [
+        'POST /boms/compare/sessions',
+        () => postV1CompareSessions(request('POST', '/api/v1/boms/compare/sessions', { json: { baseBomId: bomA1, targetBomId: bomA2 } })),
+      ],
+      ['GET /boms/compare/sessions/{id}', () => getV1CompareSession(request('GET', `/api/v1/boms/compare/sessions/${randomUUID()}`), ctx(randomUUID()))],
+      [
+        'POST /boms/compare/sessions/{id}/decisions',
+        () => postV1CompareDecision(request('POST', `/api/v1/boms/compare/sessions/${randomUUID()}/decisions`, { json: { rowKey: 'x', choice: 'keep' } }), ctx(randomUUID())),
+      ],
+      [
+        'DELETE /boms/compare/sessions/{id}/decisions/{decisionId}',
+        () => {
+          const id = randomUUID()
+          return deleteV1CompareDecision(request('DELETE', `/api/v1/boms/compare/sessions/${id}/decisions/${randomUUID()}`), ctx2(id, randomUUID()))
+        },
+      ],
+      [
+        'POST /boms/compare/sessions/{id}/finalize',
+        () => {
+          const id = randomUUID()
+          return postV1CompareFinalize(request('POST', `/api/v1/boms/compare/sessions/${id}/finalize`), ctx(id))
+        },
+      ],
+      ['POST /boms/{id}/carry-over', () => postV1CarryOver(request('POST', `/api/v1/boms/${bomA2}/carry-over`, { json: { baseBomId: bomA1 } }), ctx(bomA2))],
     ]
 
     // 清单取自 OpenAPI：规范里要认证的操作（security 不是空数组）必须在上面，上面也不能有规范里没有的
@@ -583,6 +676,278 @@ describe('开放 API 契约：每个操作的成功码与失败码都对得上 O
       200,
     )
     expect(handled.data.issueKey).toBe(issue.data.issueKey)
+  }, 120_000)
+
+  // 换版对比与取舍（清单第 192 节）：旧版 A1（C1 有人工结论）对上新版 A2（C1 未变化、另有一行新增的 R9）
+  it('换版对比与取舍：每个操作的成功码', async () => {
+    type Row = { rowKey: string; kind: string }
+    // 对比是只读的：不建对比记录，每一行带着之后取舍用的 rowKey
+    const compared = await jsonOf<{ data: { summary: { unchanged: number; added: number }; rows: Row[] } }>(
+      'GET /boms/compare',
+      () => getV1Compare(request('GET', `/api/v1/boms/compare?baseBomId=${bomA1}&targetBomId=${bomA2}`, { key: wideKey })),
+      200,
+    )
+    expect(compared.data.summary).toMatchObject({ unchanged: 1, added: 1 })
+    expect(compared.data.rows.find((row) => row.kind === 'added')?.rowKey).toBe(addedRowId)
+    expect(compared.data.rows.find((row) => row.kind === 'unchanged')?.rowKey).toBe(targetKeptRowId)
+    await jsonOf('GET /boms/compare/sessions', () => getV1CompareSessions(request('GET', '/api/v1/boms/compare/sessions', { key: wideKey })), 200)
+
+    // 整批沿用：旧版 C1 的结论沿到新版的同一行，连这一对版本的对比记录一起回（没有记录就建）
+    const carried = await jsonOf<{ data: { carryOver: { carriedCount: number; carriedRowIds: string[]; subBomReferences: unknown }; session: { id: string } | null } }>(
+      'POST /boms/{id}/carry-over',
+      () => postV1CarryOver(request('POST', `/api/v1/boms/${bomA2}/carry-over`, { json: { baseBomId: bomA1 }, key: wideKey }), ctx(bomA2)),
+      200,
+    )
+    expect(carried.data.carryOver.carriedCount).toBe(1)
+    expect(carried.data.carryOver.carriedRowIds).toEqual([targetKeptRowId])
+    expect(carried.data.carryOver.subBomReferences).toEqual({ carried: [], notCarried: [], failed: false })
+    expect(carried.data.session?.id).toBeTruthy()
+    firstSessionId = String(carried.data.session?.id)
+    created.sessions.push(firstSessionId)
+    // 重放：新版这一行已经有了结论，不再沿用、结论不重复写；这一对版本进行中的记录还是那一条
+    const replayed = await jsonOf<{ data: { carryOver: { carriedCount: number; skippedCount: number }; session: { id: string } | null } }>(
+      'POST /boms/{id}/carry-over（重放）',
+      () => postV1CarryOver(request('POST', `/api/v1/boms/${bomA2}/carry-over`, { json: { baseBomId: bomA1 }, key: wideKey }), ctx(bomA2)),
+      200,
+    )
+    expect(replayed.data.carryOver).toMatchObject({ carriedCount: 0, skippedCount: 1 })
+    expect(replayed.data.session?.id).toBe(firstSessionId)
+
+    // 建记录：这一对版本进行中的那一条已经有了（沿用时建的），回它、不另建；连此刻的报告一起回
+    const opened = await jsonOf<{ data: { session: { id: string }; report: { rows: Row[] } } }>(
+      'POST /boms/compare/sessions',
+      () => postV1CompareSessions(request('POST', '/api/v1/boms/compare/sessions', { json: { baseBomId: bomA1, targetBomId: bomA2 }, key: wideKey })),
+      200,
+    )
+    expect(opened.data.session.id).toBe(firstSessionId)
+    expect(opened.data.report.rows.map((row) => row.rowKey)).toEqual(expect.arrayContaining([addedRowId, targetKeptRowId]))
+
+    // 方向反过来的另一对版本（新版当旧版）另有一份记录：列表不筛时两份都在，按哪一对版本筛时只留属于这一对的
+    const otherPair = await jsonOf<{ data: { session: { id: string } } }>(
+      'POST /boms/compare/sessions（另一对版本）',
+      () => postV1CompareSessions(request('POST', '/api/v1/boms/compare/sessions', { json: { baseBomId: bomA2, targetBomId: bomA1 }, key: wideKey })),
+      200,
+    )
+    expect(otherPair.data.session.id).not.toBe(firstSessionId)
+    otherPairSessionId = String(otherPair.data.session.id)
+    created.sessions.push(otherPairSessionId)
+    const all = await jsonOf<{ data: Array<{ id: string; baseBomId: string; targetBomId: string }> }>(
+      'GET /boms/compare/sessions（不筛）',
+      () => getV1CompareSessions(request('GET', '/api/v1/boms/compare/sessions?limit=100', { key: wideKey })),
+      200,
+    )
+    expect(all.data.map((item) => item.id)).toEqual(expect.arrayContaining([firstSessionId, otherPairSessionId]))
+    expect(all.data.find((item) => item.id === otherPairSessionId)).toMatchObject({ baseBomId: bomA2, targetBomId: bomA1 })
+    expect(all.data.find((item) => item.id === firstSessionId)).toMatchObject({ baseBomId: bomA1, targetBomId: bomA2 })
+
+    const listed = await jsonOf<{ data: Array<{ id: string }>; pagination: { limit: number; totalDocs: number } }>(
+      'GET /boms/compare/sessions（筛这一对版本）',
+      () => getV1CompareSessions(request('GET', `/api/v1/boms/compare/sessions?baseBomId=${bomA1}&targetBomId=${bomA2}&limit=5`, { key: wideKey })),
+      200,
+    )
+    expect(listed.data.map((item) => item.id)).toEqual([firstSessionId])
+    expect(listed.pagination).toMatchObject({ limit: 5, totalDocs: 1 })
+    const byBase = await jsonOf<{ data: Array<{ id: string }> }>(
+      'GET /boms/compare/sessions（只按旧版筛）',
+      () => getV1CompareSessions(request('GET', `/api/v1/boms/compare/sessions?baseBomId=${bomA2}`, { key: wideKey })),
+      200,
+    )
+    expect(byBase.data.map((item) => item.id)).toEqual([otherPairSessionId])
+
+    const detail = await jsonOf<{ data: { toDecide: number; decided: number } }>(
+      'GET /boms/compare/sessions/{id}',
+      () => getV1CompareSession(request('GET', `/api/v1/boms/compare/sessions/${firstSessionId}`, { key: wideKey }), ctx(firstSessionId)),
+      200,
+    )
+    expect(detail.data).toMatchObject({ toDecide: 1, decided: 0 })
+
+    // 逐行取舍：新增的行 R9「确认更改」= 确认它排第一的候选，取舍上带着结论的批次号
+    const decided = await jsonOf<{ data: { decided: number; decisions: Record<string, { id: string; reviewBatchId: string; reviewAction: string }> } }>(
+      'POST /boms/compare/sessions/{id}/decisions',
+      () => postV1CompareDecision(request('POST', `/api/v1/boms/compare/sessions/${firstSessionId}/decisions`, { json: { rowKey: addedRowId, choice: 'accept' }, key: wideKey }), ctx(firstSessionId)),
+      200,
+    )
+    expect(decided.data.decided).toBe(1)
+    expect(decided.data.decisions[addedRowId]?.reviewAction).toBe('confirm_candidate')
+    expect(decided.data.decisions[addedRowId]?.reviewBatchId).not.toBe('')
+    firstDecisionId = String(decided.data.decisions[addedRowId]?.id)
+
+    const finalized = await jsonOf<{ data: { status: string } }>(
+      'POST /boms/compare/sessions/{id}/finalize',
+      () => postV1CompareFinalize(request('POST', `/api/v1/boms/compare/sessions/${firstSessionId}/finalize`, { key: wideKey }), ctx(firstSessionId)),
+      200,
+    )
+    expect(finalized.data.status).toBe('finalized')
+
+    // 定稿之后这一对版本可以再记一份。新版 R9 已经有了结论：同向再点一次只记一笔，这一笔可以撤销
+    const second = await jsonOf<{ data: { session: { id: string; status: string } } }>(
+      'POST /boms/compare/sessions（再记一份）',
+      () => postV1CompareSessions(request('POST', '/api/v1/boms/compare/sessions', { json: { baseBomId: bomA1, targetBomId: bomA2 }, key: wideKey })), 200)
+    expect(second.data.session.id).not.toBe(firstSessionId)
+    secondSessionId = String(second.data.session.id)
+    created.sessions.push(secondSessionId)
+    const again = await jsonOf<{ data: { decisions: Record<string, { id: string; reviewBatchId: string }> } }>(
+      'POST /boms/compare/sessions/{id}/decisions（同向再点一次）',
+      () => postV1CompareDecision(request('POST', `/api/v1/boms/compare/sessions/${secondSessionId}/decisions`, { json: { rowKey: addedRowId, choice: 'accept' }, key: wideKey }), ctx(secondSessionId)),
+      200,
+    )
+    const againDecision = again.data.decisions[addedRowId]
+    expect(againDecision?.id).toBeTruthy()
+    expect(againDecision?.reviewBatchId).toBe('')
+    const reverted = await jsonOf<{ data: { decided: number; history: Array<{ choice: string }> } }>(
+      'DELETE /boms/compare/sessions/{id}/decisions/{decisionId}',
+      () => deleteV1CompareDecision(request('DELETE', `/api/v1/boms/compare/sessions/${secondSessionId}/decisions/${againDecision?.id}`, { key: wideKey }), ctx2(secondSessionId, String(againDecision?.id))),
+      200,
+    )
+    expect(reverted.data.decided).toBe(0)
+    expect(reverted.data.history[0]?.choice).toBe('revert')
+  }, 120_000)
+
+  it('换版对比与取舍：接口自己会回的失败码与作用域', async () => {
+    const missing = randomUUID()
+    const wide = { key: wideKey }
+
+    await jsonOf('GET /boms/compare（缺参数）', () => getV1Compare(request('GET', '/api/v1/boms/compare', wide)), 422)
+    await jsonOf('GET /boms/compare（同一份 BOM）', () => getV1Compare(request('GET', `/api/v1/boms/compare?baseBomId=${bomA1}&targetBomId=${bomA1}`, wide)), 422)
+    await jsonOf('GET /boms/compare（不是同一个客户）', () => getV1Compare(request('GET', `/api/v1/boms/compare?baseBomId=${bomA1}&targetBomId=${bomB}`, wide)), 422)
+    await jsonOf('GET /boms/compare（BOM 不存在）', () => getV1Compare(request('GET', `/api/v1/boms/compare?baseBomId=${missing}&targetBomId=${bomA2}`, wide)), 404)
+    // 编号不是 UUID：查库会报错，服务把它当成不存在
+    await jsonOf('GET /boms/compare（BOM 的编号格式不对）', () => getV1Compare(request('GET', `/api/v1/boms/compare?baseBomId=abc&targetBomId=${bomA2}`, wide)), 404)
+    // 密钥限定在客户 A 时看不到客户 B 的 BOM：按不存在回
+    await jsonOf('GET /boms/compare（目标 BOM 不在范围内）', () => getV1Compare(request('GET', `/api/v1/boms/compare?baseBomId=${bomA1}&targetBomId=${bomB}`, { key })), 404)
+
+    await jsonOf('GET /boms/compare/sessions（kind 不认识）', () => getV1CompareSessions(request('GET', '/api/v1/boms/compare/sessions?kind=nope', wide)), 422)
+    await jsonOf('GET /boms/compare/sessions（baseBomId 格式不对）', () => getV1CompareSessions(request('GET', '/api/v1/boms/compare/sessions?baseBomId=abc', wide)), 422)
+    await jsonOf('GET /boms/compare/sessions（每页条数超过 100）', () => getV1CompareSessions(request('GET', '/api/v1/boms/compare/sessions?limit=101', wide)), 422)
+    await jsonOf('GET /boms/compare/sessions（页码是 0）', () => getV1CompareSessions(request('GET', '/api/v1/boms/compare/sessions?page=0', wide)), 422)
+
+    await jsonOf(
+      'POST /boms/compare/sessions（请求体不是 JSON）',
+      () => postV1CompareSessions(request('POST', '/api/v1/boms/compare/sessions', { raw: '{not json', ...wide })),
+      400,
+    )
+    await jsonOf(
+      'POST /boms/compare/sessions（缺 targetBomId）',
+      () => postV1CompareSessions(request('POST', '/api/v1/boms/compare/sessions', { json: { baseBomId: bomA1 }, ...wide })),
+      422,
+    )
+    await jsonOf(
+      'POST /boms/compare/sessions（BOM 不存在）',
+      () => postV1CompareSessions(request('POST', '/api/v1/boms/compare/sessions', { json: { baseBomId: bomA1, targetBomId: missing }, ...wide })),
+      404,
+    )
+
+    await jsonOf('GET /boms/compare/sessions/{id}（不存在）', () => getV1CompareSession(request('GET', `/api/v1/boms/compare/sessions/${missing}`, wide), ctx(missing)), 404)
+    await jsonOf('GET /boms/compare/sessions/{id}（编号格式不对）', () => getV1CompareSession(request('GET', '/api/v1/boms/compare/sessions/abc', wide), ctx('abc')), 404)
+    await jsonOf(
+      'POST /boms/compare/sessions/{id}/decisions（记录的编号格式不对）',
+      () => postV1CompareDecision(request('POST', '/api/v1/boms/compare/sessions/abc/decisions', { json: { rowKey: 'x', choice: 'keep' }, ...wide }), ctx('abc')),
+      404,
+    )
+
+    await jsonOf(
+      'POST /boms/compare/sessions/{id}/decisions（记录不存在）',
+      () => postV1CompareDecision(request('POST', `/api/v1/boms/compare/sessions/${missing}/decisions`, { json: { rowKey: addedRowId, choice: 'keep' }, ...wide }), ctx(missing)),
+      404,
+    )
+    await jsonOf(
+      'POST /boms/compare/sessions/{id}/decisions（choice 不认识）',
+      () => postV1CompareDecision(request('POST', `/api/v1/boms/compare/sessions/${secondSessionId}/decisions`, { json: { rowKey: addedRowId, choice: 'nope' }, ...wide }), ctx(secondSessionId)),
+      422,
+    )
+    // 未变化的行不用人定
+    await jsonOf(
+      'POST /boms/compare/sessions/{id}/decisions（这一行不需要取舍）',
+      () => postV1CompareDecision(request('POST', `/api/v1/boms/compare/sessions/${secondSessionId}/decisions`, { json: { rowKey: targetKeptRowId, choice: 'accept' }, ...wide }), ctx(secondSessionId)),
+      422,
+    )
+
+    await jsonOf(
+      'DELETE /boms/compare/sessions/{id}/decisions/{decisionId}（记录不存在）',
+      () => {
+        const decisionId = randomUUID()
+        return deleteV1CompareDecision(request('DELETE', `/api/v1/boms/compare/sessions/${missing}/decisions/${decisionId}`, wide), ctx2(missing, decisionId))
+      },
+      404,
+    )
+    await jsonOf(
+      'DELETE /boms/compare/sessions/{id}/decisions/{decisionId}（已定稿的记录）',
+      () => deleteV1CompareDecision(request('DELETE', `/api/v1/boms/compare/sessions/${firstSessionId}/decisions/${firstDecisionId}`, wide), ctx2(firstSessionId, firstDecisionId)),
+      422,
+    )
+
+    await jsonOf(
+      'POST /boms/compare/sessions/{id}/finalize（记录不存在）',
+      () => postV1CompareFinalize(request('POST', `/api/v1/boms/compare/sessions/${missing}/finalize`, wide), ctx(missing)),
+      404,
+    )
+    await jsonOf(
+      'POST /boms/compare/sessions/{id}/finalize（已定稿）',
+      () => postV1CompareFinalize(request('POST', `/api/v1/boms/compare/sessions/${firstSessionId}/finalize`, wide), ctx(firstSessionId)),
+      422,
+    )
+    await jsonOf(
+      'POST /boms/compare/sessions/{id}/finalize（还有没定的行）',
+      () => postV1CompareFinalize(request('POST', `/api/v1/boms/compare/sessions/${secondSessionId}/finalize`, wide), ctx(secondSessionId)),
+      422,
+    )
+
+    await jsonOf(
+      'POST /boms/{id}/carry-over（请求体不是 JSON）',
+      () => postV1CarryOver(request('POST', `/api/v1/boms/${bomA2}/carry-over`, { raw: '{not json', ...wide }), ctx(bomA2)),
+      400,
+    )
+    await jsonOf('POST /boms/{id}/carry-over（缺 baseBomId）', () => postV1CarryOver(request('POST', `/api/v1/boms/${bomA2}/carry-over`, { json: {}, ...wide }), ctx(bomA2)), 422)
+    await jsonOf(
+      'POST /boms/{id}/carry-over（同一份 BOM）',
+      () => postV1CarryOver(request('POST', `/api/v1/boms/${bomA1}/carry-over`, { json: { baseBomId: bomA1 }, ...wide }), ctx(bomA1)),
+      422,
+    )
+    await jsonOf(
+      'POST /boms/{id}/carry-over（新版 BOM 不存在）',
+      () => postV1CarryOver(request('POST', `/api/v1/boms/${missing}/carry-over`, { json: { baseBomId: bomA1 }, ...wide }), ctx(missing)),
+      404,
+    )
+    await jsonOf(
+      'POST /boms/{id}/carry-over（新版 BOM 的编号格式不对）',
+      () => postV1CarryOver(request('POST', '/api/v1/boms/abc/carry-over', { json: { baseBomId: bomA1 }, ...wide }), ctx('abc')),
+      404,
+    )
+
+    // 作用域：只读的密钥调不了取舍类的五个接口（它看得了对比与记录）
+    await jsonOf('GET /boms/compare（只读密钥）', () => getV1Compare(request('GET', `/api/v1/boms/compare?baseBomId=${bomA1}&targetBomId=${bomA2}`, { key: readOnlyKey })), 200)
+    await jsonOf('GET /boms/compare/sessions（只读密钥）', () => getV1CompareSessions(request('GET', '/api/v1/boms/compare/sessions', { key: readOnlyKey })), 200)
+    await jsonOf(
+      'GET /boms/compare/sessions/{id}（只读密钥）',
+      () => getV1CompareSession(request('GET', `/api/v1/boms/compare/sessions/${firstSessionId}`, { key: readOnlyKey }), ctx(firstSessionId)),
+      200,
+    )
+    const denied: Array<[string, () => Promise<Response>]> = [
+      [
+        'POST /boms/{id}/carry-over',
+        () => postV1CarryOver(request('POST', `/api/v1/boms/${bomA2}/carry-over`, { json: { baseBomId: bomA1 }, key: readOnlyKey }), ctx(bomA2)),
+      ],
+      [
+        'POST /boms/compare/sessions',
+        () => postV1CompareSessions(request('POST', '/api/v1/boms/compare/sessions', { json: { baseBomId: bomA1, targetBomId: bomA2 }, key: readOnlyKey })),
+      ],
+      [
+        'POST /boms/compare/sessions/{id}/decisions',
+        () => postV1CompareDecision(request('POST', `/api/v1/boms/compare/sessions/${secondSessionId}/decisions`, { json: { rowKey: addedRowId, choice: 'accept' }, key: readOnlyKey }), ctx(secondSessionId)),
+      ],
+      [
+        'DELETE /boms/compare/sessions/{id}/decisions/{decisionId}',
+        () => deleteV1CompareDecision(request('DELETE', `/api/v1/boms/compare/sessions/${secondSessionId}/decisions/${firstDecisionId}`, { key: readOnlyKey }), ctx2(secondSessionId, firstDecisionId)),
+      ],
+      [
+        'POST /boms/compare/sessions/{id}/finalize',
+        () => postV1CompareFinalize(request('POST', `/api/v1/boms/compare/sessions/${secondSessionId}/finalize`, { key: readOnlyKey }), ctx(secondSessionId)),
+      ],
+    ]
+    for (const [shown, run] of denied) {
+      const body = await jsonOf<{ message: string }>(`${shown}（只读密钥）`, run, 403)
+      expect(body.message, shown).toContain('reviews:write')
+    }
   }, 120_000)
 
   it('接口自己会回的失败码', async () => {

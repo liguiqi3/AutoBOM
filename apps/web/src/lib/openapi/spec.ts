@@ -56,7 +56,7 @@ export const buildOpenApiSpec = (serverUrl?: string) => ({
     title: 'AutoBOM Public API',
     version: '1.0.0',
     description:
-      'AutoBOM 公共开放接口 v1（Headless）：通过 API Key（Authorization: Bearer abk_... 或 X-API-Key）或已登录会话，以 JSON 行实时或落库转化 BOM、把大批 JSON 行、Odoo 清单或 Excel 文件交给后台异步转化、批量匹配标准化元器件、导出 JSON 与 Odoo 格式结果，并把结果一键同步到 Odoo PLM / Jira / Confluence；另提供 BOM、物料库、交付台账与统计报表查询、开放 API 用量与每日转化额度（GET /usage、GET /usage/export 导出 CSV），以及带 HMAC-SHA256 签名与重试的出站 Webhook 订阅（任务完成 / 失败、导出完成、外部同步等事件）。',
+      'AutoBOM 公共开放接口 v1（Headless）：通过 API Key（Authorization: Bearer abk_... 或 X-API-Key）或已登录会话，以 JSON 行实时或落库转化 BOM、把大批 JSON 行、Odoo 清单或 Excel 文件交给后台异步转化、批量匹配标准化元器件、导出 JSON 与 Odoo 格式结果，并把结果一键同步到 Odoo PLM / Jira / Confluence；另提供 BOM、物料库、交付台账与统计报表查询、两版 BOM 的换版对比与取舍（沿用旧版的结论、在对比记录上逐行取舍与定稿）、开放 API 用量与每日转化额度（GET /usage、GET /usage/export 导出 CSV），以及带 HMAC-SHA256 签名与重试的出站 Webhook 订阅（任务完成 / 失败、导出完成、外部同步等事件）。',
   },
   servers: [{ url: serverUrl ? `${serverUrl.replace(/\/+$/, '')}/api/v1` : '/api/v1' }],
   components: {
@@ -322,6 +322,197 @@ export const buildOpenApiSpec = (serverUrl?: string) => ({
           totals: { $ref: '#/components/schemas/UsageTotals', description: '名下全部密钥的合计' },
           history: { type: 'array', items: { $ref: '#/components/schemas/UsageDay' } },
           keys: { type: 'array', items: { $ref: '#/components/schemas/OwnedApiKeyUsage' } },
+        },
+      },
+      // 换版对比与取舍（v2.21.0）
+      CompareVersionRef: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          versionLabel: { type: 'string' },
+          customerId: { type: 'string' },
+          customerName: { type: 'string' },
+          projectId: { type: 'string' },
+          projectName: { type: 'string' },
+          parseStatus: { type: 'string' },
+          rowCount: { type: 'integer' },
+          createdAt: { type: 'string' },
+        },
+      },
+      CompareReviewSnapshot: {
+        type: 'object',
+        nullable: true,
+        description: '这一行最近一次的人工结论；没有结论时为 null',
+        properties: {
+          action: { type: 'string', enum: ['confirm_candidate', 'manual_bind', 'reject_all', 'mark_pending', 'ignore_row', 'reopen'] },
+          selectedMaterialId: { type: 'string' },
+          selectedMaterialCode: { type: 'string' },
+          selectedMaterialName: { type: 'string' },
+          comment: { type: 'string' },
+          reviewedAt: { type: 'string' },
+        },
+      },
+      CompareRowSide: {
+        type: 'object',
+        nullable: true,
+        description: '差异一侧的行，连同它此刻的状态与最近一次的人工结论；这一侧没有行时为 null',
+        properties: {
+          rowId: { type: 'string' },
+          rowNo: { type: 'integer' },
+          refdes: { type: 'string' },
+          customerPartNumber: { type: 'string' },
+          manufacturerPN: { type: 'string' },
+          description: { type: 'string' },
+          packageRaw: { type: 'string' },
+          qty: { type: 'number', nullable: true },
+          layer: { type: 'string' },
+          currentStatus: { type: 'string' },
+          review: { $ref: '#/components/schemas/CompareReviewSnapshot' },
+        },
+      },
+      CompareRow: {
+        type: 'object',
+        required: ['rowKey', 'kind'],
+        properties: {
+          rowKey: { type: 'string', description: '取舍时用它指定是哪一行：新版有的行是新版的行，被删除的行是旧版的行' },
+          kind: { type: 'string', enum: ['unchanged', 'refdes_moved', 'changed', 'added', 'removed'] },
+          base: { $ref: '#/components/schemas/CompareRowSide', description: '旧版的行；新增的行没有' },
+          target: { $ref: '#/components/schemas/CompareRowSide', description: '新版的行；被删除的行没有' },
+          changes: {
+            type: 'array',
+            description: '变更与位号移动的行：哪些字段变了',
+            items: {
+              type: 'object',
+              properties: { field: { type: 'string' }, before: { type: 'string' }, after: { type: 'string' } },
+            },
+          },
+          addedRefdes: { type: 'array', items: { type: 'string' }, description: '位号移动的行：新版多出来的位号' },
+          removedRefdes: { type: 'array', items: { type: 'string' }, description: '位号移动的行：新版没有了的位号' },
+          canCarryOver: { type: 'boolean', description: '未变化的行可以直接沿用旧版的结论：旧版有结论、新版这一行还没有' },
+          canCarryOverIfMoved: { type: 'boolean', description: '位号移动的行，给 includeRefdesMoved 时可以一并沿用' },
+        },
+      },
+      CompareReport: {
+        type: 'object',
+        properties: {
+          base: { $ref: '#/components/schemas/CompareVersionRef', description: '旧版' },
+          target: { $ref: '#/components/schemas/CompareVersionRef', description: '新版' },
+          summary: {
+            type: 'object',
+            properties: {
+              baseRowCount: { type: 'integer' },
+              targetRowCount: { type: 'integer' },
+              unchanged: { type: 'integer' },
+              refdesMoved: { type: 'integer' },
+              changed: { type: 'integer' },
+              added: { type: 'integer' },
+              removed: { type: 'integer' },
+              carryEligibleUnchanged: { type: 'integer', description: '可以直接沿用结论的未变化行数' },
+              carryEligibleMoved: { type: 'integer', description: '给 includeRefdesMoved 时可以一并沿用的位号移动行数' },
+            },
+          },
+          rows: { type: 'array', items: { $ref: '#/components/schemas/CompareRow' } },
+          materials: {
+            type: 'object',
+            description: '按物料归组的两版对比：每个物料的用量、位号与换料。summary 是各种物料的条数，entries 每个物料一条',
+            properties: {
+              summary: { type: 'object', additionalProperties: { type: 'integer' } },
+              entries: { type: 'array', items: { type: 'object', additionalProperties: true } },
+            },
+          },
+        },
+      },
+      CompareDecision: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          rowKey: { type: 'string' },
+          rowKind: { type: 'string' },
+          choice: { type: 'string', enum: ['keep', 'accept', 'revert'] },
+          origin: { type: 'string', enum: ['manual', 'carry', 'batch'], description: 'manual 逐行取舍；carry 整批沿用之后补记；batch 批量处理' },
+          comment: { type: 'string' },
+          reviewBatchId: { type: 'string', description: '这一处取舍写出的复核结论的批次号；没有写结论时为空串' },
+          reviewAction: { type: 'string' },
+          createdByName: { type: 'string' },
+          createdAt: { type: 'string' },
+          reverts: { type: 'string', description: '撤销时指向被撤销的那一条取舍；不是撤销时为空串' },
+        },
+      },
+      CompareSession: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          title: { type: 'string' },
+          kind: { type: 'string', enum: ['version', 'conversion', 'files'] },
+          status: { type: 'string', enum: ['open', 'finalized'] },
+          createdAt: { type: 'string' },
+          createdByName: { type: 'string' },
+          finalizedAt: { type: 'string', description: '定稿时间；没有定稿时为空串' },
+          finalizedByName: { type: 'string' },
+          customerId: { type: 'string' },
+          customerName: { type: 'string' },
+          baseBomId: { type: 'string' },
+          targetBomId: { type: 'string' },
+          bomFileId: { type: 'string', description: '转换对比的那一份 BOM；换版对比时为空串' },
+          summary: { type: 'object', additionalProperties: { type: 'integer' }, description: '建立记录时的汇总数字（换版对比：五类差异）' },
+          keys: { type: 'array', items: { type: 'string' }, description: '此刻应定的行（差异的键）' },
+          toDecide: { type: 'integer' },
+          decided: { type: 'integer' },
+          openRows: { type: 'integer', description: '转换对比：此刻这份 BOM 还待定的行数；换版对比时为 0' },
+          stale: { type: 'boolean', description: '记录建立之后行或匹配运行变过：能看，取舍以现在的数据为准' },
+          missing: { type: 'boolean', description: '引用的 BOM 已经不在：只能看' },
+          canDecide: { type: 'boolean' },
+          decisions: { type: 'object', additionalProperties: { $ref: '#/components/schemas/CompareDecision' }, description: '每一行最新的一条取舍，键是行标识' },
+          history: { type: 'array', items: { $ref: '#/components/schemas/CompareDecision' }, description: '全部取舍，新的在前' },
+          files: { type: 'object', nullable: true, description: '两个上传文件的对比记录：保存下来的那一份对比结果；其余记录为 null' },
+        },
+      },
+      SubBomCarryReferences: {
+        type: 'object',
+        description: '沿用结论时被沿用那一行引用的子 BOM 带得怎么样',
+        properties: {
+          carried: {
+            type: 'array',
+            description: '带到新版的引用：新版的行',
+            items: {
+              type: 'object',
+              properties: { rowId: { type: 'string' }, rowNo: { type: 'integer' }, sheet: { type: 'string' }, subBomId: { type: 'string' } },
+            },
+          },
+          notCarried: {
+            type: 'array',
+            description: '没带过去的引用：旧版的行与原因。结论照常沿用，不受影响',
+            items: {
+              type: 'object',
+              properties: {
+                rowId: { type: 'string' },
+                rowNo: { type: 'integer' },
+                sheet: { type: 'string' },
+                subBomId: { type: 'string' },
+                reason: {
+                  type: 'string',
+                  enum: ['noRow', 'ambiguous', 'alreadySet', 'locked', 'missing', 'customer', 'cycle', 'tooDeep', 'other'],
+                  description: 'alreadySet 新版这一行上已经设了别的引用；locked 新版已冻结、已交付或已归档；missing 子 BOM 已不存在；customer 不是同一个客户的 BOM；cycle 带过去会成环；tooDeep 层数会超限',
+                },
+              },
+            },
+          },
+          failed: { type: 'boolean', description: '带引用的那一步出了意外（结论已经沿用好了）：原因记在服务器日志里，引用要在新版上手工设置' },
+        },
+      },
+      CarryOverResult: {
+        type: 'object',
+        properties: {
+          batchId: { type: 'string', description: '这一次沿用写出的复核结论共用的批次号' },
+          baseBomId: { type: 'string' },
+          targetBomId: { type: 'string' },
+          carriedCount: { type: 'integer' },
+          skippedCount: { type: 'integer' },
+          carriedRowIds: { type: 'array', items: { type: 'string' }, description: '沿用到新版的行（新版的行 ID）' },
+          carriedPairs: { type: 'array', items: { type: 'object', properties: { baseRowId: { type: 'string' }, targetRowId: { type: 'string' } } } },
+          openRows: { type: 'integer', description: '沿用之后新版还有多少行待定' },
+          completedAt: { type: 'string', nullable: true },
+          subBomReferences: { $ref: '#/components/schemas/SubBomCarryReferences' },
         },
       },
     },
@@ -1128,6 +1319,280 @@ export const buildOpenApiSpec = (serverUrl?: string) => ({
           '403': failure('缺少 deliveries:write 作用域，或绑定账号（登录账号）没有「BOM：导出」权限点'),
           '404': failure('BOM 不存在或无权访问'),
           '422': failure('请求体不是合法的 JSON，或没有给 bomFileId'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    // 换版对比与取舍（v2.21.0）
+    '/boms/compare': {
+      get: {
+        summary: '换版对比：对比同一客户下的两份 BOM（旧版与新版），标出五类差异与可以沿用结论的行',
+        operationId: 'compareBomVersions',
+        description:
+          '作用域：boms:read（会话鉴权要求 bom.read 权限）。报告与工作台对比页上的是同一份：五类差异（未变化、位号移动、变更、新增、删除），每一行两侧此刻的状态与最近一次人工结论，可以沿用结论的行数，以及按物料归组的汇总。每一行带 rowKey，取舍时用它指定是哪一行。只读，不建对比记录',
+        parameters: [
+          { name: 'baseBomId', in: 'query', required: true, schema: { type: 'string' }, description: '旧版（基准）BOM 的 ID' },
+          { name: 'targetBomId', in: 'query', required: true, schema: { type: 'string' }, description: '新版（目标）BOM 的 ID' },
+        ],
+        responses: {
+          '200': {
+            description: '对比报告',
+            content: { 'application/json': { schema: { type: 'object', properties: { success: { type: 'boolean' }, data: { $ref: '#/components/schemas/CompareReport' } } } } },
+          },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 boms:read 作用域，或绑定账号（登录账号）没有「BOM：查看」权限点'),
+          '404': failure('两份 BOM 里有不存在或无权访问的（格式不对的 ID 也按不存在回）'),
+          '422': failure('没有同时给 baseBomId 与 targetBomId；两份是同一份 BOM；或两份 BOM 不属于同一个客户'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/boms/compare/sessions': {
+      get: {
+        summary: '换版对比的对比记录列表：做过取舍的对比存成记录，按当前调用者的数据范围，新的在前',
+        operationId: 'listCompareSessions',
+        description: '作用域：boms:read（会话鉴权要求 bom.read 权限）。列表里的是每份记录的概要，取舍在 GET /boms/compare/sessions/{id} 里',
+        parameters: [
+          { name: 'page', in: 'query', required: false, schema: { type: 'integer', minimum: 1, default: 1 } },
+          { name: 'limit', in: 'query', required: false, schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } },
+          { name: 'kind', in: 'query', required: false, schema: { type: 'string', enum: ['version', 'conversion', 'files'] }, description: '按种类筛：version 两个版本的换版对比，conversion 一份 BOM 的转换前后，files 两个上传的文件' },
+          { name: 'status', in: 'query', required: false, schema: { type: 'string', enum: ['open', 'finalized'] } },
+          { name: 'baseBomId', in: 'query', required: false, schema: { type: 'string' }, description: '只列这一份 BOM 作为旧版的记录' },
+          { name: 'targetBomId', in: 'query', required: false, schema: { type: 'string' }, description: '只列这一份 BOM 作为新版的记录' },
+        ],
+        responses: {
+          '200': {
+            description: '记录概要的列表与分页',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean' },
+                    data: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        properties: {
+                          id: { type: 'string' },
+                          title: { type: 'string' },
+                          kind: { type: 'string' },
+                          status: { type: 'string' },
+                          createdAt: { type: 'string' },
+                          createdByName: { type: 'string' },
+                          finalizedAt: { type: 'string' },
+                          toDecide: { type: 'integer' },
+                          decided: { type: 'integer' },
+                          customerId: { type: 'string' },
+                          customerName: { type: 'string' },
+                          baseBomId: { type: 'string' },
+                          targetBomId: { type: 'string' },
+                          bomFileId: { type: 'string' },
+                        },
+                      },
+                    },
+                    pagination: { $ref: '#/components/schemas/PaginationMeta' },
+                  },
+                },
+              },
+            },
+          },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 boms:read 作用域，或绑定账号（登录账号）没有「BOM：查看」权限点'),
+          '422': failure('page、limit 不是范围内的整数；kind、status 不是认可的取值；或 baseBomId、targetBomId 的格式不对'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+      post: {
+        summary: '为一对版本建换版对比的记录（已经开始取舍的对比存下来），连此刻的对比报告一起回',
+        operationId: 'createCompareSession',
+        description:
+          '作用域：reviews:write（会话鉴权要求 bom.review 权限）。同一对版本进行中的记录只有一条：已经有了就回那一条，不另建。之后在这份记录上逐行取舍、撤销、定稿',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['baseBomId', 'targetBomId'],
+                properties: { baseBomId: { type: 'string', description: '旧版 BOM 的 ID' }, targetBomId: { type: 'string', description: '新版 BOM 的 ID' } },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description: '记录（新建的或进行中的那一条）与此刻的对比报告',
+            content: {
+              'application/json': {
+                schema: { type: 'object', properties: { success: { type: 'boolean' }, data: { type: 'object', properties: { session: { $ref: '#/components/schemas/CompareSession' }, report: { $ref: '#/components/schemas/CompareReport' } } } } },
+              },
+            },
+          },
+          '400': failure('请求体不是合法的 JSON'),
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 reviews:write 作用域，或绑定账号（登录账号）没有「BOM：人工确认」权限点'),
+          '404': failure('两份 BOM 里有不存在或无权访问的'),
+          '413': failure('请求体超过 64 KB'),
+          '422': failure('请求体不合法（baseBomId 与 targetBomId 必填）；两份是同一份 BOM，或不属于同一个客户'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/boms/compare/sessions/{id}': {
+      get: {
+        summary: '一份对比记录：应定的行、每一行最新的取舍与全部取舍的历史',
+        operationId: 'getCompareSession',
+        description: '作用域：boms:read（会话鉴权要求 bom.read 权限）。换版对比按现在的数据重算、套上保存的取舍；行或匹配运行在记录建立之后变过时 stale 为 true',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          '200': {
+            description: '对比记录',
+            content: { 'application/json': { schema: { type: 'object', properties: { success: { type: 'boolean' }, data: { $ref: '#/components/schemas/CompareSession' } } } } },
+          },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 boms:read 作用域，或绑定账号（登录账号）没有「BOM：查看」权限点'),
+          '404': failure('对比记录不存在或无权访问（格式不对的 ID 也按不存在回）'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/boms/compare/sessions/{id}/decisions': {
+      post: {
+        summary: '一处取舍：保留原始（keep，旧版怎么定、新版这一行就怎么定）或确认更改（accept，新版这一行按新的来）',
+        operationId: 'decideCompareRow',
+        description:
+          '作用域：reviews:write（会话鉴权要求 bom.review 权限）。取舍经人工确认的入口写结论，取舍记录上带着结论的批次号；只追加，改主意是再记一条。保留原始是沿用旧版这一行的结论，旧版这一行引用的子 BOM 也一起带到新版的同一行，带得怎么样放在 data.subBomReferences 里（没有可带的就没有这一项）',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['rowKey', 'choice'],
+                properties: {
+                  rowKey: { type: 'string', description: '对比报告里这一行的 rowKey' },
+                  choice: { type: 'string', enum: ['keep', 'accept'] },
+                  candidateId: { type: 'string', description: '确认更改时可以指定候选；不给就用排第一的候选（并列的、没有候选的回 422）' },
+                  comment: { type: 'string', maxLength: 1000 },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description: '取舍之后这份记录此刻的样子',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: { success: { type: 'boolean' }, data: { allOf: [{ $ref: '#/components/schemas/CompareSession' }], properties: { subBomReferences: { $ref: '#/components/schemas/SubBomCarryReferences' } } } },
+                },
+              },
+            },
+          },
+          '400': failure('请求体不是合法的 JSON'),
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 reviews:write 作用域，或绑定账号（登录账号）没有「BOM：人工确认」权限点'),
+          '404': failure('对比记录不存在或无权访问'),
+          '413': failure('请求体超过 64 KB'),
+          '422': failure('请求体不合法；这一行不需要取舍（未变化的行）或不在应定的行里；记录已定稿；保留原始时旧版这一行还没有结论，或新版这一行已经有了结论；确认更改时没有候选或首选并列'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/boms/compare/sessions/{id}/decisions/{decisionId}': {
+      delete: {
+        summary: '撤销一处取舍：追加一条「撤销」指向被撤销的那一条，不是删记录',
+        operationId: 'revertCompareDecision',
+        description:
+          '作用域：reviews:write（会话鉴权要求 bom.review 权限）。只有这一行最新的一条取舍能撤销。逐行取舍写出的结论只属于这一行时，把这一行的结论一起重新打开；整批沿用之后补记的取舍只撤记录、不动结论（那一批里还有别的行）',
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string' }, description: '对比记录的 ID' },
+          { name: 'decisionId', in: 'path', required: true, schema: { type: 'string' }, description: '要撤销的那一条取舍的 ID' },
+        ],
+        responses: {
+          '200': {
+            description: '撤销之后这份记录此刻的样子',
+            content: { 'application/json': { schema: { type: 'object', properties: { success: { type: 'boolean' }, data: { $ref: '#/components/schemas/CompareSession' } } } } },
+          },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 reviews:write 作用域，或绑定账号（登录账号）没有「BOM：人工确认」权限点'),
+          '404': failure('对比记录不存在或无权访问；或这条取舍不在这份记录里、本身是撤销'),
+          '422': failure('记录已定稿；或这一处之后已经有了新的取舍，不能撤销这一条'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/boms/compare/sessions/{id}/finalize': {
+      post: {
+        summary: '定稿一份对比记录：应定的都定了才成，定稿之后不再改动',
+        operationId: 'finalizeCompareSession',
+        description: '作用域：reviews:write（会话鉴权要求 bom.review 权限）。没有请求体',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          '200': {
+            description: '定稿后的记录',
+            content: { 'application/json': { schema: { type: 'object', properties: { success: { type: 'boolean' }, data: { $ref: '#/components/schemas/CompareSession' } } } } },
+          },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 reviews:write 作用域，或绑定账号（登录账号）没有「BOM：人工确认」权限点'),
+          '404': failure('对比记录不存在或无权访问'),
+          '422': failure('还有没定的行（文案里带着还差几处）；记录已经定稿'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/boms/{id}/carry-over': {
+      post: {
+        summary: '整批沿用旧版的人工结论到新版：未变化的行逐行沿用，引用的子 BOM 一起带过去，并记进对比记录',
+        operationId: 'carryOverBomReviews',
+        description:
+          '作用域：reviews:write（会话鉴权要求 bom.review 权限）。{id} 是新版。未变化的行（旧版有结论、新版这一行还没有）逐行沿用，同一次沿用的结论共用一个批次号；带不过去的行只计数、不沿用。沿用的行同时记进这一对版本的对比记录（没有就建）；记录建不成或记不上不影响已经沿用好的结论，这时 session 是 null',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' }, description: '新版 BOM 的 ID' }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['baseBomId'],
+                properties: {
+                  baseBomId: { type: 'string', description: '旧版 BOM 的 ID' },
+                  includeRefdesMoved: { type: 'boolean', description: '位号移动的行（旧版有结论、新版还没有）要不要一并沿用，默认 false' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description: '沿用结果与这一对版本的对比记录',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: { success: { type: 'boolean' }, data: { type: 'object', properties: { carryOver: { $ref: '#/components/schemas/CarryOverResult' }, session: { $ref: '#/components/schemas/CompareSession', nullable: true } } } },
+                },
+              },
+            },
+          },
+          '400': failure('请求体不是合法的 JSON'),
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 reviews:write 作用域，或绑定账号（登录账号）没有「BOM：人工确认」权限点'),
+          '404': failure('旧版或新版 BOM 不存在或无权访问'),
+          '413': failure('请求体超过 64 KB'),
+          '422': failure('请求体不合法（baseBomId 必填）；两份是同一份 BOM，或不属于同一个客户；新版还没有匹配运行，或正在解析、匹配中'),
           '429': RATE_LIMITED,
           '500': INTERNAL_ERROR,
         },

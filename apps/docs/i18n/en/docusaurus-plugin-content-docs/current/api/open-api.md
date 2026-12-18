@@ -69,13 +69,14 @@ Pick at least one scope when issuing a key. A scope corresponds to a permission 
 
 | Scope | Permission point | Endpoints it allows |
 | --- | --- | --- |
-| `boms:read` | BOM: view | Read the BOM list and details, export results, read jobs and usage; synchronous conversion with `persist: false`; the Odoo ECO diff |
+| `boms:read` | BOM: view | Read the BOM list and details, export results, read jobs and usage; synchronous conversion with `persist: false`; the Odoo ECO diff; the version compare and the list and details of compare records |
 | `boms:write` | BOM: upload and convert | Asynchronous conversion (JSON and Odoo), Excel import; synchronous conversion with `persist: true` |
 | `materials:read` | Materials: view | Search materials, batch matching |
 | `materials:write` | Materials: edit | (Reserved) no endpoint requires only this today |
 | `deliveries:read` | BOM: view | Read the delivery ledger |
 | `deliveries:write` | BOM: export | Create delivery packages; every call that writes BOM content out of AutoBOM: sync-all, Odoo push, `pushBack`, Jira issues, Confluence pages, retry of the automatic sync |
 | `reports:read` | BOM: view | The operations report |
+| `reviews:write` | BOM: manual review | Carrying the baseline's review decisions over in the version compare, creating compare records, deciding, reverting and finalizing (since v2.21.0) |
 | `webhooks:manage` | Roles: manage | (Reserved) no endpoint requires only this today |
 | any scope | — | `GET /api/v1/usage`, `GET /api/v1/usage/export` |
 
@@ -113,6 +114,9 @@ Retrying after a network timeout is normal, so every endpoint that creates data 
 | `POST /integrations/odoo/push` | The traceability ledger of this connection for this BOM | `200`, `action: updated` (updated in place, nothing created) |
 | `POST /integrations/jira/issues` | Whether an open issue exists for this BOM on this connection | `200`, `action: updated` (`201`, `action: created` when the remote issue is closed) |
 | `POST /integrations/confluence/publish` | Whether a page was published for this BOM on this connection | `200`, `action: updated` (page version incremented) |
+| `POST /boms/compare/sessions` | One open record per pair of versions | `200`, the open record is returned and nothing is created |
+| `POST /boms/{id}/carry-over` | Rows of the target that already have a decision are skipped | `200`; on a replay `carriedCount` counts only the rows not carried over yet, decisions are not written twice |
+| `POST /boms/compare/sessions/{id}/decisions` | Append-only: deciding the same row the same way again only records one more entry, decisions are not written twice | `200` |
 
 A few points to keep in mind:
 
@@ -130,7 +134,8 @@ A few points to keep in mind:
 | Request body of the asynchronous endpoints | 50 MB (environment variable `BOM_UPLOAD_MAX_BYTES`) | `413` |
 | File of the Excel upload `POST /boms/import` | 50 MB (same variable); `.xlsx` and `.xlsm` only | `413` / `422` |
 | Batch matching `POST /materials/match` | 100 items per call | `413` |
-| `limit` of list endpoints | 100 for `/boms` and `/materials`; 200 for `/boms/{id}` and `/deliveries` | Clamped to the maximum, no error |
+| Request body of the three version-compare endpoints that take one (create a compare record, decide, carry over) | 64 KB | `413` |
+| `limit` of list endpoints | 100 for `/boms` and `/materials`; 200 for `/boms/{id}` and `/deliveries`; 100 for `/boms/compare/sessions` | Clamped to the maximum, no error; above 100 on `/boms/compare/sessions` answers `422` |
 
 The synchronous conversion endpoint has no separate body limit, but the 500-row ceiling bounds it.
 
@@ -159,13 +164,13 @@ Every endpoint returns errors in the same shape:
 
 | Status | When | What to do |
 | --- | --- | --- |
-| 400 | The body of an asynchronous endpoint or of "retry the automatic sync" is not valid JSON; a business precondition is not met | Fix the request; do not retry. When a synchronous endpoint cannot read the body as JSON it answers 422 "invalid parameters" |
+| 400 | The body of an asynchronous endpoint, of "retry the automatic sync" or of the three version-compare endpoints that take a body is not valid JSON; a business precondition is not met | Fix the request; do not retry. When a synchronous endpoint cannot read the body as JSON it answers 422 "invalid parameters" |
 | 401 | Authentication failed, see [above](#auth-errors); when pushing or writing back to Odoo it can also mean Odoo refused the connection's credentials | Check the key; revoke it if it leaked |
 | 403 | A scope is missing, the account lacks a permission point, or the customer is out of scope; when creating a delivery package, the customer requires four-eyes approval before delivery and the BOM has not passed it | Add the scope or permission as the message says; do not retry |
 | 404 | The customer, BOM, job or connection does not exist; **also 404 when you may not access it** (it does not reveal whether the resource exists) | Check the ID and the customer scope |
 | 409 | Another background job is running on this BOM (only when retrying the automatic sync, after a 15-second wait for the lock) | Retry later |
 | 413 | Rows, items or size over the limit | Split the request or use an asynchronous endpoint |
-| 422 | Validation failed (`details` has the per-field errors); a referenced conversion profile, matching profile, export template or project does not exist or is unavailable; the connection is disabled or of the wrong type; the Excel import's body is not a form, lacks a field or has the wrong file extension; the `status` of the BOM list is not a parse status; the synchronous Odoo conversion sets `pushBack` without a `connectionId` | Fix the request; `details` has the per-field errors |
+| 422 | Validation failed (`details` has the per-field errors); a referenced conversion profile, matching profile, export template or project does not exist or is unavailable; the connection is disabled or of the wrong type; the Excel import's body is not a form, lacks a field or has the wrong file extension; the `status` of the BOM list is not a parse status; the synchronous Odoo conversion sets `pushBack` without a `connectionId`; a precondition of the version compare or of a decision is not met (the two BOMs are not of the same customer, the row needs no decision, the record is finalized, a record with undecided rows cannot be finalized, the baseline row has no decision when keeping the baseline) | Fix the request; `details` has the per-field errors |
 | 429 | Per-minute rate limit (`code: rate_limited`) or the daily quota is exhausted (`code: quota_exceeded`) | Rate limit: wait for `Retry-After`, then retry. Quota: wait for the next day or ask an administrator to raise it |
 | 502 | The external system (Odoo / Jira / Confluence) call failed, or the system did not answer (name not resolvable, connection refused, timeout); `code: upstream_error` | The reason is in `message`: check that system and the connection settings; safe to retry later (these endpoints are idempotent) |
 | 500 | Any other unexpected failure; `code: internal_error` | `message` is a generic text carrying the tracking ID `requestId` (the `x-request-id` response header holds the same value); the internal server-side reason is not returned. Contact the administrator with the tracking ID; on the ops dashboard the administrator finds which API failed, when and why from it; retrying a creating endpoint with an idempotency key is safe |
@@ -205,6 +210,14 @@ The `502` and `500` bodies also carry a `code` (`upstream_error`, `internal_erro
 | `GET /boms` | `boms:read` | 200 | 401, 403, 422, 429, 500 | BOM list |
 | `GET /boms/{id}` | `boms:read` | 200 | 401, 403, 404, 429, 500 | BOM details with paged rows |
 | `GET /boms/{id}/export` | `boms:read` | 200 | 401, 403, 404, 429, 500 | Export the standardized result |
+| `GET /boms/compare` | `boms:read` | 200 | 401, 403, 404, 422, 429, 500 | Version compare: the five kinds of differences and the rows whose decisions can be carried over |
+| `GET /boms/compare/sessions` | `boms:read` | 200 | 401, 403, 422, 429, 500 | List of compare records |
+| `POST /boms/compare/sessions` | `reviews:write` | 200 | 400, 401, 403, 404, 413, 422, 429, 500 | Create a compare record (the open one is returned when it already exists) |
+| `GET /boms/compare/sessions/{id}` | `boms:read` | 200 | 401, 403, 404, 429, 500 | One compare record |
+| `POST /boms/compare/sessions/{id}/decisions` | `reviews:write` | 200 | 400, 401, 403, 404, 413, 422, 429, 500 | Decide one row |
+| `DELETE /boms/compare/sessions/{id}/decisions/{decisionId}` | `reviews:write` | 200 | 401, 403, 404, 422, 429, 500 | Revert one decision |
+| `POST /boms/compare/sessions/{id}/finalize` | `reviews:write` | 200 | 401, 403, 404, 422, 429, 500 | Finalize a compare record |
+| `POST /boms/{id}/carry-over` | `reviews:write` | 200 | 400, 401, 403, 404, 413, 422, 429, 500 | Carry the baseline's review decisions over in bulk |
 | `GET /materials` | `materials:read` | 200 | 401, 403, 429, 500 | Search materials |
 | `POST /materials/match` | `materials:read` | 200 | 401, 403, 413, 422, 429, 500 | Batch matching |
 | `GET /deliveries` | `deliveries:read` | 200 | 401, 403, 429, 500 | Delivery ledger |
@@ -334,6 +347,71 @@ The query parameter `format`:
 | `odoo_csv` | A CSV file (UTF-8 with BOM, importable into Odoo) | Importing into Odoo by hand |
 
 Each `json` line: the input fields, `externalLineId` (only when it was given), `matched`, `materialCode`, `normalizedName`, `manufacturer`, `resolvedManufacturerPN`, `resolvedPackage`, `category`, `lifecycleStatus`, `score`, `confidence`, `unmatchedReason`. A row's decision takes the manual review first (confirmed candidate, manual binding), otherwise the top candidate of the latest matching run; `score` 90 and above is `high`, 75 and above `medium`, else `low`.
+
+## Version compare and decisions {#compare}
+
+Compare two revisions of a BOM of the same customer (baseline and target), then bring the baseline's manual review decisions over to the target: carry the unchanged rows over in bulk, decide the remaining differing rows one by one, and keep the decisions as a compare record. The workbench's [version compare](/api/bom#version-compare) and [compare records](/api/bom#compare-sessions) pages run on the same services; this is the entry point for scripts and integrating systems (since v2.21.0). Reading needs `boms:read`; carrying over, creating records, deciding, reverting and finalizing need `reviews:write`. Comparing two uploaded files, the Excel export of a compare and reverting a whole review batch have no open API.
+
+The usual order of calls:
+
+1. `GET /boms/compare` returns the report; note each row's `rowKey`.
+2. `POST /boms/{id}/carry-over` carries the decisions of the unchanged rows (baseline has a decision, the target row does not yet) over to the target; the same call creates the compare record for this pair of versions.
+3. The differing rows in the report (added, changed, refdes moved, removed) are decided one by one with `POST /boms/compare/sessions/{id}/decisions`.
+4. Once every row is decided, `POST /boms/compare/sessions/{id}/finalize` finalizes the record.
+
+### `GET /boms/compare`: version compare {#compare-versions}
+
+Query parameters `baseBomId` (baseline) and `targetBomId` (target); the two BOMs must belong to the same customer. Read-only, no compare record is created. `data`:
+
+- `base`, `target`: summaries of the two BOMs (`id`, `versionLabel`, `customerId`, `customerName`, `projectId`, `projectName`, `parseStatus`, `rowCount`, `createdAt`).
+- `summary`: `baseRowCount`, `targetRowCount`, `unchanged`, `refdesMoved`, `changed`, `added`, `removed`, `carryEligibleUnchanged` (unchanged rows whose decisions can be carried over directly) and `carryEligibleMoved` (refdes-moved rows that can be carried over too when `includeRefdesMoved` is given).
+- `rows[]`: one entry per difference. `rowKey` is what identifies "which row" when deciding later — the target row ID for rows the target has, the baseline row ID for removed rows; `kind` is one of `unchanged`, `refdes_moved`, `changed`, `added`, `removed`; `base` and `target` are the row on each side (`null` when that side has no row), each with `rowId`, `rowNo`, `refdes`, `customerPartNumber`, `manufacturerPN`, `description`, `packageRaw`, `qty`, `layer`, its current `currentStatus` and its latest manual decision `review` (`action`, the selected material, the comment, the time; `null` when there is no decision); `changes[]` lists the fields that changed (`field`, `before`, `after`), `addedRefdes` and `removedRefdes` the designators a refdes-moved row gained or lost; `canCarryOver` and `canCarryOverIfMoved` say whether the decision of this row can be carried over.
+- `materials`: the per-material comparison of the two revisions (`summary` holds the counts per kind of material, `entries` has one entry per material: quantities, designators and swaps across the two revisions).
+
+### `POST /boms/{id}/carry-over`: carry the baseline's decisions over in bulk {#carry-over}
+
+`{id}` in the path is the target. Body `{ "baseBomId": "…", "includeRefdesMoved": false }`: without `includeRefdesMoved` only the unchanged rows are carried over; with `true` the refdes-moved rows are carried over as well (baseline has a decision, target does not yet).
+
+Among the unchanged rows, each row where the baseline has a decision and the target row does not yet is carried over; the decisions written by one carry-over share one review batch (`batchId`). Rows that cannot be carried over are only counted, not carried. A sub-BOM referenced by the baseline row is brought over to the same row of the target: every reference is checked again before it is written (the sub-BOM exists, same customer, no cycle, depth within the limit), and a reference already set on the target row is not overwritten. The carried rows are also recorded in the compare record of this pair of versions (created when there is none; when the record cannot be written the decisions already carried over are unaffected).
+
+Response `data`: `carryOver` (`batchId`, `baseBomId`, `targetBomId`, `carriedCount`, `skippedCount`, `carriedRowIds`, `carriedPairs`, `openRows`, `completedAt`, `subBomReferences`) and `session` (the compare record of this pair of versions, described under creating a compare record below; `null` when it could not be created). `subBomReferences`: `carried[]` are the references brought over to the target (target rows), `notCarried[]` those not brought over (baseline rows with a `reason`: `alreadySet` the target row already references another sub-BOM, `locked` the target is frozen, delivered or archived, `missing` the sub-BOM no longer exists, `customer` a sub-BOM of another customer, `cycle` bringing it over would create a cycle, `tooDeep` the depth limit would be exceeded); `failed` being `true` means the step that brings the references over failed unexpectedly — the decisions were carried over all the same, set the references on the target by hand; the reason is in the server log.
+
+The answer is 422 when the target has no matching run yet or is being parsed or matched.
+
+### `GET /boms/compare/sessions`: list of compare records {#list-compare-sessions}
+
+Query parameters: `page` (default 1), `limit` (default 20, at most 100), `kind` (`version`, `conversion`, `files`), `status` (`open`, `finalized`), `baseBomId`, `targetBomId` (only the records with this BOM as baseline or as target). Newest first; only records within the caller's data scope. Each item of `data[]`: `id`, `title`, `kind`, `status`, `createdAt`, `createdByName`, `finalizedAt`, `toDecide`, `decided`, `customerId`, `customerName`, `baseBomId`, `targetBomId`, `bomFileId`; plus `pagination`.
+
+### `POST /boms/compare/sessions`: create a compare record {#create-compare-session}
+
+Body `{ "baseBomId": "…", "targetBomId": "…" }`. There is only one open record per pair of versions: when it exists, that one is returned and nothing is created. Response `data`: `session` (the record) and `report` (the compare report at this moment, rows carrying `rowKey`, the same as `GET /boms/compare`).
+
+`session`: `id`, `title`, `kind`, `status` (`open` / `finalized`), `createdAt`, `createdByName`, `finalizedAt`, `finalizedByName`, `customerId`, `customerName`, `baseBomId`, `targetBomId`, `bomFileId`, `summary` (the counts when the record was created), `keys` (the rows to decide at this moment), `toDecide`, `decided`, `openRows`, `stale` (rows or the matching run changed after the record was created), `missing` (a referenced BOM no longer exists, view only), `canDecide`, `decisions` (the latest decision of each row, keyed by row key) and `history` (every decision, newest first). Each decision: `id`, `rowKey`, `rowKind`, `choice` (`keep` / `accept` / `revert`), `origin` (`manual` decided row by row, `carry` recorded after a bulk carry-over, `batch` batch handling), `comment`, `reviewBatchId` and `reviewAction` (the review decision this entry wrote; empty strings when none was written), `createdByName`, `createdAt`, `reverts` (the decision being reverted, on a revert).
+
+### `GET /boms/compare/sessions/{id}`: one compare record {#get-compare-session}
+
+A version compare is recomputed on the current data with the saved decisions applied; when rows or the matching run changed after the record was created, `stale` is `true` (it can be viewed; decisions follow the current data). 404 when the record does not exist or may not be accessed.
+
+### `POST /boms/compare/sessions/{id}/decisions`: decide one row {#compare-decision}
+
+Body `{ "rowKey": "…", "choice": "keep", "comment": "…" }` (`comment` at most 1000 characters). What a decision does to the row of the report:
+
+| This row | `keep` (keep the baseline) | `accept` (accept the change) |
+| --- | --- | --- |
+| Unchanged | Needs no decision (422) | Needs no decision (422) |
+| Refdes moved, changed | Carries the baseline decision of this row over; a sub-BOM referenced by the baseline row is brought over too | The target row follows the new revision: when it already has a manual decision only one entry is recorded; otherwise its top-ranked candidate is confirmed (pass `candidateId` to choose; 422 when the top is tied or there is no candidate) |
+| Added | The row is dropped from the target (treated as ignored) | Same as above |
+| Removed | Only records one entry | Only records one entry |
+
+Decisions are written through the same entry point as manual review (the same thing as deciding on the review page, visible in the audit log), and the record keeps the review batch ID of the decision written; entries are only appended — changing your mind is another entry. Response `data` is the record as it is after the decision; when "keep the baseline" carried the baseline decision over and the baseline row referenced a sub-BOM, `subBomReferences` is included as well (the same as in the bulk carry-over).
+
+### `DELETE /boms/compare/sessions/{id}/decisions/{decisionId}`: revert one decision {#compare-revert}
+
+This does not delete anything: a "revert" entry is appended that points at the reverted one. Only the latest decision of a row can be reverted (422 when a newer decision exists), and nothing can be reverted on a finalized record. When the review decision written by the row-by-row decision belongs to this row only, that row is reopened as well; entries recorded after a bulk carry-over only remove the record entries and leave the decisions alone (the batch still holds other rows). Response `data` is the record as it is after the revert.
+
+### `POST /boms/compare/sessions/{id}/finalize`: finalize {#compare-finalize}
+
+No request body. Succeeds only once every row that needs a decision is decided; otherwise 422 (the message says how many are left). A finalized record is never changed again, and the same pair of versions can be recorded again.
 
 ## Materials {#materials}
 
@@ -482,6 +560,7 @@ The repository ships two dependency-free SDKs that wrap every endpoint above: Py
 | `eco_diff` | `ecoDiff` | `POST /integrations/odoo/eco-diff` |
 | `create_jira_issue`, `publish_to_confluence` | `createJiraIssue`, `publishToConfluence` | Jira and Confluence |
 | `get_usage`, `export_usage` | `getUsage`, `exportUsage` | usage |
+| `compare_bom_versions`, `carry_over_reviews`, `list_compare_sessions`, `create_compare_session`, `get_compare_session`, `decide_compare_row`, `revert_compare_decision`, `finalize_compare_session` | `compareBomVersions`, `carryOverReviews`, `listCompareSessions`, `createCompareSession`, `getCompareSession`, `decideCompareRow`, `revertCompareDecision`, `finalizeCompareSession` | the [version compare and decisions](#compare) (since v2.21.0) |
 | `openapi` | `openapi` | `GET /openapi.json` |
 
 What the SDKs do for you:

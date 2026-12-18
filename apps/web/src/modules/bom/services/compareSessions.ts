@@ -18,11 +18,12 @@ import { PublicError } from '@/lib/utils/errors'
 import { getObjectBuffer, putObject } from '@/lib/storage/objectStorage'
 import { ensureStoredFileRecord } from '@/lib/storage/storedFiles'
 import { recordAudit } from '@/modules/platform'
-import { carryOverReviews, decideRow, undoBatch } from '@/modules/review'
+import { decideRow, undoBatch } from '@/modules/review'
 
 import { canSeeCompareRecord } from '../collections/CompareSessions'
 import { compareFileMeta, createCompareFilesWorkbook, parseCompareFile, type CompareFileMeta, type CompareFileParse } from './fileCompare'
 import { compareBomVersions, type BomCompareReport, type VersionReviewSnapshot } from './versionDiff'
+import { carryOverVersionReviews, hasCarryReferences, type CarryOverWithReferencesResult, type VersionCarryReferences } from './versionCarry'
 
 export const COMPARE_KINDS = ['version', 'conversion', 'files'] as const
 export type CompareKind = (typeof COMPARE_KINDS)[number]
@@ -554,16 +555,25 @@ export type CompareSessionListItem = Pick<
 >
 
 export const COMPARE_SESSIONS_PAGE_SIZE = 20
+// 开放接口的列表接口可以自己定每页多少条（页面固定 20）
+export const COMPARE_SESSIONS_MAX_PAGE_SIZE = 100
 export const listCompareSessions = async (
   payload: Payload,
-  input: { user: Actor; page?: number; kind?: string; status?: string },
-): Promise<{ docs: CompareSessionListItem[]; page: number; totalPages: number; totalDocs: number; kind: string; status: string }> => {
+  input: { user: Actor; page?: number; kind?: string; status?: string; limit?: number; baseBomId?: string; targetBomId?: string },
+): Promise<{ docs: CompareSessionListItem[]; page: number; totalPages: number; totalDocs: number; kind: string; status: string; limit: number }> => {
   assertSignedIn(input.user)
   const kind = (COMPARE_KINDS as readonly string[]).includes(input.kind || '') ? String(input.kind) : ''
   const status = (COMPARE_STATUSES as readonly string[]).includes(input.status || '') ? String(input.status) : ''
+  // 按哪一对版本筛（开放接口用）：给了就只列这一对版本的记录，定稿的也在内
+  const baseBomId = String(input.baseBomId || '').trim()
+  const targetBomId = String(input.targetBomId || '').trim()
+  const asked = Math.floor(Number(input.limit))
+  const limit = Number.isFinite(asked) && asked > 0 ? Math.min(COMPARE_SESSIONS_MAX_PAGE_SIZE, Math.max(1, asked)) : COMPARE_SESSIONS_PAGE_SIZE
   const conditions: Where[] = []
   if (kind) conditions.push({ kind: { equals: kind } })
   if (status) conditions.push({ status: { equals: status } })
+  if (baseBomId) conditions.push({ baseBom: { equals: baseBomId } })
+  if (targetBomId) conditions.push({ targetBom: { equals: targetBomId } })
   const where: Where | undefined = conditions.length === 0 ? undefined : conditions.length === 1 ? conditions[0] : { and: conditions }
   const result = await payload.find({
     collection: 'compare-sessions',
@@ -571,7 +581,7 @@ export const listCompareSessions = async (
     user: input.user,
     overrideAccess: false,
     sort: '-createdAt',
-    limit: COMPARE_SESSIONS_PAGE_SIZE,
+    limit,
     page: Math.max(1, input.page || 1),
     depth: 1,
   })
@@ -603,6 +613,7 @@ export const listCompareSessions = async (
     totalDocs: result.totalDocs,
     kind,
     status,
+    limit,
   }
 }
 
@@ -647,7 +658,7 @@ const decideVersionRow = async (
   payload: Payload,
   session: RawSession,
   input: { rowKey: string; choice: CompareDecisionChoice; candidateId?: string; comment?: string; user: Actor },
-): Promise<{ effect: Effect; keys: string[] }> => {
+): Promise<{ effect: Effect; keys: string[]; references?: VersionCarryReferences }> => {
   const baseBomId = relationId(session.baseBom)
   const targetBomId = relationId(session.targetBom)
   const report = await compareBomVersions(payload, { baseBomId, targetBomId, user: input.user })
@@ -678,10 +689,13 @@ const decideVersionRow = async (
   if (!hasDecision(row.base?.review)) throw new PublicError(BASE_UNDECIDED, 422)
   if (hasDecision(row.target?.review)) throw new PublicError(TARGET_DECIDED, 422)
   // 只沿用这一行：差异类型是变更或位号移动（整批沿用只认未变化的行）
-  const result = await carryOverReviews(payload, { baseBomId, targetBomId, user: input.user, rowIds: [targetRowId], includeRefdesMoved: true, kinds: [row.kind] })
+  // 这一行在旧版上引用的子 BOM 一起带过来（清单第 192 节）；带不过去只记在结果里，不算这一处取舍失败
+  const result = await carryOverVersionReviews(payload, { baseBomId, targetBomId, user: input.user, rowIds: [targetRowId], includeRefdesMoved: true, kinds: [row.kind] })
   // 走到这里前置条件都查过了，没沿用成只可能是旧版确认的物料在新版的候选里对不上（见沿用服务），或刚被别人定了
   if (result.carriedCount === 0) throw new PublicError(CARRY_FAILED, 422)
-  return { effect: { ...none, reviewBatchId: result.batchId, reviewAction: row.base?.review?.action ?? '' }, keys }
+  // 带得怎么样（真带了、有没带过去的、或出了意外）才回给页面提一句；没什么可带的就不提
+  const references = hasCarryReferences(result.subBomReferences) ? result.subBomReferences : undefined
+  return { effect: { ...none, reviewBatchId: result.batchId, reviewAction: row.base?.review?.action ?? '' }, keys, references }
 }
 
 // 转换对比里一行的取舍：确认更改 = 确认候选（替代），保留原始 = 驳回全部候选（保留原厂）。
@@ -711,10 +725,14 @@ const decideConversionRow = async (
   return { ...none, rowKind: top.candidateId ? 'pending' : 'unmatched', reviewBatchId: result.batchId, reviewAction: 'reject_all' }
 }
 
+// 一处取舍之后回给页面的记录。换版对比的「保留原始」是沿用旧版这一行的结论：旧版这一行引用的子 BOM 也一起带过来，
+// 带得怎么样（真带了、有没带过去的、或出了意外）放在 subBomReferences 里；没有可带的就没有这一项
+export type DecideCompareRowResult = CompareSessionView & { subBomReferences?: VersionCarryReferences }
+
 export const decideCompareRow = async (
   payload: Payload,
   input: { sessionId: string; rowKey: string; choice: CompareDecisionChoice; candidateId?: string; comment?: string; user: Actor },
-): Promise<CompareSessionView> => {
+): Promise<DecideCompareRowResult> => {
   const session = await loadSession(payload, input.sessionId, input.user)
   assertCanDecide(session.kind, input.user)
   assertOpen(session)
@@ -724,10 +742,12 @@ export const decideCompareRow = async (
   let effect: Effect
   // 换版对比找这一行时已经把两份 BOM 对比过了：此刻应定的行顺手带下来，回给页面时不再重算
   let live: Live | undefined
+  let references: VersionCarryReferences | undefined
   if (session.kind === 'version') {
     const outcome = await decideVersionRow(payload, session, detail)
     effect = outcome.effect
     live = { keys: outcome.keys }
+    references = outcome.references
   } else if (session.kind === 'conversion') effect = await decideConversionRow(payload, session, detail)
   else {
     const entries = (asRecord(session.snapshot).diff as unknown as { entries?: BomDiffResult['entries'] } | undefined)?.entries ?? []
@@ -745,7 +765,8 @@ export const decideCompareRow = async (
     targetId: String(session.id),
     afterData: { rowKey, rowKind: recorded.rowKind, choice: input.choice, reviewBatchId: recorded.reviewBatchId, reviewAction: recorded.reviewAction, decisionId: String(created.id) },
   })
-  return settle(payload, session, input.user, live)
+  const view = await settle(payload, session, input.user, live)
+  return references ? { ...view, subBomReferences: references } : view
 }
 
 // 只记录、不写结论的一批取舍：整批沿用之后补记（沿用服务已经把结论写好）、转换页的批量处理、两个文件里「其余全部按一侧处理」。
@@ -898,6 +919,36 @@ export const finalizeCompareSession = async (payload: Payload, input: { sessionI
   })
   // 定稿只改了状态，应定的行没变：回给页面的那一份按更新后的记录出，不再重算
   return buildView(payload, updated as unknown as RawSession, input.user, live)
+}
+
+// 整批沿用旧版的结论，并把沿用的行记进这一对版本的对比记录（清单第 192 节，开放接口用）。
+// 页面是分三步做的（先建记录、沿用、再补记），这里一次做完：沿用之后才建记录，沿用没成就不会留下一条空记录；
+// 记录建不成或补记不上不影响已经沿用好的结论，这时 session 是 null
+export const carryOverWithRecord = async (
+  payload: Payload,
+  input: { baseBomId: string; targetBomId: string; includeRefdesMoved?: boolean; user: Actor },
+): Promise<{ carryOver: CarryOverWithReferencesResult; session: CompareSessionView | null }> => {
+  // 登录、权限点与客户范围的守卫在复核模块的沿用服务里（401 / 403 / 404）
+  const carryOver = await carryOverVersionReviews(payload, {
+    baseBomId: input.baseBomId,
+    targetBomId: input.targetBomId,
+    includeRefdesMoved: input.includeRefdesMoved,
+    user: input.user,
+  })
+  const record = await openVersionSession(payload, { baseBomId: input.baseBomId, targetBomId: input.targetBomId, user: input.user, create: true }).catch(() => null)
+  if (!record?.session) return { carryOver, session: null }
+  const created: CompareSessionView = record.session
+  if (carryOver.carriedRowIds.length === 0) return { carryOver, session: created }
+  // 与页面补记的一样：保留原始、整批沿用之后补记，带着这一次沿用的批次号
+  const session = await recordCompareDecisions(payload, {
+    sessionId: String(created.id),
+    rowKeys: carryOver.carriedRowIds,
+    choice: 'keep',
+    origin: 'carry',
+    reviewBatchId: carryOver.batchId,
+    user: input.user,
+  }).catch(() => created)
+  return { carryOver, session }
 }
 
 // 两个上传文件的对比记录导出合并结果：从对象存储取回两个文件，按保存下来的取舍合并

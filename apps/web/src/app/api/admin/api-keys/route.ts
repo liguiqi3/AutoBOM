@@ -22,6 +22,7 @@ const createKeySchema = z.object({
         'deliveries:write',
         'reports:read',
         'webhooks:manage',
+        'reviews:write',
       ]),
     )
     .min(1),

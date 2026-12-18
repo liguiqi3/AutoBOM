@@ -40,7 +40,7 @@ Three entry points; the link only groups and filters, it changes nothing in conv
 2. Set or change it **during triage**, see [Review queue › Claim, release, assign, triage](/user-guide/review-queue#actions).
 3. The `projectId` field of the asynchronous JSON conversion endpoint, see the [Open API usage specification](/api/open-api#convert-async).
 
-The upload page also has "carry decisions over on upload": once matching finishes, the decisions of the unchanged rows are carried over from the newest completed BOM of **this project** (needs the "BOM: manual review" permission point; the switch can be turned off for the whole system).
+The upload page also has automatic carry-over (the check box reads "Automatically carry over human review decisions from the previous BOM in this project for unchanged rows"): once matching finishes, the decisions of the unchanged rows are carried over from the newest completed BOM of **this project** (needs the "BOM: manual review" permission point; the switch can be turned off for the whole system).
 
 ## Customer preferences {#preferences}
 

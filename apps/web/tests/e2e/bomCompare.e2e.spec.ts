@@ -4,6 +4,7 @@ import ExcelJS from 'exceljs'
 import { getPayload } from 'payload'
 
 import config from '@/payload.config'
+import { getDbPool } from '@/lib/db/pool'
 import { deleteObject } from '@/lib/storage/objectStorage'
 import { seedComparePair } from '../helpers/seedComparePair'
 import { login } from '../helpers/login'
@@ -22,6 +23,8 @@ test.describe('BOM version compare & carry-over', () => {
   const marker = `e2e-cmp-${Date.now().toString(36)}`
   // 另一个能登录的账号：拿着别人的任务号也查不到
   const otherUser = { id: '', email: `e2e-cmp-other-${Date.now().toString(36)}@autobom.local` }
+  // 清单第 192 节：旧版 R1 引用着一份子 BOM，沿用结论时引用要一起带到新版的同一行
+  const sub = { bomId: '', storedId: '' }
 
   test.beforeAll(async ({ browser }) => {
     await seedTestUser()
@@ -38,6 +41,21 @@ test.describe('BOM version compare & carry-over', () => {
     })
     otherUser.id = String(other.id)
 
+    const subStored = await payload.create({
+      collection: 'stored-files',
+      data: { filename: `${marker}-sub.xlsx`, originalFilename: `${marker}-sub.xlsx`, size: 128, sha256: `${marker}-sub`, storageKey: `int/${marker}-sub.xlsx`, bucket: 'autobom', sourceType: 'bom' },
+      overrideAccess: true,
+    })
+    sub.storedId = String(subStored.id)
+    const subBom = await payload.create({
+      collection: 'bom-files',
+      data: { file: subStored.id, customer: seeded.seed.customerId, versionLabel: `${marker}-sub.xlsx`, hash: `${marker}-sub`, parseStatus: 'completed', rowCount: 0 },
+      overrideAccess: true,
+    })
+    sub.bomId = String(subBom.id)
+    const baseR1 = await payload.find({ collection: 'bom-rows', where: { and: [{ bomFile: { equals: baseBomId } }, { refdes: { equals: 'R1' } }] }, limit: 1, depth: 0, overrideAccess: true })
+    await payload.update({ collection: 'bom-rows', id: baseR1.docs[0].id, data: { subBom: subBom.id }, overrideAccess: true })
+
     const context = await browser.newContext()
     page = await context.newPage()
     await login({ page, user: testUser })
@@ -45,6 +63,13 @@ test.describe('BOM version compare & carry-over', () => {
   })
 
   test.afterAll(async () => {
+    // 子 BOM 挂在夹具的客户下，要在夹具的收尾之前删掉（只按记下来的 ID）
+    const pool = getDbPool()
+    if (sub.bomId) {
+      await pool.query('DELETE FROM audit_logs WHERE target_id = ANY($1::text[])', [[sub.bomId]])
+      await pool.query('DELETE FROM bom_files WHERE id = $1::uuid', [sub.bomId])
+    }
+    if (sub.storedId) await pool.query('DELETE FROM stored_files WHERE id = $1::uuid', [sub.storedId])
     await cleanup?.()
     await cleanupTestUser()
     if (otherUser.id) {
@@ -90,14 +115,18 @@ test.describe('BOM version compare & carry-over', () => {
     page.once('dialog', (dialog) => dialog.accept())
     await carry.click()
     await expect(page.getByRole('status')).toContainText('Carried over — decisions: 1')
+    // 清单第 192 节：R1 引用的子 BOM 一起带到新版，页面上提一句
+    await expect(page.getByTestId('cmp-carry-refs')).toContainText('Sub-BOM references carried over as well: 1.')
     // 沿用后可沿用数归零、按钮置灰
     await expect(carry).toBeDisabled()
 
-    // 数据库里：新版 R1 已有人工结论、状态已确认
+    // 数据库里：新版 R1 已有人工结论、状态已确认，引用的是同一份子 BOM
     const payload = await getPayload({ config })
     const rows = await payload.find({ collection: 'bom-rows', where: { bomFile: { equals: targetBomId } }, limit: 10, depth: 0, overrideAccess: true })
     const r1 = rows.docs.find((row) => row.refdes === 'R1')
     expect(r1?.currentStatus).toBe('confirmed')
+    const r1Sub = r1?.subBom as { id: string } | string | null | undefined
+    expect(r1Sub && typeof r1Sub === 'object' ? String(r1Sub.id) : String(r1Sub ?? '')).toBe(sub.bomId)
     const reviews = await payload.find({ collection: 'bom-row-reviews', where: { bomRow: { equals: String(r1?.id) } }, limit: 5, depth: 0, overrideAccess: true })
     expect(reviews.totalDocs).toBe(1)
     expect(reviews.docs[0].action).toBe('confirm_candidate')

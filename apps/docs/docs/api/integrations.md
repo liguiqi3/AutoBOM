@@ -14,7 +14,7 @@ AutoBOM 提供完整的 **API-First / Headless** 开放接口（`/api/v1/*`）�
 
 - 完整密钥（`abk_live_...`）仅在签发响应展示一次，数据库仅保存前缀与 SHA-256 哈希。
 - 调用时通过 `Authorization: Bearer abk_live_...` 或 `X-API-Key: abk_live_...` 传参。
-- 每个密钥可限定作用域（`boms:read`、`boms:write`、`materials:read`、`materials:write`、`deliveries:read`、`deliveries:write`、`reports:read`、`webhooks:manage`，各自对应哪个权限点见[开放 API 使用规范](/api/open-api#scopes)）、客户范围（与绑定账号范围取交集）与每分钟限流配额（响应返回 `X-RateLimit-Limit` / `X-RateLimit-Remaining` / `Retry-After`）。
+- 每个密钥可限定作用域（`boms:read`、`boms:write`、`materials:read`、`materials:write`、`deliveries:read`、`deliveries:write`、`reports:read`、`webhooks:manage`、`reviews:write`，各自对应哪个权限点见[开放 API 使用规范](/api/open-api#scopes)）、客户范围（与绑定账号范围取交集）与每分钟限流配额（响应返回 `X-RateLimit-Limit` / `X-RateLimit-Remaining` / `Retry-After`）。
 - 每个密钥还可以设每日转化额度（留空表示不限），按天的用量见第 2.7 节。
 
 ## 2. Headless 后台 BOM 自动转化

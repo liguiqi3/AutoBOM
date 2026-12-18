@@ -23,6 +23,8 @@ import { recordAudit } from './audit/record'
 export const SCOPE_TO_PERMISSION: Record<ApiKeyScope, Permission> = {
   'boms:read': 'bom.read',
   'boms:write': 'bom.import',
+  // 换版对比的取舍、沿用结论与对比记录（清单第 192 节）：结论只经复核模块现有的入口写
+  'reviews:write': 'bom.review',
   'materials:read': 'materials.read',
   'materials:write': 'materials.write',
   'deliveries:read': 'bom.read',

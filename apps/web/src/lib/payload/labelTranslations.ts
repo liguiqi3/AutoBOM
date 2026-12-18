@@ -668,6 +668,7 @@ export const LABEL_TRANSLATIONS: Record<string, { ja: string; fr: string; de: st
   'Reviewer': { ja: 'レビュー担当者', fr: 'Réviseur', de: 'Prüfer', ko: '검토자' },
   'Reviewer throughput': { ja: 'レビュー担当者実績', fr: 'Cadence de revue', de: 'Prüferdurchsatz', ko: '검토자 처리량' },
   'Reviews': { ja: 'レビュー', fr: 'Revues', de: 'Prüfungen', ko: '검토' },
+  'Reviews: write': { ja: 'レビュー：編集', fr: 'Révisions : modification', de: 'Prüfungen: Bearbeiten', ko: '검토: 쓰기' },
   'Revoked': { ja: '取り消し済み', fr: 'Révoqué', de: 'Widerrufen', ko: '철회됨' },
   'Role': { ja: 'ロール', fr: 'Rôle', de: 'Rolle', ko: '역할' },
   'Role code': { ja: 'ロールコード', fr: 'Code du rôle', de: 'Rollencode', ko: '역할 코드' },

@@ -18,6 +18,7 @@ import { getObjectBuffer } from '@/lib/storage/objectStorage'
 import { mapInChunks, resolveConversionChain, JSON_BOM_SOURCE_MIME } from '@/modules/conversion'
 import {
   applyProfileSpec,
+  carryOverSubBomReferences,
   carryOverSubBomReferencesOnReparse,
   createBomConversionExport,
   deleteBomFile,
@@ -42,7 +43,7 @@ import {
   stageWebhookEventInTransaction,
   type StagedWebhookEvents,
 } from '@/modules/platform'
-import { carryOverReviewsForImport, enterReviewQueue, type ReviewSeed } from '@/modules/review'
+import { carryOverReviewsForImport, enterReviewQueue, type CarryOverResult, type ReviewSeed } from '@/modules/review'
 
 export type BomImportJobData = {
   importJobId: string
@@ -354,6 +355,8 @@ export const processBomImport = async (job: Job<BomImportJobData>) => {
     const reparseOf = typeof previousStats.reparseOf === 'string' ? previousStats.reparseOf : ''
     let subBomCarryOver: Awaited<ReturnType<typeof carryOverSubBomReferencesOnReparse>> | null = null
     let subBomCarryError: string | null = null
+    // 引用是从哪一份 BOM 带过来的：重新解析时是原 BOM，上传时沿用结论是被沿用的那一版。空串表示这一次没有带引用（完成统计里就没有这一项）
+    let subBomCarryBaseId = ''
 
     // 同一份 BOM 在写入行、匹配、自动导出与自动沿用期间持有数据库级互斥锁（N6-01），
     // 防止并发的重新匹配、导出或回滚任务交错修改同一 BOM
@@ -451,8 +454,9 @@ export const processBomImport = async (job: Job<BomImportJobData>) => {
           }),
         )
       }
+      let carriedOver: CarryOverResult | null = null
       if (job.data.carryOverFromBomId && uploadedBy && carryOverEnabled) {
-        await carryOverReviewsForImport(payload, {
+        carriedOver = await carryOverReviewsForImport(payload, {
           baseBomId: job.data.carryOverFromBomId,
           targetBomId: bomFile.id,
           actorId: uploadedBy,
@@ -467,12 +471,14 @@ export const processBomImport = async (job: Job<BomImportJobData>) => {
               reason: error instanceof Error ? error.message : String(error),
             }),
           )
+          return null
         })
       }
 
       // 重新解析会生成一份新的 BOM：原 BOM 行上的子 BOM 引用按「工作表 + 行号」带到新 BOM 的行上，带之前逐行重新核对。
       // 沿用失败只记日志，不阻塞已经转化成功的任务；带过去的行与没带过去的行记在任务的完成统计里，任务详情照它列出来
       if (reparseOf) {
+        subBomCarryBaseId = reparseOf
         subBomCarryOver = await carryOverSubBomReferencesOnReparse(payload, {
           baseBomId: reparseOf,
           targetBomId: bomFile.id,
@@ -491,6 +497,38 @@ export const processBomImport = async (job: Job<BomImportJobData>) => {
           )
           return null
         })
+      }
+
+      // 上一段沿用了旧版的结论时：被沿用那一行在旧版上引用的子 BOM 一起带到新版的同一行（清单第 192 节），
+      // 与重新解析带引用同一个做法。同样只记日志、不阻塞任务；结果与重新解析那一段记在同一处统计里，任务详情页同一个面板列出来
+      const carried = carriedOver
+      if (carried && carried.carriedPairs.length > 0) {
+        subBomCarryBaseId = carried.baseBomId
+        const fromCompare = await carryOverSubBomReferences(payload, {
+          baseBomId: carried.baseBomId,
+          targetBomId: carried.targetBomId,
+          pairs: carried.carriedPairs,
+          actorId: uploadedBy || '',
+          source: 'compare',
+        }).catch((error: unknown) => {
+          subBomCarryError = error instanceof Error ? error.message : String(error)
+          console.error(
+            JSON.stringify({
+              level: 'error',
+              message: 'failed to carry over sub-BOM references after the review carry-over on import',
+              importJobId,
+              bomFileId: bomFile.id,
+              baseBomId: carried.baseBomId,
+              reason: subBomCarryError,
+            }),
+          )
+          return null
+        })
+        if (fromCompare) {
+          subBomCarryOver = subBomCarryOver
+            ? { carried: [...subBomCarryOver.carried, ...fromCompare.carried], notCarried: [...subBomCarryOver.notCarried, ...fromCompare.notCarried] }
+            : fromCompare
+        }
       }
 
       // 匹配完成，BOM 进入复核队列：按客户的复核时限补默认截止时间，并按待处理行数记下复核是否已经完成。
@@ -613,11 +651,13 @@ export const processBomImport = async (job: Job<BomImportJobData>) => {
                 }
               : {}),
             // 重新解析时原 BOM 行上的子 BOM 引用带到了哪些行、哪些没有带过来及原因（清单第 170 节）；
-            // 不是重新解析的任务没有这一项。出错时只记 failed（原因在服务器日志里，不把原文放进任务统计）
-            ...(reparseOf
+            // 上传时沿用旧版结论、被沿用那一行的引用带了过去的，也记在这一项里（清单第 192 节）。
+            // 没有带引用的任务（既不是重新解析，也没有沿用结论或沿用的行上没有引用）没有这一项。
+            // 出错时只记 failed（原因在服务器日志里，不把原文放进任务统计）
+            ...(subBomCarryBaseId
               ? {
                   subBomCarryOver: {
-                    baseBomId: reparseOf,
+                    baseBomId: subBomCarryBaseId,
                     carried: subBomCarryOver?.carried ?? [],
                     notCarried: subBomCarryOver?.notCarried ?? [],
                     failed: subBomCarryError !== null,

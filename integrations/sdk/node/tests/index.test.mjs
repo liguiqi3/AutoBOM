@@ -549,3 +549,82 @@ test('retryAutoSync 向任务重试端点发送可选 connectionIds', async () =
   assert.ok(seen.url.endsWith('/api/v1/jobs/job-123/retry-auto-sync'))
   assert.deepEqual(seen.body, { connectionIds: ['conn-1'] })
 })
+
+test('换版对比与取舍：八个方法各自打到对应的接口，请求体里只带给了的可选参数（AutoBOM v2.21.0+）', async () => {
+  const seen = []
+  const session = { id: 's-1', status: 'open', decided: 0 }
+  const report = { rows: [{ rowKey: 'row-1', kind: 'added' }] }
+  await withFetch(
+    async (url, init) => {
+      seen.push({ call: `${init.method} ${url.replace('https://autobom.test', '')}`, body: init.body ? JSON.parse(init.body) : null })
+      const path = new URL(url).pathname
+      const data = path.endsWith('/carry-over')
+        ? { carryOver: { carriedCount: 1 }, session }
+        : path.endsWith('/decisions')
+          ? { ...session, subBomReferences: { carried: [], notCarried: [], failed: false } }
+          : path.endsWith('/sessions') && init.method === 'POST'
+            ? { session, report }
+            : path.endsWith('/sessions')
+              ? [{ id: 's-1' }]
+              : path.includes('/sessions/s-1')
+                ? session
+                : report
+      return jsonResponse({ success: true, data, pagination: { page: 1, limit: 5 } })
+    },
+    async () => {
+      const client = makeClient()
+      const compared = await client.compareBomVersions('base-1', 'target-1')
+      assert.equal(compared.rows[0].rowKey, 'row-1')
+      const carried = await client.carryOverReviews('target-1', 'base-1', { includeRefdesMoved: true })
+      assert.equal(carried.carryOver.carriedCount, 1)
+      assert.equal(carried.session.id, 's-1')
+      const listed = await client.listCompareSessions({ baseBomId: 'base-1', limit: 5 })
+      assert.equal(listed.data[0].id, 's-1')
+      assert.equal(listed.pagination.limit, 5)
+      const opened = await client.createCompareSession('base-1', 'target-1')
+      assert.equal(opened.session.id, 's-1')
+      assert.equal(opened.report.rows[0].kind, 'added')
+      assert.equal((await client.getCompareSession('s-1')).id, 's-1')
+      const decided = await client.decideCompareRow('s-1', 'row-1', 'keep', { comment: '按旧版' })
+      assert.equal(decided.subBomReferences.failed, false)
+      assert.equal((await client.revertCompareDecision('s-1', 'd-1')).id, 's-1')
+      assert.equal((await client.finalizeCompareSession('s-1')).id, 's-1')
+    },
+  )
+  assert.deepEqual(seen, [
+    { call: 'GET /api/v1/boms/compare?baseBomId=base-1&targetBomId=target-1', body: null },
+    { call: 'POST /api/v1/boms/target-1/carry-over', body: { baseBomId: 'base-1', includeRefdesMoved: true } },
+    { call: 'GET /api/v1/boms/compare/sessions?baseBomId=base-1&limit=5', body: null },
+    { call: 'POST /api/v1/boms/compare/sessions', body: { baseBomId: 'base-1', targetBomId: 'target-1' } },
+    { call: 'GET /api/v1/boms/compare/sessions/s-1', body: null },
+    { call: 'POST /api/v1/boms/compare/sessions/s-1/decisions', body: { rowKey: 'row-1', choice: 'keep', comment: '按旧版' } },
+    { call: 'DELETE /api/v1/boms/compare/sessions/s-1/decisions/d-1', body: null },
+    { call: 'POST /api/v1/boms/compare/sessions/s-1/finalize', body: null },
+  ])
+})
+
+test('换版对比：没给的可选筛选条件不进地址；取舍缺作用域（403）抛 AutoBOMAuthError', async () => {
+  let seen
+  await withFetch(
+    async (url, init) => {
+      seen = { url, method: init.method }
+      return jsonResponse({ success: false, message: '该 API 密钥缺少「reviews:write」作用域。' }, 403)
+    },
+    async () => {
+      await assert.rejects(() => makeClient().finalizeCompareSession('s-1'), (error) => error instanceof AutoBOMAuthError && /reviews:write/.test(error.message))
+    },
+  )
+  assert.equal(seen.url, 'https://autobom.test/api/v1/boms/compare/sessions/s-1/finalize')
+  assert.equal(seen.method, 'POST')
+  await withFetch(
+    async (url) => {
+      seen = { url }
+      return jsonResponse({ success: true, data: [], pagination: { page: 1 } })
+    },
+    async () => {
+      const listed = await makeClient().listCompareSessions()
+      assert.deepEqual(listed.data, [])
+    },
+  )
+  assert.equal(seen.url, 'https://autobom.test/api/v1/boms/compare/sessions')
+})

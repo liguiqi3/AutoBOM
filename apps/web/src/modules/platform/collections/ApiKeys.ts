@@ -9,6 +9,8 @@ import { L, N } from '@/lib/payload/labels'
 export const API_KEY_SCOPE_OPTIONS = [
   { label: L('BOM：读取', 'BOMs: read'), value: 'boms:read' },
   { label: L('BOM：写入', 'BOMs: write'), value: 'boms:write' },
+  // 换版对比的取舍、沿用结论与对比记录经开放接口调用（清单第 192 节）：对应「BOM：人工确认」权限点
+  { label: L('复核：取舍', 'Reviews: write'), value: 'reviews:write' },
   { label: L('物料：读取', 'Materials: read'), value: 'materials:read' },
   { label: L('物料：写入', 'Materials: write'), value: 'materials:write' },
   { label: L('交付台账：读取', 'Deliveries: read'), value: 'deliveries:read' },

@@ -69,13 +69,14 @@ X-API-Key: abk_live_0123456789abcdef…
 
 | 作用域 | 对应的权限点 | 能调的接口 |
 | --- | --- | --- |
-| `boms:read` | BOM：查看 | 读 BOM 列表与详情、导出结果、查任务、查用量；`persist: false` 的同步转化；Odoo 的 ECO 差异 |
+| `boms:read` | BOM：查看 | 读 BOM 列表与详情、导出结果、查任务、查用量；`persist: false` 的同步转化；Odoo 的 ECO 差异；换版对比与对比记录的列表、详情 |
 | `boms:write` | BOM：上传转化 | 异步转化（JSON 与 Odoo 清单）、Excel 导入；`persist: true` 的同步转化 |
 | `materials:read` | 物料：查看 | 检索物料、批量匹配推荐 |
 | `materials:write` | 物料：维护 | （保留）目前没有只凭它的接口 |
 | `deliveries:read` | BOM：查看 | 读交付台账 |
 | `deliveries:write` | BOM：导出 | 生成交付包；一切把 BOM 内容写出 AutoBOM 的调用：一键同步、Odoo 推送、`pushBack`、Jira 建单、Confluence 发布、重试自动联动 |
 | `reports:read` | BOM：查看 | 运营统计报表 |
+| `reviews:write` | BOM：人工确认 | 换版对比的整批沿用结论、建对比记录、逐行取舍、撤销与定稿（v2.21.0 起） |
 | `webhooks:manage` | 角色：管理 | （保留）目前没有只凭它的接口 |
 | 任意作用域 | — | `GET /api/v1/usage`、`GET /api/v1/usage/export` |
 
@@ -113,6 +114,9 @@ X-API-Key: abk_live_0123456789abcdef…
 | `POST /integrations/odoo/push` | 同一连接对同一份 BOM 的追溯台账 | `200`，`action: updated`（原地更新，不新建） |
 | `POST /integrations/jira/issues` | 同一连接对同一份 BOM 有没有未关闭的工单 | `200`，`action: updated`（远端工单已关闭则 `201`，`action: created`） |
 | `POST /integrations/confluence/publish` | 同一连接对同一份 BOM 有没有已发布的页面 | `200`，`action: updated`（页面版本号加一） |
+| `POST /boms/compare/sessions` | 同一对版本进行中的记录只有一条 | `200`，回进行中的那一条，不另建 |
+| `POST /boms/{id}/carry-over` | 新版这一行已经有了结论的不再沿用 | `200`；重放时 `carriedCount` 只计还没沿用过的行，结论不重复写 |
+| `POST /boms/compare/sessions/{id}/decisions` | 只追加：同一行同向的取舍再点一次只记一笔，结论不重复写 | `200` |
 
 几点要注意：
 
@@ -130,7 +134,8 @@ X-API-Key: abk_live_0123456789abcdef…
 | 异步接口的请求体 | 50 MB（环境变量 `BOM_UPLOAD_MAX_BYTES`） | `413` |
 | Excel 上传 `POST /boms/import` 的文件 | 50 MB（同一个变量）；只认 `.xlsx`、`.xlsm` | `413` / `422` |
 | 批量匹配 `POST /materials/match` | 一次 100 条 | `413` |
-| 列表接口的 `limit` | `/boms` 与 `/materials` 最大 100；`/boms/{id}` 与 `/deliveries` 最大 200 | 夹到上限，不报错 |
+| 换版对比里带请求体的三个接口（建对比记录、取舍、沿用结论） | 64 KB | `413` |
+| 列表接口的 `limit` | `/boms` 与 `/materials` 最大 100；`/boms/{id}` 与 `/deliveries` 最大 200；`/boms/compare/sessions` 最大 100 | 夹到上限，不报错；`/boms/compare/sessions` 超出回 `422` |
 
 同步转化接口没有单独的请求体上限，但行数有 500 的硬上限。
 
@@ -159,13 +164,13 @@ Excel 导入与两条异步转化接口都是「受理 → 后台跑 → 取结�
 
 | 状态 | 什么时候 | 怎么处理 |
 | --- | --- | --- |
-| 400 | 异步接口与「重试自动联动」的请求体不是合法的 JSON；业务上的前置条件不满足 | 修请求，不要重试。同步接口读不出 JSON 时按「参数不合法」回 422 |
+| 400 | 异步接口、「重试自动联动」与换版对比里带请求体的三个接口的请求体不是合法的 JSON；业务上的前置条件不满足 | 修请求，不要重试。同步接口读不出 JSON 时按「参数不合法」回 422 |
 | 401 | 认证失败，见[上一节](#auth-errors)；推送与回写 Odoo 时，也可能是 Odoo 拒绝了连接的凭据 | 检查密钥；密钥泄露时吊销 |
 | 403 | 缺作用域、账号没有权限点、客户不在范围内；生成交付包时，客户要求交付前审批而 BOM 还没有通过 | 按文案补作用域或权限；不要重试 |
 | 404 | 客户、BOM、任务或连接不存在；**无权访问时也是 404**（不泄露资源是否存在） | 核对 ID 与客户范围 |
 | 409 | 这份 BOM 正在执行另一个后台任务（只在重试自动联动时出现，等锁 15 秒超时） | 稍后重试 |
 | 413 | 行数、条数或体积超过上限 | 拆分，或改用异步接口 |
-| 422 | 参数校验失败（`details` 里有逐字段的错误）；引用的转化方案、匹配方案、导出模板、项目不存在或不可用；连接已停用或类型不匹配；Excel 导入的请求体不是表单、缺字段或扩展名不对；BOM 列表的 `status` 不是解析状态；Odoo 同步转化开了 `pushBack` 却没给 `connectionId` | 修请求；`details` 里有逐字段的错误 |
+| 422 | 参数校验失败（`details` 里有逐字段的错误）；引用的转化方案、匹配方案、导出模板、项目不存在或不可用；连接已停用或类型不匹配；Excel 导入的请求体不是表单、缺字段或扩展名不对；BOM 列表的 `status` 不是解析状态；Odoo 同步转化开了 `pushBack` 却没给 `connectionId`；换版对比与取舍的前置条件不满足（两份 BOM 不是同一个客户、这一行不需要取舍、记录已定稿、还有没定的行不能定稿、保留原始时旧版这一行还没有结论） | 修请求；`details` 里有逐字段的错误 |
 | 429 | 每分钟限流（`code: rate_limited`）或每日额度用完（`code: quota_exceeded`） | 限流：等 `Retry-After` 后重试。额度：等到下个自然日或请管理员调整 |
 | 502 | 外部系统（Odoo / Jira / Confluence）调用失败，或没有应答（域名解析不了、连不上、超时）；`code: upstream_error` | 原因在 `message` 里：看外部系统的状态与连接配置；可稍后重试（这些接口是幂等的） |
 | 500 | 其它意外的失败；`code: internal_error` | `message` 是通用文案，带着追踪号 `requestId`（响应头 `x-request-id` 是同一个值），服务端内部的原因不回。带着追踪号联系管理员，管理员在运维台按追踪号查得到是哪个接口、什么时候、什么原因；创建类接口用幂等键重试是安全的 |
@@ -205,6 +210,14 @@ Excel 导入与两条异步转化接口都是「受理 → 后台跑 → 取结�
 | `GET /boms` | `boms:read` | 200 | 401、403、422、429、500 | BOM 列表 |
 | `GET /boms/{id}` | `boms:read` | 200 | 401、403、404、429、500 | BOM 详情与分页的行 |
 | `GET /boms/{id}/export` | `boms:read` | 200 | 401、403、404、429、500 | 导出标准化结果 |
+| `GET /boms/compare` | `boms:read` | 200 | 401、403、404、422、429、500 | 换版对比：五类差异与可以沿用结论的行 |
+| `GET /boms/compare/sessions` | `boms:read` | 200 | 401、403、422、429、500 | 对比记录列表 |
+| `POST /boms/compare/sessions` | `reviews:write` | 200 | 400、401、403、404、413、422、429、500 | 建对比记录（进行中的那一条已经有了就回它） |
+| `GET /boms/compare/sessions/{id}` | `boms:read` | 200 | 401、403、404、429、500 | 一份对比记录 |
+| `POST /boms/compare/sessions/{id}/decisions` | `reviews:write` | 200 | 400、401、403、404、413、422、429、500 | 一处取舍 |
+| `DELETE /boms/compare/sessions/{id}/decisions/{decisionId}` | `reviews:write` | 200 | 401、403、404、422、429、500 | 撤销一处取舍 |
+| `POST /boms/compare/sessions/{id}/finalize` | `reviews:write` | 200 | 401、403、404、422、429、500 | 定稿 |
+| `POST /boms/{id}/carry-over` | `reviews:write` | 200 | 400、401、403、404、413、422、429、500 | 整批沿用旧版的结论 |
 | `GET /materials` | `materials:read` | 200 | 401、403、429、500 | 检索物料 |
 | `POST /materials/match` | `materials:read` | 200 | 401、403、413、422、429、500 | 批量匹配推荐 |
 | `GET /deliveries` | `deliveries:read` | 200 | 401、403、429、500 | 交付台账 |
@@ -334,6 +347,71 @@ Excel 导入与两条异步转化接口都是「受理 → 后台跑 → 取结�
 | `odoo_csv` | CSV 文件（UTF-8 带 BOM，Odoo 可直接导入） | 手工导入 Odoo |
 
 `json` 的每一行：输入字段、`externalLineId`（上传时给了才有）、`matched`、`materialCode`、`normalizedName`、`manufacturer`、`resolvedManufacturerPN`、`resolvedPackage`、`category`、`lifecycleStatus`、`score`、`confidence`、`unmatchedReason`。行的结论优先取人工确认（确认候选、手工绑定），其次取最近一次匹配的首选候选；`score` 不低于 90 是 `high`、不低于 75 是 `medium`，否则 `low`。
+
+## 换版对比与取舍 {#compare}
+
+同一客户的两版 BOM（旧版与新版）先对比，再把旧版的人工结论搬到新版：未变化的行整批沿用，其余有差异的行逐行取舍，做过的取舍存成对比记录。页面上的[换版对比](/api/bom#version-compare)与[对比记录](/api/bom#compare-sessions)走的是同一套服务，这里是给脚本与集成系统用的入口（v2.21.0 起）。读要 `boms:read`，沿用、建记录、取舍、撤销与定稿要 `reviews:write`。两个上传文件的对比、对比结果的 Excel 导出与按批次整批撤销没有开放接口。
+
+典型的调用顺序：
+
+1. `GET /boms/compare` 拿到报告，记下每一行的 `rowKey`。
+2. `POST /boms/{id}/carry-over` 把未变化行（旧版有结论、新版这一行还没有）的结论整批沿用到新版；这一次调用同时为这一对版本建好对比记录。
+3. 报告里有差异的行（新增、变更、位号移动、删除）用 `POST /boms/compare/sessions/{id}/decisions` 逐行取舍。
+4. 都定了之后 `POST /boms/compare/sessions/{id}/finalize` 定稿。
+
+### `GET /boms/compare`：换版对比 {#compare-versions}
+
+查询参数 `baseBomId`（旧版）与 `targetBomId`（新版），两份 BOM 要属于同一个客户。只读，不建对比记录。`data`：
+
+- `base`、`target`：两份 BOM 的概要（`id`、`versionLabel`、`customerId`、`customerName`、`projectId`、`projectName`、`parseStatus`、`rowCount`、`createdAt`）。
+- `summary`：`baseRowCount`、`targetRowCount`、`unchanged`、`refdesMoved`、`changed`、`added`、`removed`、`carryEligibleUnchanged`（可以直接沿用结论的未变化行数）、`carryEligibleMoved`（给 `includeRefdesMoved` 时可以一并沿用的位号移动行数）。
+- `rows[]`：每一处差异。`rowKey` 是之后取舍时指定「哪一行」用的——新版有的行是新版的行 ID，被删除的行是旧版的行 ID；`kind` 是 `unchanged`、`refdes_moved`、`changed`、`added`、`removed` 之一；`base`、`target` 是两侧的行（这一侧没有行时为 `null`），各带 `rowId`、`rowNo`、`refdes`、`customerPartNumber`、`manufacturerPN`、`description`、`packageRaw`、`qty`、`layer`、此刻的 `currentStatus` 与最近一次人工结论 `review`（`action`、选中的物料、评语、时间；没有结论时为 `null`）；`changes[]` 是变了哪些字段（`field`、`before`、`after`），`addedRefdes`、`removedRefdes` 是位号移动的行多出来与没有了的位号；`canCarryOver`、`canCarryOverIfMoved` 说这一行的结论能不能沿用。
+- `materials`：按物料归组的两版对比（`summary` 是各种物料的条数，`entries` 每个物料一条：前后两版的用量、位号与换料）。
+
+### `POST /boms/{id}/carry-over`：整批沿用旧版的结论 {#carry-over}
+
+路径里的 `{id}` 是新版。请求体 `{ "baseBomId": "…", "includeRefdesMoved": false }`：`includeRefdesMoved` 省略时只沿用未变化的行，为 `true` 时位号移动的行（旧版有结论、新版还没有）也一并沿用。
+
+未变化的行里，旧版有结论、新版这一行还没有的逐行沿用，同一次沿用的结论共用一个批次号（`batchId`）；带不过去的行只计数、不沿用。被沿用那一行在旧版上引用的子 BOM 一起带到新版的同一行：带之前逐行重新核对（子 BOM 存在、同一个客户、不成环、层数不超限），新版这一行上已经设了别的引用时不覆盖。沿用的行同时记进这一对版本的对比记录（没有就建；记不上不影响已经沿用好的结论）。
+
+响应 `data`：`carryOver`（`batchId`、`baseBomId`、`targetBomId`、`carriedCount`、`skippedCount`、`carriedRowIds`、`carriedPairs`、`openRows`、`completedAt`、`subBomReferences`）与 `session`（这一对版本的对比记录，见下面建对比记录那一条；建不成时为 `null`）。`subBomReferences`：`carried[]` 是带到新版的引用（新版的行），`notCarried[]` 是没带过去的（旧版的行与原因 `reason`：`alreadySet` 新版这一行上已经设了别的引用、`locked` 新版已冻结、已交付或已归档、`missing` 子 BOM 已不存在、`customer` 不是同一个客户的 BOM、`cycle` 带过去会成环、`tooDeep` 层数会超限），`failed` 为 `true` 表示带引用那一步出了意外——结论已经沿用好了，引用要在新版上手工设置，原因在服务器日志里。
+
+新版还没有匹配运行，或正在解析、匹配中时回 422。
+
+### `GET /boms/compare/sessions`：对比记录列表 {#list-compare-sessions}
+
+查询参数：`page`（默认 1）、`limit`（默认 20，最大 100）、`kind`（`version`、`conversion`、`files`）、`status`（`open`、`finalized`）、`baseBomId`、`targetBomId`（只列这一份 BOM 作为旧版或新版的记录）。按创建时间倒序，只列当前调用者数据范围内的。`data[]` 每项：`id`、`title`、`kind`、`status`、`createdAt`、`createdByName`、`finalizedAt`、`toDecide`、`decided`、`customerId`、`customerName`、`baseBomId`、`targetBomId`、`bomFileId`；另有 `pagination`。
+
+### `POST /boms/compare/sessions`：建对比记录 {#create-compare-session}
+
+请求体 `{ "baseBomId": "…", "targetBomId": "…" }`。同一对版本进行中的记录只有一条：已经有了就回那一条，不另建。响应 `data`：`session`（记录）与 `report`（此刻的对比报告，行上带 `rowKey`，与 `GET /boms/compare` 相同）。
+
+`session`：`id`、`title`、`kind`、`status`（`open` / `finalized`）、`createdAt`、`createdByName`、`finalizedAt`、`finalizedByName`、`customerId`、`customerName`、`baseBomId`、`targetBomId`、`bomFileId`、`summary`（建立记录时的汇总数字）、`keys`（此刻应定的行）、`toDecide`、`decided`、`openRows`、`stale`（记录建立之后行或匹配运行变过）、`missing`（引用的 BOM 已经不在，只能看）、`canDecide`、`decisions`（每一行最新的一条取舍，键是行标识）与 `history`（全部取舍，新的在前）。每一条取舍：`id`、`rowKey`、`rowKind`、`choice`（`keep` / `accept` / `revert`）、`origin`（`manual` 逐行取舍、`carry` 整批沿用之后补记、`batch` 批量处理）、`comment`、`reviewBatchId` 与 `reviewAction`（这一处取舍写出的复核结论；没有写结论时为空串）、`createdByName`、`createdAt`、`reverts`（撤销时指向被撤销的那一条）。
+
+### `GET /boms/compare/sessions/{id}`：一份对比记录 {#get-compare-session}
+
+换版对比按现在的数据重算、套上保存的取舍；记录建立之后行或匹配运行变过时 `stale` 为 `true`（能看，取舍以现在的数据为准）。不存在或无权访问回 404。
+
+### `POST /boms/compare/sessions/{id}/decisions`：一处取舍 {#compare-decision}
+
+请求体 `{ "rowKey": "…", "choice": "keep", "comment": "…" }`（`comment` 最长 1000）。取舍落在报告里哪一行上：
+
+| 这一行 | `keep`（保留原始） | `accept`（确认更改） |
+| --- | --- | --- |
+| 未变化的行 | 不需要取舍（回 422） | 不需要取舍（回 422） |
+| 位号移动、变更的行 | 沿用旧版这一行的结论；旧版这一行引用的子 BOM 一起带过来 | 新版这一行按新的来：已经有人工结论只记一笔；否则确认它排第一的候选（可以传 `candidateId` 指定；并列的、没有候选的回 422） |
+| 新增的行 | 新版里不要这一行（按忽略处理） | 同上 |
+| 删除的行 | 只记一笔 | 只记一笔 |
+
+取舍经人工确认的入口写结论（与复核页上做的是同一件事，审计里查得到），取舍记录上带着结论的批次号；只追加，改主意是再记一条。响应 `data` 是取舍之后这份记录此刻的样子；「保留原始」沿用了旧版结论、而旧版这一行引用着子 BOM 时，另带 `subBomReferences`（与整批沿用那一条相同）。
+
+### `DELETE /boms/compare/sessions/{id}/decisions/{decisionId}`：撤销一处取舍 {#compare-revert}
+
+不是删记录：追加一条「撤销」指向被撤销的那一条。只有这一行最新的一条取舍能撤销（之后已经有了新的取舍时回 422），记录已定稿也不能撤销。逐行取舍写出的结论只属于这一行时，把这一行的结论一起重新打开；整批沿用之后补记的取舍只撤记录、不动结论（那一批里还有别的行）。响应 `data` 是撤销之后这份记录此刻的样子。
+
+### `POST /boms/compare/sessions/{id}/finalize`：定稿 {#compare-finalize}
+
+没有请求体。应定的行都定了才成，没定完回 422（文案里带着还差几处）；定稿之后这份记录不再改动，同一对版本可以再记一份。
 
 ## 物料 {#materials}
 
@@ -482,6 +560,7 @@ const verify = (signatureHeader, rawBody, secret, toleranceSec = 300) => {
 | `eco_diff` | `ecoDiff` | `POST /integrations/odoo/eco-diff` |
 | `create_jira_issue`、`publish_to_confluence` | `createJiraIssue`、`publishToConfluence` | Jira 与 Confluence |
 | `get_usage`、`export_usage` | `getUsage`、`exportUsage` | 用量 |
+| `compare_bom_versions`、`carry_over_reviews`、`list_compare_sessions`、`create_compare_session`、`get_compare_session`、`decide_compare_row`、`revert_compare_decision`、`finalize_compare_session` | `compareBomVersions`、`carryOverReviews`、`listCompareSessions`、`createCompareSession`、`getCompareSession`、`decideCompareRow`、`revertCompareDecision`、`finalizeCompareSession` | [换版对比与取舍](#compare)（v2.21.0 起） |
 | `openapi` | `openapi` | `GET /openapi.json` |
 
 SDK 的行为约定：

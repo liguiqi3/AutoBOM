@@ -12,6 +12,7 @@ const ALL_SCOPES = [
   'deliveries:write',
   'reports:read',
   'webhooks:manage',
+  'reviews:write',
 ] as const
 
 import { useAdminLocale } from './useAdminLocale'

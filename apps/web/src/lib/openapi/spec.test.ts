@@ -135,6 +135,24 @@ const ENDPOINT_SPECIFIC: Record<string, Array<[code: string, where: string]>> = 
     ['502', '调用 Confluence 失败'],
   ],
   'post /integrations/sync-all': [['404', 'BOM 不存在或无权访问']],
+  // 换版对比与取舍（清单第 192 节）：失败都在服务里，按状态码回
+  'get /boms/compare': [
+    ['404', '两份 BOM 里有不存在或无权访问的（compareBomVersions）'],
+    ['422', '没有同时给两份 BOM、两份是同一份、不是同一个客户（compareBomVersions，路由里不校验参数）'],
+  ],
+  'get /boms/compare/sessions': [],
+  'post /boms/compare/sessions': [['404', '两份 BOM 里有不存在或无权访问的（openVersionSession → compareBomVersions）']],
+  'get /boms/compare/sessions/{id}': [['404', '对比记录不存在或无权访问（loadSession）']],
+  'post /boms/compare/sessions/{id}/decisions': [['404', '对比记录不存在或无权访问（loadSession）；或复核时行、候选不存在']],
+  'delete /boms/compare/sessions/{id}/decisions/{decisionId}': [
+    ['404', '对比记录不存在或无权访问；或这条取舍不在这份记录里、本身是撤销'],
+    ['422', '记录已定稿；或这一处之后已经有了新的取舍（路由里不校验路径参数）'],
+  ],
+  'post /boms/compare/sessions/{id}/finalize': [
+    ['404', '对比记录不存在或无权访问（loadSession）'],
+    ['422', '还有没定的行；记录已经定稿（没有请求体，路由里不校验参数）'],
+  ],
+  'post /boms/{id}/carry-over': [['404', '旧版或新版 BOM 不存在或无权访问（carryOverReviews）']],
 }
 
 const stripComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')

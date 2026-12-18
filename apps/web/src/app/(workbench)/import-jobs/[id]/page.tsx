@@ -209,7 +209,7 @@ export default async function ImportJobDetailPage({ params }: { params: Promise<
         </section>
       )}
 
-      {/* 重新解析的任务：原 BOM 行上的子 BOM 引用带到了新 BOM 的哪些行、哪些没带过来及原因（数字在服务端取好整句） */}
+      {/* 带了子 BOM 引用的任务（重新解析、上传时沿用结论）：基准 BOM 行上的引用带到了新 BOM 的哪些行、哪些没带过来及原因（数字在服务端取好整句） */}
       {job.subBomCarryOver && (
         <section className="panel" data-testid="job-sub-bom-carry-panel" style={{ marginTop: 12 }}>
           <h3>{t('job.d.subBomCarry.title')}</h3>
