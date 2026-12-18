@@ -161,6 +161,8 @@ confirmed / rejected / ignored → reopen → back to matched or needs_review
 
 Row status changes in exactly three places: matching completion (the import and rerun Workers), single-row decision, batch decision. The latter two live in the review module's services (`modules/review/services/decisions.ts`) and write the decision record, candidate flags and row status inside one transaction that locks the BOM. There are six decision actions (`bom-row-reviews.action`): `confirm_candidate`, `manual_bind`, `reject_all`, `mark_pending`, `ignore_row`, `reopen`. Decision records are append-only (update and delete are fully blocked by access control); "undo a batch" looks up rows by `batchId`, verifies nobody changed them since, and appends `reopen`. Carry-over on rerun: rows whose candidate sequence did not change keep their latest decision (`reopen` never carries over; a new record is appended keeping the original reviewer), rows with changed or missing candidates return to pending based on this round's results; the carry-over logic is in `modules/review/services/carryOver.ts`.
 
+A row's placement layer `bom-rows.layer` is one text column mapped by the import profile. Since v2.22.0 the page, the export and the open API derive layer numbers from it when read (top-side wording is layer 1, bottom-side wording is layer 2, plain numbers are taken as written): the numbers are not stored, and the rule lives in one place, `packages/core/src/bom/layers.ts` — see [BOM details - Placement layers](/user-guide/bom-detail#placement-layers).
+
 Four-eyes approval `bom-files.reviewApprovalStatus` (when the customer requires a second approver before delivery):
 
 ```text

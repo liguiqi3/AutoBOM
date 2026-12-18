@@ -96,7 +96,10 @@ const ENDPOINT_SPECIFIC: Record<string, Array<[code: string, where: string]>> = 
     ['413', '文件超过大小上限'],
     ['422', '请求体不是表单、缺少字段、扩展名不对、文件为空、版本标识过长（路由里自己回的）'],
   ],
-  'get /boms/{id}': [['404', 'BOM 不存在或无权访问']],
+  'get /boms/{id}': [
+    ['404', 'BOM 不存在或无权访问'],
+    ['422', '查询参数 layer 给了却认不出：不是层号也不是 none（路由里自己回的）'],
+  ],
   'post /deliveries': [['404', 'BOM 或导出模板不存在']],
   'post /convert': [
     ['404', '客户不存在'],

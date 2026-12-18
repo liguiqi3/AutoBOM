@@ -3,6 +3,7 @@ import type { Payload, Where } from 'payload'
 import {
   diffBomVersions,
   diffEntryKey,
+  layerNumbersOf,
   summarizeBomMaterials,
   type BomDiffEntry,
   type BomDiffFieldName,
@@ -68,6 +69,8 @@ export type BomCompareRow = {
   canCarryOver: boolean
   // 位号移动且旧版有结论、新版待处理（用户显式勾选「含位号移动行」时可一并沿用）
   canCarryOverIfMoved: boolean
+  // 贴装层的层号（清单第 193 节）：两版里任一版把这一行写在哪些层上，从小到大；都没有层是空数组
+  layerNos: number[]
 }
 
 export type BomCompareReport = {
@@ -332,6 +335,9 @@ export const compareBomVersions = async (
       removedRefdes: entry.removedRefdes,
       canCarryOver,
       canCarryOverIfMoved,
+      // 贴装层的层号（清单第 193 节）：新旧两版里任一版把这一行写在某个层上，就算在那个层上——
+      // 位号从顶层挪到底层的行在两个层里都看得到。层号按核心包的认法从两边的「层」一栏归出来，从小到大
+      layerNos: [...new Set([...layerNumbersOf(entry.base?.layer), ...layerNumbersOf(entry.target?.layer)])].sort((a, b) => a - b),
     }
   })
 

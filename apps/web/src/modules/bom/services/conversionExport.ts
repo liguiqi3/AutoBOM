@@ -84,6 +84,8 @@ type CreateConversionExportInput = {
   template?: ExportTemplateView | null
   // 导出语言：表名、表头与写进单元格的取值按它取词。不传时是中文，导出与以前逐字相同
   locale?: Locale
+  // 文件名后面追加的范围说明（清单第 193 节的按层导出：「-第 1 层」）。只导出某一层的文件与整份的分开存，下载时认得出是哪一份
+  scopeSuffix?: string
 }
 
 // 标准 30 列与「人工确认结果」页的表头、表名按导出语言取（exportLabels.ts）。列在程序里用 c0、c1… 这样的键引用，
@@ -434,7 +436,8 @@ export const createBomConversionExport = async (payload: Payload, input: CreateC
   return ensureStoredFileRecord(payload, {
     storageKey: stored.storageKey,
     filename: stored.filename,
-    originalFilename: filename,
+    // 范围说明插在扩展名前面（「xxx-转化结果-第 1 层.xlsx」）
+    originalFilename: input.scopeSuffix ? filename.replace(/\.xlsx$/i, `${input.scopeSuffix}.xlsx`) : filename,
     mimeType,
     size: stored.size,
     sha256: stored.sha256,

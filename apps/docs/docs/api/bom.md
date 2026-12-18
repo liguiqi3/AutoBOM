@@ -160,13 +160,16 @@ BOM 正在解析或匹配中时返回 `422`。
 ```
 
 重跑匹配完成后系统也会自动重新导出，保证下载到的不是旧版本。
+请求体里带 `layer`（层号，或 `"none"` = 没有写层的行）时只导出这一层的行（PCB 贴装层）：文件另存一份，文件名后面带上层（「-第 1 层」），不顶替这份 BOM 的「转化结果」——运行统计不写回，完成通知与出站事件也不发。响应里多一个 `layer`，任务编号里带 `-L<层号>`。给了 `layer` 却不是层号也不是 `"none"` 时返回 `422`。
+
+- `GET /api/bom/{id}/export?jobId={exportJobId}`（只要登录）：页面用来轮询按层导出的任务状态。只认编号以 `export-<BOM ID>-` 开头、且发起人就是自己的任务，其余一律 `404`。回 `{ success: true, exportJobId, state, result, failedReason, finishedOn }`：`state` 是队列里的任务状态（`waiting` / `active` / `completed` / `failed` 等）；完成时 `result` 是 `{ storedFileId, matchingRunId, layer }`，文件用[下载文件](#download)接口取；失败原因按请求的语言取词。
 
 ## 导出模板 {#export-templates}
 
 | 方法与路径 | 说明 | 权限 |
 | --- | --- | --- |
 | `GET /api/export-templates` | 列出当前账号可见的导出模板（全局 + 客户范围）；支持 `?customerId=` 与 `?status=active\|archived\|all` | `bom.read` |
-| `POST /api/export-templates` | 新建导出模板（Zod 校验工作表与 38 种字段源，同范围默认唯一） | `rules.write`（全局模板需全库范围） |
+| `POST /api/export-templates` | 新建导出模板（Zod 校验工作表与 40 种字段源，同范围默认唯一） | `rules.write`（全局模板需全库范围） |
 | `GET /api/export-templates/{id}` | 读取单个模板详情 | `bom.read`（含客户范围） |
 | `PATCH /api/export-templates/{id}` | 更新模板（同范围设默认会自动取消旧默认） | `rules.write` |
 | `POST /api/export-templates/{id}` | 复制模板（生成新编码、非默认副本） | `rules.write` |

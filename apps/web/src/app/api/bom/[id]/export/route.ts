@@ -1,10 +1,11 @@
 import { headers as getHeaders } from 'next/headers'
 import { isLocale } from '@/i18n/config'
+import { localizeApiMessage } from '@/i18n/apiMessages'
 import { localeOfRequest } from '@/i18n/server'
 
 import { can, canAccessCustomer } from '@/lib/access/policy'
 import { getExportQueue } from '@/lib/queue/queues'
-import { resolveExportTemplateForBom } from '@/modules/bom'
+import { parseBomLayerFilter, resolveExportTemplateForBom } from '@/modules/bom'
 import { assertExportAllowed } from '@/modules/review'
 import { getPayloadClient } from '@/lib/payload'
 import { handleRouteError, jsonError, jsonOk } from '@/lib/utils/http'
@@ -18,7 +19,9 @@ const relationId = (value: unknown) => {
   return ''
 }
 
-// 异步导出 BOM 转化结果（PRD §13.5 / P1-05；v0.17.0 支持可选 templateId 指定自定义导出模板或 'legacy' 回退传统 30 列）
+// 异步导出 BOM 转化结果（PRD §13.5 / P1-05；v0.17.0 支持可选 templateId 指定自定义导出模板或 'legacy' 回退传统 30 列）。
+// 请求体里带 layer（层号，清单第 193 节）时只导出那一层的行：文件另存一份，不顶替这份 BOM 的「转化结果」，页面轮询 GET 拿到文件后直接下载。
+// GET ?jobId=<任务号>：只有发起这个任务的人能查，所以不要求「导出任务：查看」权限点。
 export const POST = async (request: Request, context: { params: Promise<{ id: string }> }) => {
   try {
     const { id } = await context.params
@@ -39,8 +42,12 @@ export const POST = async (request: Request, context: { params: Promise<{ id: st
     // 四眼审批（阶段 3-5）：客户要求交付前审批的 BOM，审批没通过时不能生成导出
     await assertExportAllowed(payload, id)
 
-    // 可选请求体：{ templateId?: string }；空请求体（旧调用方直接 POST）照常按客户/全局默认回退
-    const body = (await request.json().catch(() => ({}))) as { templateId?: unknown; locale?: unknown }
+    // 可选请求体：{ templateId?: string, locale?, layer? }；空请求体（旧调用方直接 POST）照常按客户/全局默认回退
+    const body = (await request.json().catch(() => ({}))) as { templateId?: unknown; locale?: unknown; layer?: unknown }
+    // 导出范围：给了 layer 就必须是层号或 'none'（没有层的行），别的写法按参数不合法处理
+    const wantsLayer = body?.layer !== undefined && body?.layer !== null && body?.layer !== ''
+    const layer = parseBomLayerFilter(body?.layer)
+    if (wantsLayer && layer === '') return jsonError('请求参数不合法。', 422)
     const requestedTemplateId = typeof body?.templateId === 'string' && body.templateId.trim() ? body.templateId.trim() : undefined
     // 导出语言：请求里带了合法的 locale 就用它（导出对话框里选的），否则取界面语言。Worker 按它写表名、表头与取值
     const locale = typeof body?.locale === 'string' && isLocale(body.locale) ? body.locale : await localeOfRequest(request)
@@ -65,8 +72,10 @@ export const POST = async (request: Request, context: { params: Promise<{ id: st
         triggeredBy: auth.user.id,
         exportTemplateId: requestedTemplateId === 'legacy' ? 'legacy' : resolvedTemplate?.id,
         locale,
+        ...(layer === '' ? {} : { layer }),
       },
-      { jobId: `export-${id}-${matchingRunId}-${Date.now()}` },
+      // 只导出某一层的任务在编号里带上层：按层导出可以连着做几次，各是各的任务
+      { jobId: `export-${id}-${matchingRunId}${layer === '' ? '' : `-L${layer}`}-${Date.now()}` },
     )
 
     return jsonOk({
@@ -75,7 +84,30 @@ export const POST = async (request: Request, context: { params: Promise<{ id: st
       matchingRunId,
       templateId: resolvedTemplate?.id ?? null,
       templateName: resolvedTemplate?.name ?? null,
+      // 这一次是不是只导出某一层（层号或 'none'）
+      layer: layer === '' ? null : layer,
     })
+  } catch (error) {
+    return handleRouteError(error, undefined, request)
+  }
+}
+
+// 按层导出的任务状态（页面每 1.5 秒问一次）：任务的编号只认这一种前缀，再核对发起人——别人拿到任务号也查不到
+export const GET = async (request: Request, context: { params: Promise<{ id: string }> }) => {
+  try {
+    const { id } = await context.params
+    const jobId = new URL(request.url).searchParams.get('jobId') || ''
+    const payload = await getPayloadClient()
+    const auth = await payload.auth({ headers: await getHeaders() })
+    if (!auth.user) return jsonError('请先登录后再导出结果。', 401)
+    const jobMissing = '导出任务不存在或已过期。'
+    if (!jobId.startsWith(`export-${id}-`)) return jsonError(jobMissing, 404)
+    const job = await getExportQueue().getJob(jobId)
+    if (!job || String((job.data as { triggeredBy?: string }).triggeredBy ?? '') !== String(auth.user.id)) return jsonError(jobMissing, 404)
+    const state = await job.getState()
+    // 失败的原因是 Worker 里抛出的原句：按请求的语言取词，没登记译文的出错原文原样返回
+    const failedReason = job.failedReason ? localizeApiMessage(job.failedReason, await localeOfRequest(request)).text : null
+    return jsonOk({ exportJobId: job.id, state, result: job.returnvalue ?? null, failedReason, finishedOn: job.finishedOn || null })
   } catch (error) {
     return handleRouteError(error, undefined, request)
   }

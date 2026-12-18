@@ -12,10 +12,11 @@ import { ListPager } from '@/components/ListPager'
 import { ResizableTable } from '@/components/ResizableTable'
 import { ReviewActions } from '@/components/ReviewActions'
 import { StatusBadge } from '@/components/StatusBadge'
-import type { BomDetailData, BomLifecycleView, ExportTemplateSummary, SplitBomResult } from '@/modules/bom/client'
+import { layerGroupOf, layerLabel, type BomDetailData, type BomLifecycleView, type ExportTemplateSummary, type SplitBomResult } from '@/modules/bom/client'
 import { confidenceText, evidenceText, type ConfidenceLevel, type MatchingProfileSummary } from '@/modules/matching/client'
 import type { ApprovalView, ReviewAssignee, ReviewState } from '@/modules/review/client'
-import { clauseSeparator, labelColon } from '@/i18n/format'
+import { clauseSeparator, labelColon, parentheses } from '@/i18n/format'
+import { translatorFor } from '@/i18n/language'
 import { useLocale, useT } from '@/i18n/I18nProvider'
 import { countText } from '@/i18n/dictionaries'
 import { importJobRoute } from '@/lib/adminRoutes'
@@ -138,6 +139,8 @@ export const BomDetailWorkbench = ({
   const router = useRouter()
   const locale = useLocale()
   const t = useT()
+  // 带占位符的词条经它取（层的叫法「第 1 层」、导出范围的下拉）
+  const tr = translatorFor(locale)
   const pagination = detail.pagination
   // 定位到某一行时：有候选的行打开候选页签，没有候选的行停在原始行页签
   const focusedRowId = detail.focusRowId ?? null
@@ -229,6 +232,9 @@ export const BomDetailWorkbench = ({
   const [exportTemplateId, setExportTemplateId] = useState('')
   // 导出语言：空串表示跟随界面
   const [exportLocale, setExportLocale] = useState('')
+  // 导出范围（清单第 193 节）：空串是整份；层号是只导出那一层的行。只在行上写了层的 BOM 上有这个下拉
+  const [exportLayer, setExportLayer] = useState('')
+  const [exportNotice, setExportNotice] = useState('')
   const [matchingProfileId, setMatchingProfileId] = useState('')
 
   // 整单级异步动作（重跑/重解析/导出）共用：提交队列后刷新页面状态
@@ -246,6 +252,54 @@ export const BomDetailWorkbench = ({
       router.refresh()
     } catch (error) {
       setActionError(error instanceof Error ? error.message : failedMessage)
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
+  // 层号（或 'none'）的叫法：「第 1 层」「未标层」
+  const layerName = (key: string) => layerLabel(key === 'none' ? [] : [Number(key)], locale, tr)
+  // 只导出某一层（清单第 193 节）：与整份导出走同一个导出任务，由 Worker 生成文件。它不顶替这份 BOM 的「转化结果」
+  // （详情页的下载入口、出站事件、完成通知都还是整份的那一份），所以这里入队之后每 1.5 秒问一次任务状态（最多等两分钟），
+  // 文件好了直接下载；只有发起这个任务的人能查
+  const exportByLayer = async () => {
+    if (!exportLayer) return
+    const label = layerName(exportLayer)
+    setBusyKey('export')
+    setActionError('')
+    setExportNotice(tr('bom.layer.exportQueued', { label }))
+    try {
+      const response = await fetch(`/api/bom/${detail.bomFile.id}/export`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          layer: exportLayer,
+          ...(exportTemplateId ? { templateId: exportTemplateId } : {}),
+          ...(exportLocale ? { locale: exportLocale } : {}),
+        }),
+      })
+      const result = (await response.json().catch(() => ({}))) as { exportJobId?: string; message?: string }
+      if (!response.ok || !result.exportJobId) throw new Error(result.message || t('bom.exportFailed'))
+      let storedFileId = ''
+      for (let attempt = 0; attempt < 80 && !storedFileId; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 1500))
+        const poll = await fetch(`/api/bom/${detail.bomFile.id}/export?jobId=${encodeURIComponent(result.exportJobId)}`)
+        const state = (await poll.json().catch(() => ({}))) as { state?: string; result?: { storedFileId?: string } | null; failedReason?: string; message?: string }
+        if (!poll.ok) throw new Error(state.message || `HTTP ${poll.status}`)
+        if (state.state === 'failed') throw new Error(state.failedReason || t('bom.exportFailed'))
+        if (state.state === 'completed' && state.result?.storedFileId) storedFileId = state.result.storedFileId
+      }
+      if (!storedFileId) throw new Error(t('bom.layer.exportTimeout'))
+      setExportNotice('')
+      const link = document.createElement('a')
+      link.href = `/api/stored-files/${storedFileId}/download`
+      link.download = ''
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+    } catch (error) {
+      setExportNotice('')
+      setActionError(error instanceof Error ? error.message : t('bom.exportFailed'))
     } finally {
       setBusyKey(null)
     }
@@ -381,24 +435,29 @@ export const BomDetailWorkbench = ({
   const strategy = detail.importJob.conversionMode.matchMode === 'MPN优先' ? t('import.matchMode.mpn') : detail.importJob.conversionMode.matchMode ? t('import.matchMode.performance') : ''
 
   // 行的筛选与翻页在服务端完成（大表不做客户端全量过滤）：状态切换立即生效，关键词防抖后生效
+  // 贴装层的筛选与分组（清单第 193 节）也在服务端完成：layer 是层号或 'none'（空串是全部），group 是 'layer' 或空
   const navigate = useCallback(
-    (next: { page?: number; status?: string; q?: string; limit?: number }) => {
+    (next: { page?: number; status?: string; q?: string; limit?: number; layer?: string; group?: string }) => {
       const search = new URLSearchParams()
       const nextPage = next.page ?? 1
       const nextStatus = next.status ?? pagination.status
       const nextQuery = next.q ?? pagination.q
       const nextLimit = next.limit ?? pagination.limit
+      const nextLayer = next.layer ?? pagination.layer
+      const nextGroup = next.group ?? pagination.group
       if (nextPage > 1) search.set('page', String(nextPage))
       if (nextStatus && nextStatus !== 'all') search.set('status', nextStatus)
       if (nextQuery) search.set('q', nextQuery)
       if (nextLimit !== defaultPageLimit) search.set('limit', String(nextLimit))
+      if (nextLayer) search.set('layer', nextLayer)
+      if (nextGroup) search.set('group', nextGroup)
       const suffix = search.toString()
       const url = `/bom/${detail.bomFile.id}${suffix ? `?${suffix}` : ''}`
       startTransition(() => {
         router.push(url)
       })
     },
-    [router, detail.bomFile.id, pagination.status, pagination.q, pagination.limit],
+    [router, detail.bomFile.id, pagination.status, pagination.q, pagination.limit, pagination.layer, pagination.group],
   )
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -417,6 +476,12 @@ export const BomDetailWorkbench = ({
   }, [focusedRowId, activeTab])
   // 定位到的那一行：带一个锚点（滚到它）与高亮的类；别的行什么都不加
   const focusedRowAttrs = (rowId: string) => (rowId === focusedRowId ? { className: 'row-focused', id: `bom-row-${rowId}` } : {})
+  // 按层分组时的组头：层号的叫法 · 这一组有多少行；页上第一行接着上一页的同一组时叫法后面写「续」
+  const layerGroupHeader = (row: BomDetailData['rows'][number]) => {
+    if (!row.groupStart) return null
+    const count = detail.layers.groups.find((group) => group.layerNo === layerGroupOf(row.layerNos))?.count ?? 0
+    return `${layerLabel(row.layerNos, locale, tr)}${row.groupContinues ? parentheses(locale, t('bom.layer.continued')) : ''} · ${countText(locale, 'bom.layer.groupCount', count)}`
+  }
   // 候选按 BOM 行分组并保持行号顺序：每组先给出该行的需求（位号/客户 PN/描述/封装），再列出候选
   const candidateGroups = useMemo(() => {
     const byRow = new Map<string, BomDetailData['candidates']>()
@@ -629,6 +694,22 @@ export const BomDetailWorkbench = ({
             ))}
           </select>
         )}
+        {/* 导出范围（清单第 193 节）：行上写了层的 BOM 可以只导出某一层；选了层之后「导出」生成好后直接下载 */}
+        {detail.layers.counts.length > 0 && (
+          <select
+            aria-label={t('bom.layer.exportScope')}
+            className="et-inline-select"
+            data-testid="export-layer-select"
+            disabled={!detail.latestRunId || busyKey !== null || Boolean(approval?.exportBlocked)}
+            onChange={(event) => setExportLayer(event.target.value)}
+            value={exportLayer}
+          >
+            <option value="">{t('bom.layer.exportAll')}</option>
+            {detail.layers.counts.map(({ layerNo }) => (
+              <option key={layerNo} value={String(layerNo)}>{tr('bom.layer.exportLayer', { label: layerLabel([layerNo], locale, tr) })}</option>
+            ))}
+          </select>
+        )}
         {/* 导出语言：默认跟随界面；要发给别的语言的客户时可以指定另一种（导出与交付包都按它） */}
         <ExportLanguageSelect
           disabled={busyKey !== null || Boolean(approval?.exportBlocked)}
@@ -640,16 +721,19 @@ export const BomDetailWorkbench = ({
           className="button"
           disabled={!detail.latestRunId || busyKey !== null || Boolean(approval?.exportBlocked)}
           onClick={() =>
-            submitAction(
-              `/api/bom/${detail.bomFile.id}/export`,
-              'export',
-              t('bom.exportFailed'),
-              // 还有待处理行时先提醒：导出的是草稿结果（「人工确认结果」页里这些行没有结论）
-              detail.stats.openRows > 0 ? countText(locale, 'bom.confirmDraftExport', detail.stats.openRows) : undefined,
-              exportTemplateId || exportLocale
-                ? { ...(exportTemplateId ? { templateId: exportTemplateId } : {}), ...(exportLocale ? { locale: exportLocale } : {}) }
-                : undefined,
-            )
+            // 选了导出范围里的某一层：只导出这一层，生成好了直接下载（文件里自己带着这一层还有多少行待处理）
+            exportLayer
+              ? void exportByLayer()
+              : submitAction(
+                  `/api/bom/${detail.bomFile.id}/export`,
+                  'export',
+                  t('bom.exportFailed'),
+                  // 还有待处理行时先提醒：导出的是草稿结果（「人工确认结果」页里这些行没有结论）
+                  detail.stats.openRows > 0 ? countText(locale, 'bom.confirmDraftExport', detail.stats.openRows) : undefined,
+                  exportTemplateId || exportLocale
+                    ? { ...(exportTemplateId ? { templateId: exportTemplateId } : {}), ...(exportLocale ? { locale: exportLocale } : {}) }
+                    : undefined,
+                )
           }
           title={approval?.exportBlocked ? approval.exportBlockedReason : undefined}
           type="button"
@@ -730,6 +814,13 @@ export const BomDetailWorkbench = ({
         </div>
       )}
 
+      {/* 按层导出的进度：入队之后等 Worker 生成文件 */}
+      {exportNotice && (
+        <div className="rw-notice" data-testid="bom-layer-export-notice" role="status" style={{ marginBottom: 12 }}>
+          <span className="rw-notice-text">{exportNotice}</span>
+        </div>
+      )}
+
       {/* 批量确认首选之后没有被确认的两类行：说清楚各剩几行，并列的行给出复核台「并列」视图的入口 */}
       {bulkSkipped && (bulkSkipped.needsReason > 0 || bulkSkipped.needsChoice > 0) && (
         <div className="rw-notice" data-testid="bom-bulk-skipped" role="status" style={{ marginBottom: 12 }}>
@@ -787,6 +878,64 @@ export const BomDetailWorkbench = ({
           </select>
         </div>
       </div>
+
+      {/* ── 贴装层（清单第 193 节）：这份 BOM 的行写了层时才出这一条。按层筛选、按层分组都在服务端做；
+          各层的行数按整份文件算，不受状态与关键词筛选影响 ── */}
+      {(detail.layers.counts.length > 0 || pagination.layer !== '') && (
+        <div className="cmp-bar bom-layer-bar" data-testid="bom-layer-bar">
+          <span className="muted" style={{ fontSize: 12 }} title={t('bom.layer.hint')}>{t('bom.layer.label')}</span>
+          <div className="cmp-chips">
+            <button
+              aria-pressed={pagination.layer === ''}
+              className={`cmp-chip cmp-chip-button ${pagination.layer === '' ? 'cmp-chip-active' : ''}`}
+              data-testid="bom-layer-all"
+              onClick={() => navigate({ layer: '', page: 1 })}
+              type="button"
+            >
+              {t('common.all')}
+              <span className="cmp-count">{detail.layers.labelled + detail.layers.unlabelled}</span>
+            </button>
+            {detail.layers.counts.map(({ layerNo, count }) => {
+              const key = String(layerNo)
+              const active = pagination.layer === key
+              return (
+                <button
+                  aria-pressed={active}
+                  className={`cmp-chip cmp-chip-button ${active ? 'cmp-chip-active' : ''}`}
+                  data-testid={`bom-layer-${key}`}
+                  key={layerNo}
+                  onClick={() => navigate({ layer: key, page: 1 })}
+                  type="button"
+                >
+                  {layerLabel([layerNo], locale, tr)}
+                  <span className="cmp-count">{count}</span>
+                </button>
+              )
+            })}
+            {(detail.layers.unlabelled > 0 || pagination.layer === 'none') && (
+              <button
+                aria-pressed={pagination.layer === 'none'}
+                className={`cmp-chip cmp-chip-button ${pagination.layer === 'none' ? 'cmp-chip-active' : ''}`}
+                data-testid="bom-layer-none"
+                onClick={() => navigate({ layer: 'none', page: 1 })}
+                type="button"
+              >
+                {t('bom.layer.none')}
+                <span className="cmp-count">{detail.layers.unlabelled}</span>
+              </button>
+            )}
+          </div>
+          <button
+            aria-pressed={pagination.group === 'layer'}
+            className={`cmp-chip cmp-chip-button ${pagination.group === 'layer' ? 'cmp-chip-active' : ''}`}
+            data-testid="bom-layer-group"
+            onClick={() => navigate({ group: pagination.group === 'layer' ? '' : 'layer', page: 1 })}
+            type="button"
+          >
+            {t('bom.layer.group')}
+          </button>
+        </div>
+      )}
 
       {/* ── 原始行 Tab ── */}
       {activeTab === 'raw' && (
@@ -885,7 +1034,13 @@ export const BomDetailWorkbench = ({
             <tbody>
               {rows.map((row) => (
                 <Fragment key={row.id}>
-                  <tr {...focusedRowAttrs(row.id)}>
+                  {/* 按层分组：每一组的第一行前面有一行组头 */}
+                  {layerGroupHeader(row) && (
+                    <tr className="bom-layer-group" data-testid="bom-layer-group-head">
+                      <td colSpan={canSplit ? 8 : 7}>{layerGroupHeader(row)}</td>
+                    </tr>
+                  )}
+                  <tr {...focusedRowAttrs(row.id)} data-row-no={row.rowNo}>
                     {canSplit && (
                     <td>
                       <input
@@ -1040,19 +1195,29 @@ export const BomDetailWorkbench = ({
             </thead>
             <tbody>
               {rows.map((row) => (
-                <tr {...focusedRowAttrs(row.id)} key={row.id}>
-                  <td className="num">{row.rowNo}</td>
-                  <td>{row.packageRaw || '—'}</td>
-                  <td>{row.layer || '—'}</td>
-                  <td>{row.hasCandidates ? '✓' : '—'}</td>
-                  <td>{row.hasReview ? '✓' : '—'}</td>
-                  <td>
-                    <details>
-                      <summary style={{ cursor: 'pointer', fontSize: 12, color: 'var(--brand)' }}>{t('bom.viewJson')}</summary>
-                      <pre className="json-block">{stringify(row.normalizedData)}</pre>
-                    </details>
-                  </td>
-                </tr>
+                <Fragment key={row.id}>
+                  {layerGroupHeader(row) && (
+                    <tr className="bom-layer-group" data-testid="bom-layer-group-head">
+                      <td colSpan={6}>{layerGroupHeader(row)}</td>
+                    </tr>
+                  )}
+                  <tr {...focusedRowAttrs(row.id)} data-row-no={row.rowNo}>
+                    <td className="num">{row.rowNo}</td>
+                    <td>{row.packageRaw || '—'}</td>
+                    {/* 层：归出来的叫法（第 1 层），原文放在悬停提示里；认不出层号的照原文显示 */}
+                    <td data-testid={`bom-row-layer-${row.rowNo}`} title={row.layer || undefined}>
+                      {row.layerNos.length > 0 ? layerLabel(row.layerNos, locale, tr) : row.layer || '—'}
+                    </td>
+                    <td>{row.hasCandidates ? '✓' : '—'}</td>
+                    <td>{row.hasReview ? '✓' : '—'}</td>
+                    <td>
+                      <details>
+                        <summary style={{ cursor: 'pointer', fontSize: 12, color: 'var(--brand)' }}>{t('bom.viewJson')}</summary>
+                        <pre className="json-block">{stringify(row.normalizedData)}</pre>
+                      </details>
+                    </td>
+                  </tr>
+                </Fragment>
               ))}
               {rows.length === 0 && <tr><td colSpan={6} className="muted" style={{ textAlign: 'center', padding: 24 }}>{t('bom.noData')}</td></tr>}
             </tbody>

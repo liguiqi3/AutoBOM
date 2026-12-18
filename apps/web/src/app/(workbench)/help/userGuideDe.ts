@@ -421,6 +421,10 @@ export const userGuideDe: HelpPart = {
             },
             {
               type: 'para',
+              text: 'Bestückungslage: Haben die Zeilen eine Lagenspalte, erscheint unter den Registerkarten eine Leiste „Bestückungslage“ — „Alle“, jede Lage und „Ohne Lage“ mit ihrer Zeilenzahl (für die ganze Datei gezählt) — samt einem Schalter „Nach Lage gruppieren“. Die Lagennummer wird aus dem Wortlaut dieser Spalte abgeleitet: Top oder ein Wort für die Oberseite ergibt Lage 1, Bottom oder ein Wort für die Unterseite Lage 2, eine Zahl wird übernommen (bis zu vier Stellen), und eine auf beiden Seiten bestückte Zeile zählt in beiden Lagen; leere Zellen und nicht erkannte Formulierungen fallen unter „Ohne Lage“. Ein Klick auf eine Lage zeigt nur ihre Zeilen (die Adresszeile trägt die Lage, sie lässt sich mit dem Statusfilter und dem Suchfeld kombinieren). Mit „Nach Lage gruppieren“ werden die Zeilen nach Lage sortiert, und jede Gruppe bekommt eine Kopfzeile (die Lage und ihre Zeilenzahl, mit „Fortsetzung“ markiert, wenn sie die Gruppe der vorigen Seite fortsetzt). Die Spalte „Lage“ der Registerkarte „Normalisiert“ zeigt den abgeleiteten Namen, der Ausgangstext steht im Tooltip. Um nur eine Lage zu exportieren, wählt man sie im „Exportumfang“ der Symbolleiste und klickt auf „Export erzeugen“ (dieselbe Berechtigung wie beim vollständigen Export): Die Datei enthält nur die Zeilen dieser Lage, lädt sich fertig gestellt von selbst herunter, trägt die Lage im Dateinamen (zum Beispiel -Lage 1) und ersetzt nicht das vollständige „Ergebnis herunterladen“. Die Vergleichsseite lässt sich ebenfalls nach Lage filtern (die sechs Zahlen folgen der Lage; das Übernehmen von Entscheidungen gilt weiterhin für den ganzen BOM). Exportvorlagen gewinnen die Datenquellen „Lagen-Nr.“ und „Lage“. Die Beispiel-BOMs des Beispieldatenpakets haben keine Lagenspalte.',
+            },
+            {
+              type: 'para',
               text: 'Kommt man über einen Link auf eine einzelne Zeile — aus der Registerkarte „Wahrheitstabellen-Prüfung“ von „Berichte und Lieferregister“ oder aus einer Simulation vor dem Veröffentlichen —, springt die Seite auf die Seite mit dieser Zeile und hebt sie hervor: Eine Zeile mit Kandidaten öffnet die Registerkarte „Kandidaten“, eine Zeile ohne Kandidaten bleibt auf „Rohzeilen“. Nach dem Blättern oder Filtern ist die Hervorhebung weg.',
             },
             {
@@ -727,7 +731,7 @@ export const userGuideDe: HelpPart = {
             },
             {
               type: 'para',
-              text: 'Um exportierte Spalten und Arbeitsblätter für bestimmte Kunden oder ERP-/MES-Systeme anzupassen, öffnen Sie in der Seitenleiste „Regeln → Exportvorlagen“ für den visuellen Designer (3 einsatzbereite Voreinstellungen, 38 Feldquellen, Fallbacks und Vorlagenausdrücke, Zeilenstatusfilter, Dateinamen-Token und Live-Vorschau an echten BOMs). Nach dem Speichern wählen Sie eine Vorlage neben „Export erzeugen“ auf der BOM-Detailseite oder in der Prüf-Workbench; ohne Vorlage bleibt das Standardformat mit 30 Spalten erhalten.',
+              text: 'Um exportierte Spalten und Arbeitsblätter für bestimmte Kunden oder ERP-/MES-Systeme anzupassen, öffnen Sie in der Seitenleiste „Regeln → Exportvorlagen“ für den visuellen Designer (3 einsatzbereite Voreinstellungen, 40 Feldquellen (Lagen-Nr. und Lage kamen in v2.22.0 dazu), Fallbacks und Vorlagenausdrücke, Zeilenstatusfilter, Dateinamen-Token und Live-Vorschau an echten BOMs). Nach dem Speichern wählen Sie eine Vorlage neben „Export erzeugen“ auf der BOM-Detailseite oder in der Prüf-Workbench; ohne Vorlage bleibt das Standardformat mit 30 Spalten erhalten.',
             },
             {
               type: 'para',

@@ -421,6 +421,10 @@ export const userGuideFr: HelpPart = {
             },
             {
               type: 'para',
+              text: "Couche de pose : lorsque les lignes comportent une colonne de couche, une barre « Couche de pose » apparaît sous les onglets — « Tous », chaque couche et « Sans couche » avec leur nombre de lignes (comptées sur tout le fichier) — ainsi qu'un interrupteur « Grouper par couche ». Le numéro de couche se déduit de la formulation de cette colonne : Top ou un terme de face supérieure donne la couche 1, Bottom ou un terme de face inférieure la couche 2, un nombre est pris tel quel (jusqu'à quatre chiffres), et une ligne posée sur les deux faces compte dans les deux couches ; les cellules vides et les formulations non reconnues relèvent de « Sans couche ». Cliquez sur une couche pour n'en voir que les lignes (la barre d'adresse porte la couche, qui se combine avec le filtre de statut et le mot-clé). Avec « Grouper par couche », les lignes sont triées par couche et chaque groupe reçoit une ligne d'en-tête (la couche et son nombre de lignes, marquée « suite » quand elle continue le groupe de la page précédente). La colonne « Couche » de l'onglet « Normalisé » affiche le nom déduit ; le texte d'origine est dans l'infobulle. Pour n'exporter qu'une couche, choisissez-la dans « Portée de l’export » de la barre d'outils puis cliquez sur « Générer l'export » (même permission que l'export complet) : le fichier ne contient que les lignes de cette couche, se télécharge tout seul une fois prêt, porte la couche dans son nom (par exemple -Couche 1) et ne remplace pas le « Télécharger le résultat » complet. La page de comparaison se filtre aussi par couche (les six chiffres suivent la couche ; le report des décisions porte toujours sur tout le BOM). Les modèles d'export gagnent les sources de données « N° de couche » et « Couche ». Les BOM d'exemple du pack de données d'exemple n'ont pas de colonne de couche.",
+            },
+            {
+              type: 'para',
               text: "Quand on arrive par un lien qui désigne une ligne — depuis l'onglet « Vérification des tables de vérité » de « Rapports et livraisons » ou depuis une simulation avant publication — la page s'ouvre sur celle qui contient la ligne et la met en évidence : une ligne qui a des candidats s'ouvre sur l'onglet « Candidats », une ligne sans candidat reste sur l'onglet « Lignes brutes ». La mise en évidence disparaît dès qu'on change de page ou qu'on filtre.",
             },
             {
@@ -727,7 +731,7 @@ export const userGuideFr: HelpPart = {
             },
             {
               type: 'para',
-              text: "Pour adapter les colonnes et feuilles exportées à des clients précis ou à des systèmes ERP / MES, ouvrez « Règles → Modèles d'export » depuis la barre latérale pour accéder au concepteur visuel (3 préréglages prêts à l'emploi, 38 sources de champs, valeurs de repli et expressions de modèle, filtres de statut de ligne, variables de nom de fichier et aperçu en direct sur de vrais BOM). Une fois enregistré, choisissez un modèle à côté de « Générer l'export » sur la page de détail du BOM ou dans l'atelier de revue ; sans modèle, la disposition par défaut à 30 colonnes est conservée.",
+              text: "Pour adapter les colonnes et feuilles exportées à des clients précis ou à des systèmes ERP / MES, ouvrez « Règles → Modèles d'export » depuis la barre latérale pour accéder au concepteur visuel (3 préréglages prêts à l'emploi, 40 sources de champs (N° de couche et Couche ont été ajoutées en v2.22.0), valeurs de repli et expressions de modèle, filtres de statut de ligne, variables de nom de fichier et aperçu en direct sur de vrais BOM). Une fois enregistré, choisissez un modèle à côté de « Générer l'export » sur la page de détail du BOM ou dans l'atelier de revue ; sans modèle, la disposition par défaut à 30 colonnes est conservée.",
             },
             {
               type: 'para',

@@ -161,6 +161,8 @@ confirmed / rejected / ignored → 重新打开 → 回到 matched 或 needs_rev
 
 行状态只在三处变化：匹配完成（导入与重跑两个 Worker）、单行确认、批量确认。后两处在 review 模块的服务里（`modules/review/services/decisions.ts`），在锁住这份 BOM 的事务里同时写结论记录、候选标记与行状态。结论有六种（`bom-row-reviews.action`）：`confirm_candidate`、`manual_bind`、`reject_all`、`mark_pending`、`ignore_row`、`reopen`。结论记录只追加（update 与 delete 被访问控制完全禁止），「撤销一批」就是按 `batchId` 找出行、确认没人改过之后追加 `reopen`。重跑匹配时的沿用规则：候选序列未变化的行沿用最近一条结论（`reopen` 不沿用，追加新记录、保留原确认人），候选变化或没有候选可比的行按本轮结果回到待处理；沿用逻辑在 `modules/review/services/carryOver.ts`。
 
+行上的贴装层 `bom-rows.layer` 是导入配置映射进来的一列文本。v2.22.0 起页面、导出与开放接口按它现算层号（顶面一类是第 1 层、底面一类是第 2 层、直接写了数字的照数字）：层号不落库，认法只在核心包 `packages/core/src/bom/layers.ts` 一处，见[BOM 详情 · 贴装层](/user-guide/bom-detail#placement-layers)。
+
 四眼审批 `bom-files.reviewApprovalStatus`（客户开了「交付前需第二人审批」时）：
 
 ```text

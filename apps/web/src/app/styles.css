@@ -4656,3 +4656,18 @@ select:not([multiple]):not([size]) {
   font-size: 12px;
   margin: 0;
 }
+
+/* BOM 详情的贴装层筛选条（清单第 193 节）：小标签复用对比页的 cmp-chip，紧贴页签那一行的下面 */
+.bom-layer-bar {
+  margin: -6px 0 12px;
+}
+
+/* 按层分组时的组头：整行一格，压在每一组的第一行前面。写在隔行底色的后面、带 .table-wrap 与 tr，权重压得过斑马纹 */
+.table-wrap tbody tr.bom-layer-group > td {
+  background: var(--panel-soft);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  padding: 5px 10px;
+}

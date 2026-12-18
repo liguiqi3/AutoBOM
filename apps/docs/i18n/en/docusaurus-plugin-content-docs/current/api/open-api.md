@@ -208,7 +208,7 @@ The `502` and `500` bodies also carry a `code` (`upstream_error`, `internal_erro
 | `GET /jobs/{id}` | `boms:read` | 200 | 401, 403, 404, 429, 500 | Job status and result |
 | `POST /jobs/{id}/retry-auto-sync` | `deliveries:write` | 200 | 400, 401, 403, 404, 409, 422, 429, 500 | Retry the failed targets of the automatic sync |
 | `GET /boms` | `boms:read` | 200 | 401, 403, 422, 429, 500 | BOM list |
-| `GET /boms/{id}` | `boms:read` | 200 | 401, 403, 404, 429, 500 | BOM details with paged rows |
+| `GET /boms/{id}` | `boms:read` | 200 | 401, 403, 404, 422, 429, 500 | BOM details with paged rows; `layer` filters by placement layer |
 | `GET /boms/{id}/export` | `boms:read` | 200 | 401, 403, 404, 429, 500 | Export the standardized result |
 | `GET /boms/compare` | `boms:read` | 200 | 401, 403, 404, 422, 429, 500 | Version compare: the five kinds of differences and the rows whose decisions can be carried over |
 | `GET /boms/compare/sessions` | `boms:read` | 200 | 401, 403, 422, 429, 500 | List of compare records |
@@ -334,7 +334,13 @@ Query parameters: `customerId`, `status` (the parse status of the BOM: `uploaded
 
 ### `GET /boms/{id}`: BOM details {#get-bom}
 
-`page` (default 1), `limit` (default 50, at most 200). `data`: `id`, `versionLabel`, `parseStatus`, `lifecycleStatus`, `rowCount`, `createdAt` and `rows[]` sorted by row number (`id`, `rowNo`, `refdes`, `customerPartNumber`, `manufacturerPN`, `description`, `packageRaw`, `qty`, `currentStatus`).
+`page` (default 1), `limit` (default 50, at most 200). The query parameter `layer` returns the rows of one [placement layer](#bom-layer). `data`: `id`, `versionLabel`, `parseStatus`, `lifecycleStatus`, `rowCount`, `createdAt` and `rows[]` sorted by row number (`id`, `rowNo`, `refdes`, `customerPartNumber`, `manufacturerPN`, `description`, `packageRaw`, `qty`, `currentStatus`, plus the placement layer fields `layer` and `layerNos`).
+
+#### Rows of one placement layer {#bom-layer}
+
+Every row carries two fields (since v2.22.0): `layer` is the original text of the row's layer column, `layerNos` the derived layer numbers (an array of integers, ascending; `[]` when the row has no layer). Numbers come from the wording: `Top`-style text is layer 1, `Bottom`-style text is layer 2, plain numbers are taken as written (layer numbers of up to four digits), and a row placed on both sides has two numbers; empty cells, explicit "not placed", package-type wording (`SMD`, `插件`) and unrecognized text all give `[]`. The page's layer filter, grouping and export use the same rule — see [BOM details - Placement layers](/user-guide/bom-detail#placement-layers).
+
+Query parameter `layer`: a layer number (`1`, `2`, `3`, …) returns only that layer's rows, `none` returns only the rows without a layer; `page`, `limit` and the returned `pagination` all count the filtered rows. Example: `GET /boms/{id}?layer=1&limit=200` fetches the components of layer 1. A `layer` that is not recognized (`top`, `0`, `1.5`, an empty string) returns 422. Layer numbers are not stored but derived when read: for a layer filter the server first reads every row's layer text of this BOM, then filters and pages. There is no open endpoint for the per-layer Excel export (the page's "Export scope" can).
 
 ### `GET /boms/{id}/export`: export the standardized result {#export}
 
@@ -365,7 +371,7 @@ Query parameters `baseBomId` (baseline) and `targetBomId` (target); the two BOMs
 
 - `base`, `target`: summaries of the two BOMs (`id`, `versionLabel`, `customerId`, `customerName`, `projectId`, `projectName`, `parseStatus`, `rowCount`, `createdAt`).
 - `summary`: `baseRowCount`, `targetRowCount`, `unchanged`, `refdesMoved`, `changed`, `added`, `removed`, `carryEligibleUnchanged` (unchanged rows whose decisions can be carried over directly) and `carryEligibleMoved` (refdes-moved rows that can be carried over too when `includeRefdesMoved` is given).
-- `rows[]`: one entry per difference. `rowKey` is what identifies "which row" when deciding later — the target row ID for rows the target has, the baseline row ID for removed rows; `kind` is one of `unchanged`, `refdes_moved`, `changed`, `added`, `removed`; `base` and `target` are the row on each side (`null` when that side has no row), each with `rowId`, `rowNo`, `refdes`, `customerPartNumber`, `manufacturerPN`, `description`, `packageRaw`, `qty`, `layer`, its current `currentStatus` and its latest manual decision `review` (`action`, the selected material, the comment, the time; `null` when there is no decision); `changes[]` lists the fields that changed (`field`, `before`, `after`), `addedRefdes` and `removedRefdes` the designators a refdes-moved row gained or lost; `canCarryOver` and `canCarryOverIfMoved` say whether the decision of this row can be carried over.
+- `rows[]`: one entry per difference. `rowKey` is what identifies "which row" when deciding later — the target row ID for rows the target has, the baseline row ID for removed rows; `kind` is one of `unchanged`, `refdes_moved`, `changed`, `added`, `removed`; `base` and `target` are the row on each side (`null` when that side has no row), each with `rowId`, `rowNo`, `refdes`, `customerPartNumber`, `manufacturerPN`, `description`, `packageRaw`, `qty`, `layer`, its current `currentStatus` and its latest manual decision `review` (`action`, the selected material, the comment, the time; `null` when there is no decision); `changes[]` lists the fields that changed (`field`, `before`, `after`), `addedRefdes` and `removedRefdes` the designators a refdes-moved row gained or lost; `canCarryOver` and `canCarryOverIfMoved` say whether the decision of this row can be carried over; `layerNos` are the placement layer numbers (since v2.22.0): the layers either revision places this row on, ascending — a refdes moved from the top to the bottom side appears under both, and a row with no layer text on either side gives `[]`.
 - `materials`: the per-material comparison of the two revisions (`summary` holds the counts per kind of material, `entries` has one entry per material: quantities, designators and swaps across the two revisions).
 
 ### `POST /boms/{id}/carry-over`: carry the baseline's decisions over in bulk {#carry-over}

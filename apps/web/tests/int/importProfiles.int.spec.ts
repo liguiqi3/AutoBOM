@@ -133,6 +133,18 @@ describe('导入配置的结构化规格', () => {
     const copied = await getImportProfile(payload, copy.id, accounts.engineer)
     expect(copied.spec).toEqual(source.spec)
     expect(copied.spec).toEqual({ version: 1 })
+    // 列表按「默认优先、其余按名称」排。先建的非默认配置名称排在最前、默认的后建：Local API 的多字段排序写成一个字符串时
+    // 整个排序会被丢掉、退回按创建时间倒序（2026-12-18 量到），默认的那一份就不在第一位了
+    const plain = await createImportProfile(payload, accounts.engineer, { profileName: `${marker}-AAA-plain`, customerId: ids.custB })
+    profileIds.push(plain.id)
+    const preferred = await createImportProfile(payload, accounts.engineer, { profileName: `${marker}-ZZZ-default`, customerId: ids.custB, isDefault: true })
+    profileIds.push(preferred.id)
+    const ordered = await listImportProfiles(payload, accounts.engineer, { customerId: ids.custB })
+    expect(ordered.map((item) => [item.profileName, item.isDefault])).toEqual([
+      [`${marker}-ZZZ-default`, true],
+      [`${marker}-AAA-plain`, false],
+      [`${marker}-B1`, false],
+    ])
 
     await deleteImportProfile(payload, copy.id, accounts.engineer)
     expect(await status(() => getImportProfile(payload, copy.id, accounts.engineer))).toBe(404)

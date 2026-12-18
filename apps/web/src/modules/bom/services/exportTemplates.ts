@@ -182,7 +182,7 @@ export const listExportTemplates = async (
   const { docs } = await payload.find({
     collection: 'bom-export-templates',
     where,
-    sort: '-isDefault,-updatedAt',
+    sort: ['-isDefault', '-updatedAt'],
     limit: 200,
     depth: 0,
     overrideAccess: true,

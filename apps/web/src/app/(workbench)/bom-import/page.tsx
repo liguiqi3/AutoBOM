@@ -41,7 +41,7 @@ export default async function BomImportPage({ searchParams }: { searchParams: Pr
       .find({ collection: 'bom-import-profiles', user, overrideAccess: false, sort: 'profileName', limit: 100, depth: 1 })
       .catch(() => ({ docs: [] })),
     // 转化方案的三个环节（v0.20.0）：都按访问控制取，取不到就是空
-    payload.find({ collection: 'conversion-profiles', user, overrideAccess: false, sort: '-isDefault,name', limit: 100, depth: 1 }).catch(() => ({ docs: [] })),
+    payload.find({ collection: 'conversion-profiles', user, overrideAccess: false, sort: ['-isDefault', 'name'], limit: 100, depth: 1 }).catch(() => ({ docs: [] })),
     payload.find({ collection: 'matching-profiles', user, overrideAccess: false, where: { status: { equals: 'active' } }, limit: 100, depth: 0 }).catch(() => ({ docs: [] })),
     payload.find({ collection: 'bom-export-templates', user, overrideAccess: false, where: { status: { equals: 'active' } }, limit: 100, depth: 0 }).catch(() => ({ docs: [] })),
     // 进行中的项目（v0.23.0）：用于上传时归属到正式项目

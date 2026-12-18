@@ -145,7 +145,7 @@ export const listConversionProfiles = async (payload: Payload, user: Actor, opti
     collection: 'conversion-profiles',
     user: signedIn,
     where,
-    sort: '-isDefault,name',
+    sort: ['-isDefault', 'name'],
     limit: 200,
     depth: 1,
     overrideAccess: false,

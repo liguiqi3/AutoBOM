@@ -208,4 +208,43 @@ describe('BOM 导出模板纯函数引擎（v0.17.0）', () => {
     expect(sheet.rows[0]).toEqual([sample.rows[0].refdes, '高置信', '—'])
     expect(sheet.rows[1]).toEqual([sample.rows[2].refdes, '—', '库中无此料号'])
   })
+
+  it('贴装层的两个数据源（清单第 193 节）：row.layerNo 一层时是数字、写在几层时连起来；row.layerLabel 是「第 N 层」，按导出语言', () => {
+    const sample = buildSamplePreviewInput()
+    const layers = ['Top', 'Bottom', '1/2', '第3层', 'SMD', '']
+    const rows = layers.map((layer, index) => ({ ...sample.rows[0], id: `layer-${index}`, rowNo: index + 1, layer }))
+    const template: Parameters<typeof evaluateExportTemplate>[0] = {
+      name: '按层交付',
+      fileNamePattern: '{bomName}_layer',
+      sheets: [
+        {
+          id: 's-layer',
+          name: '层',
+          rowMode: 'one_per_row',
+          excludeStatuses: [],
+          columns: [
+            { id: 'c1', header: '层号', source: 'row.layerNo' },
+            { id: 'c2', header: '层', source: 'row.layerLabel' },
+          ],
+        },
+      ],
+    }
+    // 认不出层号的（SMD）与没有写层的：两个数据源都是空
+    expect(evaluateExportTemplate(template, { ...sample, rows }).sheets[0].rows).toEqual([
+      [1, '第 1 层'],
+      [2, '第 2 层'],
+      ['1、2', '第 1、2 层'],
+      [3, '第 3 层'],
+      ['', ''],
+      ['', ''],
+    ])
+    expect(evaluateExportTemplate(template, { ...sample, rows }, { locale: 'en' }).sheets[0].rows).toEqual([
+      [1, 'Layer 1'],
+      [2, 'Layer 2'],
+      ['1, 2', 'Layers 1, 2'],
+      [3, 'Layer 3'],
+      ['', ''],
+      ['', ''],
+    ])
+  })
 })

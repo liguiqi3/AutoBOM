@@ -162,13 +162,16 @@ Generates the conversion result file from the most recent matching run (asynchro
 ```
 
 After a re-run of the matching completes, the system also exports the result again automatically, so what you download is never a stale version.
+Passing `layer` in the body (a layer number, or `"none"` for the rows without a layer) exports only the rows on that placement layer: the file is stored separately with the layer appended to its name ("-Layer 1") and does not replace the BOM's conversion result — the run statistics are not written back, and neither the completion notification nor the outbound event is sent. The response adds `layer`, and the job ID contains `-L<layer>`. A `layer` that is neither a layer number nor `"none"` returns `422`.
+
+- `GET /api/bom/{id}/export?jobId={exportJobId}` (signed in): the page polls it for the state of a layer export. Only jobs whose ID starts with `export-<BOM ID>-` and whose initiator is the signed-in account are found; anything else is `404`. Returns `{ success: true, exportJobId, state, result, failedReason, finishedOn }`: `state` is the queue's job state (`waiting` / `active` / `completed` / `failed`, etc.); on completion `result` is `{ storedFileId, matchingRunId, layer }`, and the file is fetched with the [download](#download) endpoint; the failure reason is localized to the request language.
 
 ## Export templates {#export-templates}
 
 | Method and path | Description | Permission |
 | --- | --- | --- |
 | `GET /api/export-templates` | List visible templates (global + customer scope); supports `?customerId=` and `?status=active\|archived\|all` | `bom.read` |
-| `POST /api/export-templates` | Create a template (Zod-validated sheets and 38 field sources; single default per scope) | `rules.write` (global templates require `all` data scope) |
+| `POST /api/export-templates` | Create a template (Zod-validated sheets and 40 field sources; single default per scope) | `rules.write` (global templates require `all` data scope) |
 | `GET /api/export-templates/{id}` | Read one template | `bom.read` (with customer scope) |
 | `PATCH /api/export-templates/{id}` | Update a template (setting default clears any earlier default in the same scope) | `rules.write` |
 | `POST /api/export-templates/{id}` | Duplicate a template (new code, non-default copy) | `rules.write` |

@@ -13,12 +13,13 @@ import type {
 } from '@/payload-types'
 
 import type { Where } from 'payload'
-import { buildCandidateEvidence, classifyConfidence, type CandidateEvidence, type ConfidenceLevel } from '@autobom/core'
+import { buildCandidateEvidence, classifyConfidence, layerNumbersOf, type CandidateEvidence, type ConfidenceLevel } from '@autobom/core'
 
 import { getDbPool } from '@/lib/db/pool'
 import { can } from '@/lib/access/policy'
 import { getPayloadClient } from '@/lib/payload'
 
+import { layerGroupOf, layerEntriesOf, layerGroupsOf, layerCountsOf, matchesLayerFilter, parseBomLayerFilter, sortByLayer, type BomLayerGroup } from './rowLayers'
 import { likeLiteral, rowNoOfKeyword } from './subBom'
 
 type JsonRecord = Record<string, unknown>
@@ -77,7 +78,8 @@ const displayMaterial = (value: unknown) => {
 }
 
 // focusRowId：定位到某一行（真值表核对、仿真差异点过来时带的 ?row=）
-export type BomDetailQuery = { page: number; limit: number; status: string; q: string; focusRowId?: string }
+// layer：按贴装层筛选，层号或 'none'（没有层的行）；group=layer：按层分组、层号小的在前（清单第 193 节）
+export type BomDetailQuery = { page: number; limit: number; status: string; q: string; focusRowId?: string; layer?: string | number | null; group?: string }
 
 export const BOM_DETAIL_DEFAULT_LIMIT = 100
 export const BOM_DETAIL_MAX_LIMIT = 200
@@ -141,12 +143,57 @@ export const loadBomDetail = async (id: string, user?: User | null, query?: Part
     })
   }
 
-  const [rowsResult, runsResult] = await Promise.all([
-    payload.find({ collection: 'bom-rows', user, where: { and: clauses }, sort: 'rowNo', limit, page, depth: 1 }),
-    payload.find({ collection: 'matching-runs', user, where: { bomFile: { equals: id } }, sort: '-createdAt', limit: 5, depth: 2 }),
-  ])
+  // 按层筛选与分组（清单第 193 节）：层号不落库，按行上的层文字现算。定位到某一行时这两个都不带，否则那一行可能被筛掉
+  const layerFilter = focusRow ? '' : parseBomLayerFilter(query?.layer)
+  const groupByLayer = !focusRow && query?.group === 'layer'
 
-  const rows = rowsResult.docs as BomRow[]
+  // 行按页读取。按层筛选或分组时数据库没法直接按层筛（层号是从文字现算的）：先只取每行的编号、行号与层
+  // （轻量读取，不带关系），在内存里筛、排、切出这一页，再按编号取回这一页的行；其余情况照常让数据库筛与分页
+  const readRows = async () => {
+    if (layerFilter === '' && !groupByLayer) {
+      const result = await payload.find({ collection: 'bom-rows', user, where: { and: clauses }, sort: 'rowNo', limit, page, depth: 1 })
+      return { docs: result.docs as BomRow[], totalDocs: result.totalDocs, totalPages: result.totalPages, groups: [] as BomLayerGroup[], continues: false }
+    }
+    const light = await payload.find({
+      collection: 'bom-rows',
+      user,
+      where: { and: clauses },
+      sort: 'rowNo',
+      limit: 0,
+      depth: 0,
+      select: { id: true, rowNo: true, layer: true },
+    })
+    let entries = layerEntriesOf(light.docs as Array<{ id: string; rowNo: number; layer?: string | null }>)
+    if (layerFilter !== '') entries = entries.filter((entry) => matchesLayerFilter(entry, layerFilter))
+    let groups: BomLayerGroup[] = []
+    if (groupByLayer) {
+      entries = sortByLayer(entries)
+      groups = layerGroupsOf(entries)
+    }
+    const totalDocs = entries.length
+    const totalPages = Math.max(1, Math.ceil(totalDocs / limit))
+    // 筛出来的行比请求的页少时落在最后一页上（例如改了地址栏里的层号）
+    page = Math.min(page, totalPages)
+    const start = (page - 1) * limit
+    const slice = entries.slice(start, start + limit)
+    const docs = slice.length
+      ? ((await payload.find({ collection: 'bom-rows', user, where: { id: { in: slice.map((entry) => entry.id) } }, limit: slice.length, depth: 1 })).docs as BomRow[])
+      : []
+    const byId = new Map(docs.map((doc) => [doc.id, doc]))
+    // 页上第一行接着上一页的同一组时标出来（组头写「续」）
+    const continues = start > 0 && slice.length > 0 && layerGroupOf(entries[start - 1].layerNos) === layerGroupOf(slice[0].layerNos)
+    return { docs: slice.map((entry) => byId.get(entry.id)).filter((doc): doc is BomRow => Boolean(doc)), totalDocs, totalPages, groups, continues }
+  }
+
+  const [rowsResult, runsResult, layerStatsResult] = await Promise.all([
+    readRows(),
+    payload.find({ collection: 'matching-runs', user, where: { bomFile: { equals: id } }, sort: '-createdAt', limit: 5, depth: 2 }),
+    // 整份文件各层的行数（按层的原文分组数出来，在这里归成层号）：与信息条上的数字一样不受筛选影响，给层筛选条用
+    getDbPool().query<{ layer: string | null; n: number }>('SELECT layer, count(*)::int AS n FROM bom_rows WHERE bom_file_id = $1 GROUP BY layer', [id]),
+  ])
+  const layerCounts = layerCountsOf(layerStatsResult.rows)
+
+  const rows = rowsResult.docs
   const runs = runsResult.docs as MatchingRun[]
   const latestRun = runs[0]
   const importJob = importJobId
@@ -340,8 +387,19 @@ export const loadBomDetail = async (id: string, user?: User | null, query?: Part
       limit,
       status,
       q,
+      // 层筛选（层号或 'none'，没筛是空串）与是否按层分组：页面上拼链接时原样带走
+      layer: layerFilter === '' ? '' : String(layerFilter),
+      group: groupByLayer ? 'layer' : '',
       totalDocs: rowsResult.totalDocs,
       totalPages: rowsResult.totalPages,
+    },
+    // 贴装层（清单第 193 节）：整份文件各层的行数（一行写在几个层上就各算一次）、有层与没有层的行数；
+    // 按层分组时另有筛选出来的各组行数。这份 BOM 的行都没有写层时 counts 是空的，页面上不出层筛选条
+    layers: {
+      counts: layerCounts.counts,
+      labelled: layerCounts.labelled,
+      unlabelled: layerCounts.unlabelled,
+      groups: rowsResult.groups,
     },
     bomFile: {
       id: bomFile.id,
@@ -402,29 +460,38 @@ export const loadBomDetail = async (id: string, user?: User | null, query?: Part
         needGearQuery: Boolean(conversionMode.needGearQuery),
       },
     },
-    rows: rows.map((row) => ({
-      id: row.id,
-      rowNo: row.rowNo,
-      rawData: asRecord(row.rawData),
-      normalizedData: asRecord(row.normalizedData),
-      customerPartNumber: row.customerPartNumber || '',
-      manufacturerPN: row.manufacturerPN || '',
-      description: row.description || '',
-      refdes: row.refdes || '',
-      qty: row.qty ?? null,
-      packageRaw: row.packageRaw || '',
-      layer: row.layer || '',
-      parseErrors: row.parseErrors,
-      // 这一行引用的子 BOM（多级 BOM，清单第 164 节）；没有引用是 null
-      subBom: (() => {
-        const doc = relationObject<{ id: string; versionLabel?: string; parseStatus?: string }>(row.subBom)
-        return doc ? { id: doc.id, versionLabel: doc.versionLabel || doc.id, parseStatus: doc.parseStatus || '' } : null
-      })(),
-      currentStatus: row.currentStatus || 'unprocessed',
-      hasCandidates: matchedRowIds.has(row.id),
-      hasReview: reviewedRowIds.has(row.id),
-      updatedAt: row.updatedAt,
-    })),
+    rows: rows.map((row, index) => {
+      // 这一行归到的层号（认法在核心包）：页面上的叫法、按层分组的组头都用它
+      const layerNos = layerNumbersOf(row.layer)
+      // 按层分组时：这一行是不是页上一组的头一行（页上第一行也算——它接着上一页的同一组时组头写「续」，见 groupContinues）
+      const groupStart = groupByLayer && (index === 0 || layerGroupOf(layerNumbersOf(rows[index - 1].layer)) !== layerGroupOf(layerNos))
+      return {
+        id: row.id,
+        rowNo: row.rowNo,
+        rawData: asRecord(row.rawData),
+        normalizedData: asRecord(row.normalizedData),
+        customerPartNumber: row.customerPartNumber || '',
+        manufacturerPN: row.manufacturerPN || '',
+        description: row.description || '',
+        refdes: row.refdes || '',
+        qty: row.qty ?? null,
+        packageRaw: row.packageRaw || '',
+        layer: row.layer || '',
+        layerNos,
+        groupStart,
+        groupContinues: groupByLayer && index === 0 && rowsResult.continues,
+        parseErrors: row.parseErrors,
+        // 这一行引用的子 BOM（多级 BOM，清单第 164 节）；没有引用是 null
+        subBom: (() => {
+          const doc = relationObject<{ id: string; versionLabel?: string; parseStatus?: string }>(row.subBom)
+          return doc ? { id: doc.id, versionLabel: doc.versionLabel || doc.id, parseStatus: doc.parseStatus || '' } : null
+        })(),
+        currentStatus: row.currentStatus || 'unprocessed',
+        hasCandidates: matchedRowIds.has(row.id),
+        hasReview: reviewedRowIds.has(row.id),
+        updatedAt: row.updatedAt,
+      }
+    }),
     runs: runs.map((run) => ({
       id: run.id,
       status: run.status,

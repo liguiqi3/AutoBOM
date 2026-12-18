@@ -430,9 +430,15 @@ export const materializeSpecValues = (records: ParsedRecord[]): ParsedRecord[] =
     return { ...record, raw }
   })
 
+// 「层」这一列的表头：表头本身在说层或贴装面才算（层 / 板层 / 层别 / Layer / Side……）。带「是否 / 正确 / 检查」这类字样的是
+// 质量说明栏——例如「器件分层是否正确（顶层插件、底层插件……）」，认成层会把整段说明文字当成层写进行里（清单第 193 节）
+const layerHeaderPattern = /层|layer|\bsides?\b|贴装面|装配面|面别/i
+const noteHeaderPattern = /是否|正确|错误|检查|确认|判断|核对|备注|说明/
+const isLayerHeader = (header: string): boolean => layerHeaderPattern.test(header) && !noteHeaderPattern.test(header)
+
 // 上传前预览时建议配置：按表头给每个标准字段挑最像的列（与 normalize 的内置匹配器同一套口径）
 export const suggestColumnsFromHeaders = (headers: string[]): ImportColumnMapping[] => {
-  const rules: Array<[ImportTargetField, ...RegExp[]]> = [
+  const rules: Array<[ImportTargetField, ...Array<RegExp | ((header: string) => boolean)>]> = [
     ['refdes', /位号|refdes|referenceDesignator|designator/i],
     ['qty', /数量|qty|用量|quantity/i],
     // 内置匹配器只认「厂商PN / 制造商零件编号」这类写法；推荐规则再放宽到「厂商料号 / 供应商料号 / 零件号」等常见表头
@@ -444,7 +450,7 @@ export const suggestColumnsFromHeaders = (headers: string[]): ImportColumnMappin
     ['manufacturer', /制造商|制造厂|Manufacturer/i],
     ['supplier', /供应商|Supplier/i],
     ['package', /客户封装|封装|Package/i],
-    ['layer', /PCB板层|客户PCB板层|所属PCB层|层|Layer/i],
+    ['layer', isLayerHeader],
     ['customerGrade', /客户物料等级|物料等级/i],
   ]
   const used = new Set<string>()
@@ -452,7 +458,7 @@ export const suggestColumnsFromHeaders = (headers: string[]): ImportColumnMappin
   // 客户料号先判：它的表头（如「客户物料号」）在放宽后的制造商 PN 规则里也会命中，先到先得
   const ordered = [...rules].sort((a, b) => (a[0] === 'customerPN' ? -1 : b[0] === 'customerPN' ? 1 : 0))
   for (const [target, ...patterns] of ordered) {
-    const hit = headers.find((header) => !used.has(header) && patterns.some((pattern) => pattern.test(header)))
+    const hit = headers.find((header) => !used.has(header) && patterns.some((pattern) => (pattern instanceof RegExp ? pattern.test(header) : pattern(header))))
     if (hit) {
       used.add(hit)
       mappings.push({ id: `auto_${target}`, target, sources: [hit], mode: 'priority' })

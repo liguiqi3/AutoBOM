@@ -1,7 +1,8 @@
-import { CONFIDENCE_META, UNMATCHED_REASON_META, classifyConfidence, type ConfidenceLevel, type UnmatchedReason } from '@autobom/core'
+import { CONFIDENCE_META, UNMATCHED_REASON_META, classifyConfidence, layerNumbersOf, type ConfidenceLevel, type UnmatchedReason } from '@autobom/core'
 import ExcelJS from 'exceljs'
 
 import type { Locale } from '@/i18n/config'
+import { listSeparator } from '@/i18n/format'
 import { formatDateTime } from '@/lib/utils/datetime'
 import { confidenceText, reasonSummaryText, unmatchedReasonText } from '@/modules/matching'
 
@@ -13,6 +14,7 @@ import {
   exportText,
   localizeExportTemplate,
 } from './exportLabels'
+import { layerLabel } from './rowLayers'
 import type {
   ExportColumnConfig,
   ExportPreviewResult,
@@ -189,6 +191,16 @@ const resolveSingleSource = (
       return cleanStr(row.packageRaw)
     case 'row.layer':
       return cleanStr(row.layer)
+    // 层号（清单第 193 节）：按核心包的认法从「层」一栏归出来。只在一层上时是数字（表格里能按数值排与筛），写在几层上时用顿号或逗号分开；
+    // 没有归出层号的两个数据源都是空——大多数 BOM 没有「层」一栏，不在每一行都写一句「未标层」
+    case 'row.layerNo': {
+      const layerNos = layerNumbersOf(row.layer)
+      return layerNos.length === 1 ? layerNos[0] : layerNos.join(listSeparator(locale))
+    }
+    case 'row.layerLabel': {
+      const layerNos = layerNumbersOf(row.layer)
+      return layerNos.length === 0 ? '' : layerLabel(layerNos, locale, (key, params) => exportText(locale, key, params))
+    }
     case 'row.status':
       return exportRowStatusText(row.currentStatus, locale) || cleanStr(row.currentStatus)
     case 'row.statusCode':

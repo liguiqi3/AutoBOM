@@ -28,7 +28,7 @@ export type ExportFieldOption = {
   extra?: 'rawKey' | 'paramKey' | 'template' | 'constant' | 'candidateRank'
 }
 
-// 全部支持的数据源（38 项）：工作台设计器的下拉框、纯函数求值器与 Zod 校验共用这一份目录
+// 全部支持的数据源（40 项）：工作台设计器的下拉框、纯函数求值器与 Zod 校验共用这一份目录
 export const EXPORT_FIELD_CATALOG: readonly ExportFieldOption[] = [
   // BOM 行原始标准化字段
   { key: 'row.rowNo', group: 'row', labelZh: '行号', labelEn: 'Row No.' },
@@ -39,6 +39,9 @@ export const EXPORT_FIELD_CATALOG: readonly ExportFieldOption[] = [
   { key: 'row.qty', group: 'row', labelZh: '数量', labelEn: 'Quantity' },
   { key: 'row.packageRaw', group: 'row', labelZh: '原始封装', labelEn: 'Raw Package' },
   { key: 'row.layer', group: 'row', labelZh: 'PCB 板层', labelEn: 'PCB Layer' },
+  // 贴装层的层号与叫法（清单第 193 节）：从「层」一栏归出来，认法在核心包
+  { key: 'row.layerNo', group: 'row', labelZh: '层号', labelEn: 'Layer No.' },
+  { key: 'row.layerLabel', group: 'row', labelZh: '层（按导出语言）', labelEn: 'Layer (in export language)' },
   { key: 'row.status', group: 'row', labelZh: '行状态（按导出语言）', labelEn: 'Row Status (in export language)' },
   { key: 'row.statusCode', group: 'row', labelZh: '行状态（代码）', labelEn: 'Row Status (Code)' },
   { key: 'row.unmatchedReason', group: 'row', labelZh: '未匹配原因分类', labelEn: 'Unmatched Reason' },

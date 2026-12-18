@@ -208,7 +208,7 @@ Excel 导入与两条异步转化接口都是「受理 → 后台跑 → 取结�
 | `GET /jobs/{id}` | `boms:read` | 200 | 401、403、404、429、500 | 任务状态与结果 |
 | `POST /jobs/{id}/retry-auto-sync` | `deliveries:write` | 200 | 400、401、403、404、409、422、429、500 | 重试自动联动里失败的连接 |
 | `GET /boms` | `boms:read` | 200 | 401、403、422、429、500 | BOM 列表 |
-| `GET /boms/{id}` | `boms:read` | 200 | 401、403、404、429、500 | BOM 详情与分页的行 |
+| `GET /boms/{id}` | `boms:read` | 200 | 401、403、404、422、429、500 | BOM 详情与分页的行；`layer` 按贴装层筛 |
 | `GET /boms/{id}/export` | `boms:read` | 200 | 401、403、404、429、500 | 导出标准化结果 |
 | `GET /boms/compare` | `boms:read` | 200 | 401、403、404、422、429、500 | 换版对比：五类差异与可以沿用结论的行 |
 | `GET /boms/compare/sessions` | `boms:read` | 200 | 401、403、422、429、500 | 对比记录列表 |
@@ -334,7 +334,13 @@ Excel 导入与两条异步转化接口都是「受理 → 后台跑 → 取结�
 
 ### `GET /boms/{id}`：BOM 详情 {#get-bom}
 
-`page`（默认 1）、`limit`（默认 50，最大 200）。`data`：`id`、`versionLabel`、`parseStatus`、`lifecycleStatus`、`rowCount`、`createdAt` 与按行号排序的 `rows[]`（`id`、`rowNo`、`refdes`、`customerPartNumber`、`manufacturerPN`、`description`、`packageRaw`、`qty`、`currentStatus`）。
+`page`（默认 1）、`limit`（默认 50，最大 200）。查询参数 `layer` 按[贴装层](#bom-layer)取行。`data`：`id`、`versionLabel`、`parseStatus`、`lifecycleStatus`、`rowCount`、`createdAt` 与按行号排序的 `rows[]`（`id`、`rowNo`、`refdes`、`customerPartNumber`、`manufacturerPN`、`description`、`packageRaw`、`qty`、`currentStatus`，以及贴装层的 `layer` 与 `layerNos`）。
+
+#### 按贴装层取行 {#bom-layer}
+
+每一行带两个字段（v2.22.0 起）：`layer` 是行上「层」一栏的原文，`layerNos` 是归出来的层号（整数数组，从小到大；没有层是 `[]`）。层号按写法归：`Top`、顶层一类是第 1 层，`Bottom`、底层一类是第 2 层，直接写了数字的照数字（层号最多四位数），两面都有的行有两个层号；空的、写了不贴的、写的是封装形式（`SMD`、`插件`）与认不出的写法都是 `[]`。页面上按层看、分组、导出用的是同一套认法，见[BOM 详情 · 贴装层](/user-guide/bom-detail#placement-layers)。
+
+查询参数 `layer`：填层号（`1`、`2`、`3`……）只回这一层的行，填 `none` 只回没有层的行；`page`、`limit` 与返回的 `pagination` 都按筛出来的行算。例：`GET /boms/{id}?layer=1&limit=200` 取第 1 层的元器件。给了 `layer` 却认不出（`top`、`0`、`1.5`、空串）回 422。层号不落库，是读的时候现算的：按层取行时服务端先把这份 BOM 每一行的层读出来，再筛、再分页。按层的 Excel 导出没有开放接口（页面上的「导出范围」可以）。
 
 ### `GET /boms/{id}/export`：导出标准化结果 {#export}
 
@@ -365,7 +371,7 @@ Excel 导入与两条异步转化接口都是「受理 → 后台跑 → 取结�
 
 - `base`、`target`：两份 BOM 的概要（`id`、`versionLabel`、`customerId`、`customerName`、`projectId`、`projectName`、`parseStatus`、`rowCount`、`createdAt`）。
 - `summary`：`baseRowCount`、`targetRowCount`、`unchanged`、`refdesMoved`、`changed`、`added`、`removed`、`carryEligibleUnchanged`（可以直接沿用结论的未变化行数）、`carryEligibleMoved`（给 `includeRefdesMoved` 时可以一并沿用的位号移动行数）。
-- `rows[]`：每一处差异。`rowKey` 是之后取舍时指定「哪一行」用的——新版有的行是新版的行 ID，被删除的行是旧版的行 ID；`kind` 是 `unchanged`、`refdes_moved`、`changed`、`added`、`removed` 之一；`base`、`target` 是两侧的行（这一侧没有行时为 `null`），各带 `rowId`、`rowNo`、`refdes`、`customerPartNumber`、`manufacturerPN`、`description`、`packageRaw`、`qty`、`layer`、此刻的 `currentStatus` 与最近一次人工结论 `review`（`action`、选中的物料、评语、时间；没有结论时为 `null`）；`changes[]` 是变了哪些字段（`field`、`before`、`after`），`addedRefdes`、`removedRefdes` 是位号移动的行多出来与没有了的位号；`canCarryOver`、`canCarryOverIfMoved` 说这一行的结论能不能沿用。
+- `rows[]`：每一处差异。`rowKey` 是之后取舍时指定「哪一行」用的——新版有的行是新版的行 ID，被删除的行是旧版的行 ID；`kind` 是 `unchanged`、`refdes_moved`、`changed`、`added`、`removed` 之一；`base`、`target` 是两侧的行（这一侧没有行时为 `null`），各带 `rowId`、`rowNo`、`refdes`、`customerPartNumber`、`manufacturerPN`、`description`、`packageRaw`、`qty`、`layer`、此刻的 `currentStatus` 与最近一次人工结论 `review`（`action`、选中的物料、评语、时间；没有结论时为 `null`）；`changes[]` 是变了哪些字段（`field`、`before`、`after`），`addedRefdes`、`removedRefdes` 是位号移动的行多出来与没有了的位号；`canCarryOver`、`canCarryOverIfMoved` 说这一行的结论能不能沿用；`layerNos` 是贴装层的层号（v2.22.0 起）：新旧两版里任一版把这一行写在哪些层上，从小到大——位号从顶层挪到底层的行两个层里都有，两版都没有写层是 `[]`。
 - `materials`：按物料归组的两版对比（`summary` 是各种物料的条数，`entries` 每个物料一条：前后两版的用量、位号与换料）。
 
 ### `POST /boms/{id}/carry-over`：整批沿用旧版的结论 {#carry-over}

@@ -182,4 +182,28 @@ describe('结构化导入规格', () => {
     ])
     expect(suggestColumnsFromHeaders([])).toEqual([])
   })
+
+  it('上传前预览的建议：「层」只认本身在说层或贴装面的表头，质量说明栏（带「是否 / 正确」）不会被认成层', () => {
+    // 说明栏排在前面：此前只要表头里带「层」就认，这一栏会被当成层
+    const noted = suggestColumnsFromHeaders(['位号', '器件分层是否正确（顶层插件、底层插件、顶层贴片、低层贴片）', 'PCB板层'])
+    expect(noted.map((c) => [c.target, c.sources[0]])).toEqual([
+      ['refdes', '位号'],
+      ['layer', 'PCB板层'],
+    ])
+    // 各种常见的层的表头都认；夹着「说明」「备注」的不认
+    const layerOf = (headers: string[]) => suggestColumnsFromHeaders(headers).find((c) => c.target === 'layer')?.sources[0]
+    expect(layerOf(['层'])).toBe('层')
+    expect(layerOf(['客户PCB板层'])).toBe('客户PCB板层')
+    expect(layerOf(['Layer'])).toBe('Layer')
+    expect(layerOf(['PCB Layer'])).toBe('PCB Layer')
+    expect(layerOf(['Side'])).toBe('Side')
+    expect(layerOf(['贴装面'])).toBe('贴装面')
+    expect(layerOf(['装配面'])).toBe('装配面')
+    expect(layerOf(['层别'])).toBe('层别')
+    expect(layerOf(['层（顶层 / 底层）'])).toBe('层（顶层 / 底层）')
+    expect(layerOf(['分层说明'])).toBeUndefined()
+    expect(layerOf(['分层检查'])).toBeUndefined()
+    expect(layerOf(['表面处理'])).toBeUndefined()
+    expect(layerOf(['Consideration:'])).toBeUndefined()
+  })
 })

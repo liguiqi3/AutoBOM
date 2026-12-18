@@ -530,8 +530,24 @@ describe('开放 API 契约：每个操作的成功码与失败码都对得上 O
     const list = await jsonOf<{ data: Array<{ id: string }> }>('GET /boms', () => getV1Boms(request('GET', `/api/v1/boms?customerId=${customerA}`, { key })), 200)
     expect(list.data.map((bom: { id: string }) => bom.id)).toEqual(expect.arrayContaining([bomA1, bomA2]))
 
-    const detail = await jsonOf<{ data: { rows: unknown[] } }>('GET /boms/{id}', () => getV1Bom(request('GET', `/api/v1/boms/${bomA1}`, { key }), ctx(bomA1)), 200)
+    const detail = await jsonOf<{ data: { rows: Array<{ layer: string; layerNos: number[] }> } }>('GET /boms/{id}', () => getV1Bom(request('GET', `/api/v1/boms/${bomA1}`, { key }), ctx(bomA1)), 200)
     expect(detail.data.rows).toHaveLength(1)
+    // 行带 layer 与 layerNos（清单第 193 节）：夹具的行没有写层，两个都是空的；?layer=none 取到它，?layer=1 一行都没有，分页按筛出来的行算
+    expect(detail.data.rows[0]).toMatchObject({ layer: '', layerNos: [] })
+    const unlabelled = await jsonOf<{ data: { rows: unknown[] }; pagination: { totalDocs: number } }>(
+      'GET /boms/{id}?layer=none',
+      () => getV1Bom(request('GET', `/api/v1/boms/${bomA1}?layer=none`, { key }), ctx(bomA1)),
+      200,
+    )
+    expect(unlabelled.data.rows).toHaveLength(1)
+    expect(unlabelled.pagination.totalDocs).toBe(1)
+    const firstLayer = await jsonOf<{ data: { rows: unknown[] }; pagination: { totalDocs: number; totalPages: number } }>(
+      'GET /boms/{id}?layer=1',
+      () => getV1Bom(request('GET', `/api/v1/boms/${bomA1}?layer=1`, { key }), ctx(bomA1)),
+      200,
+    )
+    expect(firstLayer.data.rows).toHaveLength(0)
+    expect(firstLayer.pagination).toMatchObject({ totalDocs: 0, totalPages: 1 })
 
     await jsonOf('GET /boms/{id}/export', () => getV1BomExport(request('GET', `/api/v1/boms/${bomA1}/export`, { key }), ctx(bomA1)), 200)
 
@@ -959,6 +975,8 @@ describe('开放 API 契约：每个操作的成功码与失败码都对得上 O
 
     await jsonOf('GET /boms/{id}（不存在）', () => getV1Bom(request('GET', `/api/v1/boms/${randomUUID()}`, { key }), ctx(randomUUID())), 404)
     await jsonOf('GET /boms/{id}（不是 UUID）', () => getV1Bom(request('GET', '/api/v1/boms/not-a-uuid', { key }), ctx('not-a-uuid')), 404)
+    // 按贴装层取行：layer 给了却认不出（清单第 193 节）
+    await jsonOf('GET /boms/{id}（layer 认不出）', () => getV1Bom(request('GET', `/api/v1/boms/${bomA1}?layer=top`, { key }), ctx(bomA1)), 422)
     await jsonOf(
       'GET /boms/{id}/export（不存在）',
       () => getV1BomExport(request('GET', `/api/v1/boms/${randomUUID()}/export`, { key }), ctx(randomUUID())),

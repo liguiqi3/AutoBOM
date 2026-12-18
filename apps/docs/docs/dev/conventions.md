@@ -25,6 +25,7 @@ sidebar_position: 10
 | Payload 错误类 | 路由里不要对 Payload 导出的类用 `instanceof`——构建产物把 Payload 打包成了多份副本，跨副本判断不成立。按 `error.name` 与 `status` 判断 |
 | 接口失败 | 路由的失败统一交给 `handleRouteError`（`lib/utils/http.ts`），不在路由里自己拼 5xx，也不另写一层 catch 把服务抛出的错误改成别的回出去。调用时把请求对象传进去（`handleRouteError(error, locale, request)`）：意外错误落库时才知道是哪个接口，守护用例 `lib/errors/routeCalls.test.ts` 逐个路由处理文件查——自己写的每个路由都要调用它，调用时都带请求对象（例外只有 Payload 生成的转发）。路由里回给调用方看的拒绝原因用 `jsonError(…)`（按请求的语言取词）；要带响应头（限流头）或额外的顶层字段（两步验证那一步的 `requires2FA`）时用 `jsonError` 的第五个参数。不要自己拼 `NextResponse.json({ message })`：运行时取词的只有 `jsonError`，词典里收了译文也取不到，守护会把这种写法一律报出来（只有 `lib/utils/http.ts` 里统一出口的两个函数可以这样写）。不引 Next 与词典的小函数（认证限流、两步验证）把算好的失败交给路由（`lib/utils/errors.ts` 的 `FailurePlan`），由路由用 `jsonError(plan)` 渲染。服务里写给调用方的原因用 `PublicError`：4xx 只回文案，5xx 必须给 `code` 才回文案。没有状态码、或 5xx 没带 `code` 的，是意外错误——不回原文，回通用文案与追踪号。见[开放 API 网关 › 公开错误](/dev/open-api#public-errors) |
 | 事务里的嵌套读取 | 新建、修改、删除在事务里执行，读回文档时钩子会跟着跑；钩子里再用 Local API 查别的记录要带上 `req`（事务标识），与外层共用连接。另开连接的写入在并发一多时会互相等：每个都握着一个连接等第二个，连接池满了就一起超时。要改 `depth` 的调用传一份 `req` 的拷贝；允许查不到时用 `disableErrors: true`，否则抛出的「找不到」会把共用的事务回滚掉。例子见 `identity/services/roleResolution.ts` |
+| Local API 的多字段排序 | `sort` 写成数组（`['rowNo', 'id']`）。Local API 不拆逗号分隔的字符串——`'rowNo,id'` 会被当成一个字段名，排序悄悄失效、退回按创建时间倒序，同一个值有很多行时翻页会丢行或重复（v2.22.0 之前导出任务就这么丢过行：2,100 行里丢了第 501 行）；只有 REST 会拆。守护用例 `lib/localApiSort.test.ts` 扫源码里的字符串写法 |
 | 批量写入的并发 | 同时在途的写入数要按连接池大小定（`conversion/services/imports/shared.ts` 的 `mapInChunks`），「分成几块、每块一起发」不等于限流 |
 
 ## 数据库迁移 {#migrations}

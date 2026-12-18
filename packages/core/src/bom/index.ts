@@ -1,5 +1,6 @@
 export * from './diff'
 export * from './diffMerge'
+export * from './layers'
 export * from './lifecycle'
 export * from './materialDiff'
 export * from './multiLevel'

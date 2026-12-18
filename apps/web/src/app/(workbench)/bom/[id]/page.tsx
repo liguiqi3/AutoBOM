@@ -34,6 +34,9 @@ export default async function BomDetailPage({
     q: text(query.q).slice(0, 120),
     // 定位到某一行（真值表核对、仿真差异点过来时带的 ?row=）；这一行不属于这份 BOM 时按没给处理
     focusRowId: text(query.row).slice(0, 80) || undefined,
+    // 按贴装层筛选与分组（清单第 193 节）：认不出的层号按没给处理
+    layer: text(query.layer).slice(0, 8) || undefined,
+    group: text(query.group) === 'layer' ? 'layer' : undefined,
   }).catch(() => null)
   if (!detail) notFound()
 

@@ -252,6 +252,10 @@ export const userGuideEn: HelpPart = {
             },
             {
               type: 'para',
+              text: 'Placement layers: when the rows carry a layer column, a "Placement layer" bar sits under the tabs — "All", each layer and "No layer" with their row counts (for the whole file) — plus a "Group by layer" switch. Layer numbers are derived from the wording of that column: Top or a top-side word is layer 1, Bottom or a bottom-side word is layer 2, a plain number is taken as written (up to four digits), and a row placed on both sides counts in both layers; empty cells and unrecognized wording fall under "No layer". Click a layer to see only its rows (the address bar carries the layer, and it combines with the status filter and the keyword box). With "Group by layer" on, rows are sorted by layer and each group gets a header row (the layer and its row count, marked "cont." when it continues the previous page). The "Layer" column of the "Normalized" tab shows the derived name; the original text is in the tooltip. To export one layer only, pick it in "Export scope" in the toolbar and click "Generate export" (same permission as the full export): the file holds that layer only, downloads by itself once ready, carries the layer in its file name (for example -Layer 1) and does not replace the full "Download result". The compare page filters by layer as well (the six figures follow the layer; carrying over decisions still covers the whole BOM). Export templates gain the "Layer No." and "Layer" data sources. The sample BOMs of the sample data pack have no layer column.',
+            },
+            {
+              type: 'para',
               text: 'When a link points at one row — from the "Truth-table check" tab of "Reports & Delivery" or from a pre-publish simulation — the page turns to the page that holds the row and highlights it: a row with candidates opens on the "Candidates" tab, a row without candidates stays on the "Raw rows" tab. The highlight is gone once you page or filter.',
             },
             {
@@ -425,7 +429,7 @@ export const userGuideEn: HelpPart = {
             },
             {
               type: 'para',
-              text: 'To tailor exported columns and worksheets for specific customers or ERP / MES systems, open "Rules → Export templates" from the sidebar for the visual designer (3 ready-to-use presets, 38 field sources, fallbacks and template expressions, row status filters, filename tokens, and live preview on real BOMs). Once saved, pick a template next to "Generate export" on the BOM detail page or review workbench; without a template the default 30-column layout is preserved.',
+              text: 'To tailor exported columns and worksheets for specific customers or ERP / MES systems, open "Rules → Export templates" from the sidebar for the visual designer (3 ready-to-use presets, 40 field sources (Layer No. and Layer were added in v2.22.0), fallbacks and template expressions, row status filters, filename tokens, and live preview on real BOMs). Once saved, pick a template next to "Generate export" on the BOM detail page or review workbench; without a template the default 30-column layout is preserved.',
             },
             {
               type: 'para',

@@ -8,9 +8,10 @@ import { DiffNav, DiffSplitTable, diffCellNodes, useDiffKeys, useDiffNav, type D
 import { ResizableTable } from '@/components/ResizableTable'
 import { StatusBadge } from '@/components/StatusBadge'
 import { useLocale, useT } from '@/i18n/I18nProvider'
+import { translatorFor } from '@/i18n/language'
 import { countText } from '@/i18n/dictionaries'
 import { formatDateTime } from '@/lib/utils/datetime'
-import type { BomCompareReport, BomCompareRow, BomMaterialDiffEntry, ComparableBomOption, CompareDecisionChoice, CompareSessionView, CarryOverWithReferencesResult, VersionCarryReferences } from '@/modules/bom/client'
+import { layerLabel, type BomCompareReport, type BomCompareRow, type BomMaterialDiffEntry, type ComparableBomOption, type CompareDecisionChoice, type CompareSessionView, type CarryOverWithReferencesResult, type VersionCarryReferences } from '@/modules/bom/client'
 import type { CarryOverResult } from '@/modules/review/client'
 
 import { CompareStartPanel } from './CompareStartPanel'
@@ -204,6 +205,8 @@ const MaterialCompareTable = ({
 export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, initialReport, initialError, canReview, canExport, initialSession }: Props) => {
   const t = useT()
   const locale = useLocale()
+  // 带占位符的词条经它取（层的叫法「第 1 层」）
+  const tr = translatorFor(locale)
   const router = useRouter()
   const [baseId, setBaseId] = useState(initialBaseId)
   const [targetId, setTargetId] = useState(initialTargetId)
@@ -226,6 +229,8 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
   const session = sessionOverride && sessionOverride.source === initialSession ? sessionOverride.value : initialSession
   const setSession = (value: CompareSessionView | null) => setSessionOverride({ source: initialSession, value })
   const [onlyUndecided, setOnlyUndecided] = useState(false)
+  // 按层看（清单第 193 节）：'' 是全部，层号或 'none' 是只看那些行。在这一页的浏览器里筛，六个数字跟着层走
+  const [layerFilter, setLayerFilter] = useState('')
   // 正在取舍的那一行（行标识）；撤销与定稿时记 undo / finalize
   const [deciding, setDeciding] = useState('')
   // 三个视图：并排（清单第 188 节，默认）、逐行（原有）、按物料（第 187 节）；并排与逐行共用一组筛选
@@ -326,6 +331,23 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
   const eligibleMoved = report?.rows.filter((row) => row.canCarryOverIfMoved) ?? []
   const carryCount = includeMoved ? eligibleUnchanged.length + eligibleMoved.length : eligibleUnchanged.length
 
+  // 贴装层（清单第 193 节）：两版里任一版把这一行写在哪个层上，这一行就算在那个层里（层号是服务端按核心包的认法归好的）。
+  // 每个层多少行按整份对比算，不受别的筛选影响；换了版本对、新的对比里没有这一层时，按层筛选自动失效
+  const layerChips = useMemo(() => {
+    if (!report) return []
+    const counts = new Map<number, number>()
+    let unlabelled = 0
+    for (const row of report.rows) {
+      if (row.layerNos.length === 0) unlabelled += 1
+      for (const layerNo of row.layerNos) counts.set(layerNo, (counts.get(layerNo) ?? 0) + 1)
+    }
+    return [
+      ...[...counts].sort((a, b) => a[0] - b[0]).map(([layerNo, count]) => ({ key: String(layerNo), layerNos: [layerNo], count })),
+      ...(unlabelled > 0 ? [{ key: 'none', layerNos: [], count: unlabelled }] : []),
+    ]
+  }, [report])
+  const activeLayer = layerChips.some((chip) => chip.key === layerFilter) ? layerFilter : ''
+
   const filteredRows = useMemo(() => {
     if (!report) return []
     return report.rows.filter((row) => {
@@ -333,9 +355,10 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
       if (onlyCarryable && !row.canCarryOver && !row.canCarryOverIfMoved) return false
       const decision = session?.decisions[rowKeyOf(row)]
       if (onlyUndecided && decision && decision.choice !== 'revert') return false
+      if (activeLayer && (activeLayer === 'none' ? row.layerNos.length > 0 : !row.layerNos.includes(Number(activeLayer)))) return false
       return true
     })
-  }, [report, onlyDiff, onlyCarryable, onlyUndecided, session])
+  }, [report, onlyDiff, onlyCarryable, onlyUndecided, session, activeLayer])
 
   // 对比记录（清单第 191 节）：有进行中的记录就用它，没有就建一条（看对比不建记录，做第一处取舍才建）
   const ensureSession = async (): Promise<CompareSessionView | null> => {
@@ -663,14 +686,24 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
     return `${item.versionLabel}${project} · ${countText(locale, 'cmp.optionRows', item.rowCount)} · ${stamp}`
   }
 
+  // 按层看的时候六个数字按这一层的行重算（只按层，不看别的筛选——与不按层看时用整份的数字是同一个口径）；
+  // 「可沿用结论」的按钮仍是整份 BOM 的，不跟着层走
+  const layerRows =
+    activeLayer && report
+      ? report.rows.filter((row) => (activeLayer === 'none' ? row.layerNos.length === 0 : row.layerNos.includes(Number(activeLayer))))
+      : []
+  const countKind = (kind: BomCompareRow['kind']) => layerRows.filter((row) => row.kind === kind).length
   const kpis = summary
     ? [
-        { label: t('cmp.kind.unchanged'), value: summary.unchanged },
-        { label: t('cmp.kind.refdes_moved'), value: summary.refdesMoved },
-        { label: t('cmp.kind.changed'), value: summary.changed },
-        { label: t('cmp.kind.added'), value: summary.added },
-        { label: t('cmp.kind.removed'), value: summary.removed },
-        { label: t('cmp.kpi.carryable'), value: summary.carryEligibleUnchanged + summary.carryEligibleMoved },
+        { label: t('cmp.kind.unchanged'), value: activeLayer ? countKind('unchanged') : summary.unchanged },
+        { label: t('cmp.kind.refdes_moved'), value: activeLayer ? countKind('refdes_moved') : summary.refdesMoved },
+        { label: t('cmp.kind.changed'), value: activeLayer ? countKind('changed') : summary.changed },
+        { label: t('cmp.kind.added'), value: activeLayer ? countKind('added') : summary.added },
+        { label: t('cmp.kind.removed'), value: activeLayer ? countKind('removed') : summary.removed },
+        {
+          label: t('cmp.kpi.carryable'),
+          value: activeLayer ? layerRows.filter((row) => row.canCarryOver || row.canCarryOverIfMoved).length : summary.carryEligibleUnchanged + summary.carryEligibleMoved,
+        },
       ]
     : []
   const materialKpis = materialSummary
@@ -846,6 +879,38 @@ export const BomCompareWorkbench = ({ boms, initialBaseId, initialTargetId, init
                   <div className="metric-value mono-num">{kpi.value}</div>
                 </div>
               ))}
+            </div>
+          )}
+
+          {/* 贴装层（清单第 193 节）：两版里有行写了层时才出这一条。按层看只影响下面的表与上面的六个数字 */}
+          {view !== 'materials' && layerChips.length > 0 && (
+            <div className="cmp-bar" data-testid="cmp-layer-bar" style={{ marginBottom: 12 }}>
+              <span className="muted" style={{ fontSize: 12 }} title={t('cmp.layer.hint')}>{t('bom.layer.label')}</span>
+              <div className="cmp-chips">
+                <button
+                  aria-pressed={activeLayer === ''}
+                  className={`cmp-chip cmp-chip-button ${activeLayer === '' ? 'cmp-chip-active' : ''}`}
+                  data-testid="cmp-layer-all"
+                  onClick={() => setLayerFilter('')}
+                  type="button"
+                >
+                  {t('cvd.filter.all')}
+                  <span className="cmp-count">{report.rows.length}</span>
+                </button>
+                {layerChips.map((chip) => (
+                  <button
+                    aria-pressed={activeLayer === chip.key}
+                    className={`cmp-chip cmp-chip-button ${activeLayer === chip.key ? 'cmp-chip-active' : ''}`}
+                    data-testid={`cmp-layer-${chip.key}`}
+                    key={chip.key}
+                    onClick={() => setLayerFilter(chip.key)}
+                    type="button"
+                  >
+                    {layerLabel(chip.layerNos, locale, tr)}
+                    <span className="cmp-count">{chip.count}</span>
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 

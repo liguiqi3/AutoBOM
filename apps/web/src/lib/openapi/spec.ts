@@ -390,6 +390,11 @@ export const buildOpenApiSpec = (serverUrl?: string) => ({
           removedRefdes: { type: 'array', items: { type: 'string' }, description: '位号移动的行：新版没有了的位号' },
           canCarryOver: { type: 'boolean', description: '未变化的行可以直接沿用旧版的结论：旧版有结论、新版这一行还没有' },
           canCarryOverIfMoved: { type: 'boolean', description: '位号移动的行，给 includeRefdesMoved 时可以一并沿用' },
+          layerNos: {
+            type: 'array',
+            items: { type: 'integer' },
+            description: '贴装层的层号，从小到大：新旧两版里任一版把这一行写在哪些层上（位号从顶层挪到底层的行两个层里都有）。层号是从行上「层」一栏归出来的：Top / 顶层是第 1 层，Bottom / 底层是第 2 层，直接写了数字的照数字；两版都没有写层是空数组',
+          },
         },
       },
       CompareReport: {
@@ -629,12 +634,20 @@ export const buildOpenApiSpec = (serverUrl?: string) => ({
           { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
           { name: 'page', in: 'query', schema: { type: 'integer', default: 1 } },
           { name: 'limit', in: 'query', schema: { type: 'integer', default: 50, maximum: 200 }, description: '超过 200 时按 200 算，不报错' },
+          {
+            name: 'layer',
+            in: 'query',
+            schema: { type: 'string' },
+            description:
+              '按贴装层筛行：层号（顶面是 1、底面是 2，层号最多四位数）或 none（没有写层的行）。给了就只回这一层的行，分页按筛出来的行算；认不出的写法回 422。行上的 layer 是导入时「层」一栏的原文，layerNos 是归出来的层号（Top / 顶层是第 1 层，Bottom / 底层是第 2 层，直接写了数字的照数字；写在几个层上就有几个）',
+          },
         ],
         responses: {
-          '200': { description: 'BOM 详情与行明细' },
+          '200': { description: 'BOM 详情与行明细；每一行带 layer（层的原文）与 layerNos（层号，从小到大，没有层是空数组）' },
           '401': UNAUTHORIZED,
           '403': failure('缺少 boms:read 作用域，或绑定账号（登录账号）没有「BOM：查看」权限点'),
           '404': failure('BOM 不存在或无权访问（格式不对的 ID 也按不存在回）'),
+          '422': failure('查询参数 layer 给了却认不出：不是 1 起的整数层号（最多四位数），也不是 none'),
           '429': RATE_LIMITED,
           '500': INTERNAL_ERROR,
         },

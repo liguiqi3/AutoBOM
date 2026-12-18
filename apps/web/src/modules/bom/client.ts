@@ -36,6 +36,8 @@ export type {
   ComparableBomOption,
   VersionReviewSnapshot,
 } from './services/versionDiff'
+// 行的贴装层在浏览器里的用法（清单第 193 节）：分组取哪一个层号、层号的叫法（纯函数）
+export { layerGroupOf, layerLabel } from './services/rowLayers'
 // 现成可对比的版本对：纯函数（对比页的起始面板在浏览器里算）
 export { listVersionPairs, type VersionPair } from './services/versionPairs'
 export type { ConversionCandidateView, ConversionDiffData, ConversionDiffRow, ConversionDiffQuery } from './services/conversionDiff'

@@ -156,7 +156,7 @@ export const listMatchingProfiles = async (
     else if (scope !== true) parts.push({ or: [{ customer: { exists: false } }, scope] })
   }
   const where: Where | undefined = parts.length === 0 ? undefined : parts.length === 1 ? parts[0] : { and: parts }
-  const { docs } = await payload.find({ collection: 'matching-profiles', where, sort: '-isDefault,-updatedAt', limit: 200, depth: 0, overrideAccess: true })
+  const { docs } = await payload.find({ collection: 'matching-profiles', where, sort: ['-isDefault', '-updatedAt'], limit: 200, depth: 0, overrideAccess: true })
   const rawDocs = docs as unknown as RawProfileDoc[]
   const names = await loadCustomerNames(payload, rawDocs.map((d) => relationId(d.customer)))
   const views = rawDocs.map((d) => toView(d, names))

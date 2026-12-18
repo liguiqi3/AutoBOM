@@ -152,6 +152,16 @@ Worker 启动时立刻跑一次、之后每 30 秒跑一次（进程内的定时
 
 这些都要 Worker 在运行：只启动应用、不启动 Worker 时，页面上发起的维护会一直显示「排队中」，每日维护也不会跑。
 
+## 转化结果导出 {#bom-export}
+
+`export-queue` 上的 `export-bom-result`（`worker/exportWorker.ts` → `processExportJob`），文件由导出模板生成（`modules/bom/services/conversionExport.ts`）：
+
+- **整份导出**：按这一次匹配运行读出行、候选与人工结论——行与候选都分页读全（每页 500 条），再写进对象存储、登记为 `stored-files`。导出信息写回匹配运行的统计（文件、导出时间、待处理行数、模板与语言），详情页的「下载转化结果」读的就是这一份；完成后给发起人发站内通知，并登记 `bom.export.completed` 出站事件（还有待处理行时 `draft` 为 true）。
+- **按层导出**（v2.22.0 起，见[BOM 详情 · 贴装层](/user-guide/bom-detail#placement-layers)）：任务数据里带 `layer`（层号或 `none`）时只导出这一层的行，文件名单独带层。它不顶替整份的转化结果：不回写匹配运行的导出统计，也不发通知、不登记出站事件；审计日志里记下导出的是哪一层。
+- 两种导出都记一条审计（模块 `export`、动作 `export_bom_result`）。页面上点了导出之后按任务号轮询任务状态，轮询的接口只认任务号里带着自己这份 BOM 的任务；按层导出在页面上最多等两分钟。
+
+只启动应用、不启动 Worker 时，导出任务一直排在队列里。
+
 ## 批量报价与报价单导出 {#quotation}
 
 `quotation-queue`（平台蓝图 4.11、阶段 9），逻辑都在 `modules/quotation/services/batch.ts`：

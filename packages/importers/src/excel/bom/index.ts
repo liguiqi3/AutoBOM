@@ -74,7 +74,8 @@ const supplierHeaders = ['供应商', '供应商列', 'Supplier']
 const refdesHeaders = ['位号', '位号列', 'RefDes', 'ReferenceDesignator', 'Designator']
 const qtyHeaders = ['数量', '数量列', 'Qty', 'QTY', '用量', 'Quantity']
 const packageHeaders = ['客户封装', '封装', '封装列', 'Package']
-const layerHeaders = ['PCB板层', '客户PCB板层', '所属PCB层', '层', 'Layer']
+// 层：常见写法的精确表头（不带导入配置时按它认；配置了别名时以别名为准）。只收本身在说层或贴装面的，质量说明栏不收
+const layerHeaders = ['PCB板层', '客户PCB板层', '所属PCB层', 'PCB层', 'PCB Layer', '层', '层别', '层号', '贴装层', '贴装面', '装配面', '面别', 'Layer', 'Side']
 const customerGradeHeaders = ['客户物料等级', '物料等级']
 
 const headerBase = (key: string) => key.replace(/__\d+$/, '')

@@ -109,7 +109,7 @@ export const listImportProfiles = async (payload: Payload, user: Actor, options:
     parts.push({ customer: { equals: options.customerId } })
   }
   const where: Where | undefined = parts.length === 0 ? undefined : parts[0]
-  const { docs } = await payload.find({ collection: 'bom-import-profiles', user: signedIn, where, sort: '-isDefault,profileName', limit: 200, depth: 1, overrideAccess: false })
+  const { docs } = await payload.find({ collection: 'bom-import-profiles', user: signedIn, where, sort: ['-isDefault', 'profileName'], limit: 200, depth: 1, overrideAccess: false })
   const rawDocs = docs as unknown as Record<string, unknown>[]
   const names = await loadCustomerNames(payload, rawDocs.map((d) => relationId(d.customer)))
   return rawDocs.map((d) => toView(d, names))

@@ -152,6 +152,16 @@ Daily maintenance on `maintenance-queue` (platform blueprint 4.10): storage reco
 
 All of this needs the worker to run: with only the app running, a maintenance run started from the page stays at "queued" and the daily maintenance never runs.
 
+## Exporting the conversion result {#bom-export}
+
+`export-bom-result` on `export-queue` (`worker/exportWorker.ts` → `processExportJob`); the file is rendered by the export template engine (`modules/bom/services/conversionExport.ts`):
+
+- **Full export**: reads the rows, candidates and manual decisions of the matching run — rows and candidates are paged through completely (500 per page) — and writes the file to object storage, registered as `stored-files`. The export details are written back to the statistics of the matching run (file, export time, open rows, template and language); "Download result" on the detail page serves this file. When it is done the triggering user gets an in-app notification and a `bom.export.completed` outbound event is staged (`draft` is true while rows are still open).
+- **Per-layer export** (since v2.22.0, see [BOM details - Placement layers](/user-guide/bom-detail#placement-layers)): when the job data carries a `layer` (a layer number or `none`) only that layer's rows are exported and the file name carries the layer. It does not replace the full conversion result: the export statistics of the matching run are left alone, and no notification or outbound event is produced; the audit log records which layer was exported.
+- Both kinds write one audit entry (module `export`, action `export_bom_result`). After clicking export, the page polls the job status by job ID; the polling endpoint only accepts jobs whose ID carries this BOM. The page waits up to two minutes for a per-layer export.
+
+Without a running worker the export job stays in the queue.
+
 ## Batch quoting and quotation export {#quotation}
 
 `quotation-queue` (platform blueprint 4.11, stage 9); the logic is in `modules/quotation/services/batch.ts`:
