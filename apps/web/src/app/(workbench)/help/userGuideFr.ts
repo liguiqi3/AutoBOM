@@ -19,7 +19,7 @@ export const userGuideFr: HelpPart = {
           blocks: [
             {
               type: 'para',
-              text: 'AutoBOM est un atelier de conversion des BOM : les feuilles BOM des clients sont analysées et normalisées, appariées avec votre bibliothèque de composants, revues ligne par ligne par les ingénieurs, puis exportées sous forme de BOM converti. Chaque étape est traçable et auditée. Le menu de langue de l\'en-tête permet de choisir parmi six langues ; l\'atelier et le back-office partagent ce choix, et les messages d\'erreur, ce guide, les fichiers exportés et l\'e-mail de code de vérification suivent la même langue.',
+              text: 'AutoBOM est un atelier de conversion des BOM : les feuilles BOM des clients sont analysées et normalisées, appariées avec votre bibliothèque de composants, revues ligne par ligne par les ingénieurs, puis exportées sous forme de BOM converti. Chaque étape est traçable et auditée. Le sélecteur de langue de l\'en-tête s\'ouvre en cliquant sur le nom de la langue actuelle et propose les six langues ; l\'atelier et le back-office partagent ce choix, et les messages d\'erreur, ce guide, les fichiers exportés et l\'e-mail de code de vérification suivent la même langue. Le bouton « Thème » au bas de la barre latérale permet de passer de « Clair » à « Automatique (selon le système) » et à « Sombre » ; sans choix enregistré, il reste sur « Automatique » et suit le système, et le choix est conservé dans votre navigateur.',
             },
             {
               type: 'table',

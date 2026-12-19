@@ -52,11 +52,11 @@ The audit log is open only to System Administrators, Material Engineers and Read
 
 ## The interface language is wrong {#locale}
 
-You can switch it with the language drop-down in the page header; the workbench and the admin panel share the same choice and remember it. If an error returned by the API is in another language, just refresh the page. Error messages are returned in the language of the request.
+Use the language switcher in the page header: click the current language name to open the list of six languages and pick one. The workbench and the admin panel share the same choice and remember it. If an error returned by the API is in another language, just refresh the page. Error messages are returned in the language of the request.
 
 ## How to switch to the dark theme {#theme}
 
-Use the "Light / Dark" button at the bottom of the sidebar. On narrow screens it is on the right of the top navigation bar. Before signing in, you can switch in the top-right corner of the sign-in page.
+Click the theme button at the bottom of the sidebar and pick "Light", "Auto (follow system)" or "Dark" in the menu. On narrow screens (1200px and below) the sidebar becomes a drawer and the theme button sits at the bottom of the drawer. Without a stored choice you get "Auto", which follows the system setting. Before signing in, you can switch in the top-right corner of the sign-in page; the site header has the same button (icon only when the window is narrower than 1280px, and inside the menu at the top right on phones, 640px and below).
 
 ## How to retry a failed job {#retry}
 

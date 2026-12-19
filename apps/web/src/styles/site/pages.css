@@ -63,7 +63,7 @@
   flex-direction: column-reverse;
   padding: 18px 18px 16px;
   border: 1px solid var(--site-line);
-  border-radius: 14px;
+  border-radius: var(--site-radius);
   background: var(--site-card);
   box-shadow: var(--shadow-sm);
 }
@@ -355,7 +355,7 @@
 .detail-hero .icon-tile {
   width: 64px;
   height: 64px;
-  border-radius: 18px;
+  border-radius: var(--site-radius);
 }
 
 .detail-hero .icon-tile svg {
@@ -441,7 +441,7 @@
   gap: 4px;
   padding: 16px 18px;
   border: 1px solid var(--site-line);
-  border-radius: 14px;
+  border-radius: var(--site-radius);
   background: var(--site-card);
   color: var(--site-ink);
   font-size: 15px;
@@ -740,7 +740,7 @@
   margin: 6px 0 0;
   overflow-x: auto;
   padding: 16px 18px;
-  border-radius: 12px;
+  border-radius: var(--site-radius);
   background: #0b1222;
   color: #dbe4f0;
   font-family: var(--font-mono);
@@ -1020,7 +1020,7 @@
 
 .roadmap-col li {
   padding: 12px 14px;
-  border-radius: 10px;
+  border-radius: var(--site-radius);
   background: var(--site-wash);
 }
 

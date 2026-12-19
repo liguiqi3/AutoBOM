@@ -23,7 +23,9 @@ test.describe('验证码通道能用的部署', () => {
     await expect(page.locator('main a[href="/register"]')).toHaveCount(1)
 
     await page.goto(`${serverURL}/`)
-    await expect(page.locator('.site-header a[href="/register"]')).toHaveCount(1)
+    // 官网页头的账号入口有两份：顶栏一份、窄屏的折叠菜单里一份（第 195 节起主题切换与账号一起收进菜单），两份各数各的
+    await expect(page.locator('.site-header .site-actions > a[href="/register"]')).toHaveCount(1)
+    await expect(page.locator('.site-header .site-menu a[href="/register"]')).toHaveCount(1)
   })
 
   // 这一句 2026-12-11 之前是登录接口自己拼的响应：词典里早有译文，运行时取不到，五种语言下都是中文。
@@ -56,7 +58,8 @@ test.describe('验证码通道不能用的部署', () => {
 
     await page.goto(`${serverURL}/`)
     await expect(page.locator('a[href="/register"]')).toHaveCount(0)
-    await expect(page.locator('.site-header a[href="/login"]')).toBeVisible()
+    // 顶栏那一份（窄屏的折叠菜单里另有一份，这里量的是任何宽度下都在页面上的顶栏）
+    await expect(page.locator('.site-header .site-actions > a[href="/login"]')).toBeVisible()
     // 行动号召改成去登录（此时它是主按钮）
     await expect(page.locator('.cta a.button.primary[href="/login"]')).toBeVisible()
   })

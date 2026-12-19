@@ -90,27 +90,51 @@
   gap: 8px;
 }
 
-/* 语言与主题控件沿用工作台的组件，在官网里统一成胶囊高度 */
-.site-actions .theme-toggle,
-.site-actions select {
-  height: 36px;
-  border-radius: 999px;
-  font-size: 13px;
-  background: var(--site-card);
-  border-color: var(--site-line);
-  color: var(--site-ink);
-}
-
-.site-actions select {
-  min-width: 108px;
-  padding: 0 28px 0 12px;
-  cursor: pointer;
-}
-
+/* 右上角控件区与工作台页头同一套（第 195 节）：语言切换器与主题按钮就是工作台的那两个组件，
+   工作台样式表里的外观（--radius-sm、--line、28px 高）在这里直接生效，不再套官网正文的胶囊；
+   账号按钮也按工作台按钮收敛（登录页 .auth-tools 同一套，见 auth.css） */
 .site-actions .button {
-  min-height: 38px;
-  padding: 0 18px;
-  font-size: 14px;
+  min-height: 28px;
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  font-weight: 550;
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s,
+    color 0.15s;
+}
+
+.site-actions .button:hover {
+  border-color: var(--brand);
+  background: transparent;
+  color: var(--brand);
+  text-decoration: none;
+  transform: none;
+}
+
+.site-actions .button.primary {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #fff;
+  box-shadow: none;
+}
+
+.site-actions .button.primary:hover {
+  border-color: var(--brand-strong);
+  background: var(--brand-strong);
+  color: #fff;
+  filter: none;
+  transform: none;
+}
+
+/* 已登录时右上角是头像 + 账号（UserChip，与工作台同一个组件）：官网的链接默认带下划线与品牌色，这里按工作台的样子去掉 */
+.site-actions .user-chip {
+  text-decoration: none;
 }
 
 /* 窄屏把导航收进一个无需客户端脚本的折叠菜单 */
@@ -119,66 +143,80 @@
   position: relative;
 }
 
+/* 菜单按钮与工作台页头的控件同一套：32px 方块、--radius-sm、--line 描边（不再是胶囊） */
 .site-menu summary {
   display: grid;
-  width: 38px;
-  height: 38px;
+  width: 32px;
+  height: 32px;
   place-items: center;
-  border: 1px solid var(--site-line-strong);
-  border-radius: 999px;
-  color: var(--site-ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
   cursor: pointer;
   font-size: 18px;
   line-height: 1;
   list-style: none;
 }
 
+.site-menu summary:hover {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
 .site-menu summary::-webkit-details-marker {
   display: none;
 }
 
+/* 下拉面板与工作台页头的弹出面板（通知铃铛）同一套：--panel 底、--line-strong 边、--radius 圆角 */
 .site-menu nav {
   position: absolute;
-  top: 46px;
+  top: calc(100% + 8px);
   right: 0;
   z-index: 50;
   display: grid;
   min-width: 200px;
   gap: 2px;
   padding: 10px;
-  border: 1px solid var(--site-line);
-  border-radius: 14px;
-  background: var(--site-card);
-  box-shadow: var(--site-shadow-lift);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: var(--shadow-lg);
 }
 
 .site-menu nav a {
   display: block;
   padding: 10px 12px;
-  border-radius: 8px;
-  color: var(--site-ink);
+  border-radius: var(--radius-sm);
+  color: var(--text);
   font-size: 14.5px;
   text-decoration: none;
 }
 
 .site-menu nav a:hover,
 .site-menu nav a[aria-current='page'] {
-  background: var(--site-wash);
-  color: var(--site-brand);
+  background: var(--panel-soft);
+  color: var(--brand);
   text-decoration: none;
 }
 
+/* 主题切换与（窄屏下放不下的）账号入口排在菜单底部；主题按钮就是工作台的那个组件，不再另配尺寸 */
 .site-menu-tools {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: 4px;
   margin-top: 6px;
   padding-top: 10px;
-  border-top: 1px solid var(--site-line-soft);
+  border-top: 1px solid var(--line);
 }
 
-.site-menu-tools .theme-toggle {
-  height: 34px;
-  border-radius: 999px;
+/* 主题按钮上的文字在法文、德文里很长（实测两百多像素）：1280px 以下页头的导航与账号按钮放不下它，只留图标
+   （title 与 aria-label 仍是「主题」，菜单里三项写全）；更宽的窗口里带文字，与工作台侧栏底栏一样。
+   合并之后六种语言 × 二十四档宽度逐个量过：不收这段文字，法文到 1200px、德文到 1150px 都出横向滚动 */
+@media (max-width: 1279.98px) {
+  .site-actions > .theme-toggle-wrap .theme-toggle-label {
+    display: none;
+  }
 }
 
 /* ---- 响应式 ---- */
@@ -210,15 +248,17 @@
 }
 
 @media (max-width: 640px) {
-  /* 顶栏只留品牌、语言与菜单：主题切换与注册入口收进菜单，否则会把页面撑宽 */
-  .site-actions > .theme-toggle,
-  .site-actions > .button {
+  /* 官网的顶栏窄屏下还要放下品牌名与汉堡菜单：主题切换、通知铃铛与账号入口都收起来（主题与账号在菜单里仍可及；
+     通知回工作台看），只留品牌、语言与已登录的头像 + 账号（邮箱只给一小截，不把顶栏撑出横向滚动）。
+     主题按钮带着文字包在外层 .theme-toggle-wrap 里，收的是这一层（三选一之前按钮自己就是外层，规则跟着改） */
+  .site-actions > .theme-toggle-wrap,
+  .site-actions > .button,
+  .site-actions > .notif-bell {
     display: none;
   }
 
-  .site-actions select {
-    min-width: 0;
-    max-width: 96px;
+  .site-actions .user-email {
+    max-width: 88px;
   }
 
   .site-header .brand-name {

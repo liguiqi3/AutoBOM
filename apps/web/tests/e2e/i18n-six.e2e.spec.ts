@@ -11,6 +11,7 @@ import { userGuideFr } from '../../src/app/(workbench)/help/userGuideFr'
 import { userGuideJa } from '../../src/app/(workbench)/help/userGuideJa'
 import { userGuideKo } from '../../src/app/(workbench)/help/userGuideKo'
 import { login } from '../helpers/login'
+import { chooseLanguage } from '../helpers/languageSwitcher'
 import { sameOriginHeaders } from '../helpers/sameOriginHeaders'
 import { cleanupTestUser, seedTestUser } from '../helpers/seedUser'
 
@@ -155,7 +156,8 @@ test.describe('六种语言：日、法、德、韩', () => {
     await page.goto(`${serverURL}/dashboard`)
     await expect(page.locator('html'), 'LINK_DEFAULT').toHaveAttribute('lang', LOCALE_META.zh.htmlLang)
 
-    await page.locator('select[aria-label="界面语言 / Interface language"]').first().selectOption('fr')
+    // 自绘的语言切换器（第 195 节起不再是原生 select）：选中后两个 cookie 与刷新由组件自己做
+    await chooseLanguage(page, 'fr')
     await expect(page.locator('html'), 'LINK_WORKBENCH').toHaveAttribute('lang', 'fr')
     await expect(page.locator('main h1').first(), 'LINK_WORKBENCH_TITLE').toHaveText(dictionaries.fr['page.dashboard.title'])
     const cookies = await page.context().cookies(serverURL)

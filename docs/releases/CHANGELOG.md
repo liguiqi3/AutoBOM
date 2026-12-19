@@ -1,3 +1,91 @@
+# [2.24.0](https://github.com/liguiqi3/AutoBOM/compare/v2.23.1...v2.24.0) (2026-12-19)
+
+
+### 缺陷修复
+
+* 官网页头的主题按钮不再把页面撑出横向滚动，并与并排的控件同高
+
+主题按钮多了外层之后，官网 640px 以下收起它的那条规则落空：带着「自动（跟随系统）」文字的按钮留在页头上，手机宽度下六种语言都出横向滚动——改收外层。官网页头与登录页的主题按钮去掉胶囊尺寸之后落回了全局规则的 32px / 14px，比并排的语言切换器、账号按钮高出一截——全局规则改成与工作台侧栏底栏相同的 28px / 12.5px。主题按钮上的文字在法文、德文里两百多像素，中等宽度下页头放不下（六种语言 × 二十四档宽度逐个量过：法文到 1200px、德文到 1150px）——1280px 以下只留图标。另把首页数字带在 360px 德文下溢出的 5 像素修掉（长词按音节断开），「前端」一页说准工作台的主题按钮在侧栏底栏。
+
+
+
+### 新功能
+
+* 官网的圆角与边框对齐工作台的设计变量
+
+维护人 2026-12-19：官网与工作台的边框、圆角要一致，以工作台为准。官网的两个圆角令牌改成与工作台同值（卡面 10 像素、小件 6 像素），样式里写死的十七处圆角换成这两个令牌；卡面与边线直接取工作台的 --panel 与 --line；官网的按钮从胶囊改成工作台的小圆角带边框（默认 36 像素高、大号 42 像素）。标签、状态点、章节导航的胶囊形状是另一种用法，保持不变。
+
+* 官网与登录页的页头右上角对齐工作台控件
+
+验收清单第 195 节：官网、登录页、工作台三处页头的右上角是同一组组件、同一套外观，
+圆角、边框、间距只用工作台的设计变量，不再套官网正文的胶囊（维护人截图注：深色模式下
+多语言控件的背景色适配差异随胶囊覆盖一起去掉）。
+- 官网页头逐项对齐工作台：语言（同一个 LanguageSwitcher）、主题（ThemeToggle 用法不变）、
+  通知铃铛（登录后显示，与工作台同一个组件、同一个未读数口径 countUnreadNotifications）、
+  账号——已登录时显示 UserChip（新抽的「头像 + 账号」组件，工作台的 UserMenu 也用它，
+  官网把它链到工作台），未登录时的登录 / 注册按钮按工作台按钮收敛（--radius-sm、--line、
+  28px 高、12.5px 字号）；窄屏 details 菜单里账号入口与主题一起收进菜单。
+- 登录页 .auth-tools：去掉胶囊覆盖，语言与主题就是工作台默认的样子。
+- 汉堡菜单按钮、弹出面板、菜单项改用工作台变量（--radius-sm / --radius / --line / --panel）；
+  导航链接（产品 / 解决方案 / 文档 / GitHub）的样式不动。
+- 端到端：新增共用辅助 tests/helpers/languageSwitcher.ts（打开下拉、选语言），
+  frontend / i18n-six / rule-center 三个文件改用它（原生 select 的断言全部退场）；
+  新增一条页头一致的端到端——官网与工作台两处页头的语言、主题、铃铛控件量 computed style
+  比圆角与高度。按本轮约定端到端写好未跑（不许开浏览器），等主流程统一跑。
+- englishChrome 的排除清单按自绘后的结构更新注释。
+
+* 页头的语言切换器改成自绘的下拉列表
+
+原生 <select> 套圆角时会露出自带边框的小台阶，弹出的选项列表也吃不到主题配色（验收清单第 195 节）。
+换成触发按钮 + listbox 的自绘列表：↑ / ↓ / Home / End 移动高亮、回车与空格选中、Esc 收起并把焦点还给
+触发按钮、点外面或 Tab 离开时收起，打开时高亮落在当前语言那一项；键位 → 动作的口径抽成纯函数
+（languageSwitcherKeys.ts）并单测，另给组件源码的几条硬契约写守护断言（两个 cookie 都写、
+aria-expanded 跟着展开状态走、不再渲染原生 select）。
+契约不变：导出名与 locales 参数照旧；选中后仍写 autobom-locale 与 payload-lng 两个 cookie（同一个值）
+并 router.refresh()；六种语言各用自己的名字。
+无障碍标签改走词典（lang.switcherLabel，六种语言一起加），组件加进 wiredText 的清单。
+样式仍在全局样式表的 .lang-switch 区块：菜单用主题变量、贴着按钮下出、宽度按内容、过高时滚动，
+≤560px 参照通知面板的写法通栏贴页头；.lang-switch select 的旧规则删掉，全局 option 与
+color-scheme 的规则不动（表单与筛选里的原生下拉还要用）。
+
+* 主题三选一（浅色 / 自动 / 深色）
+
+清单第 195 节、需求 R6 的前一半：参照 v2ex 把二态的主题切换改成三选一的菜单。
+
+- 取值扩成 light | dark | auto，存储键不变（autobom-theme）：没有存储值就是
+  auto（跟随系统，与旧的「没选过按 prefers-color-scheme」一致），旧的 light /
+  dark 照旧有效，认不出的值按 auto。<html> 的 data-theme 永远写解析后的
+  light / dark，另写 data-theme-preference 保存原始取值。
+- 新建共享模块 apps/web/src/lib/theme.ts（纯工具，不引业务模块）：
+  readThemePreference / resolveTheme / applyTheme / setThemePreference /
+  subscribeTheme（事件名仍是 autobom-theme-change）；auto 时监听
+  matchMedia 的 change 实时切换。
+- ThemeScript 的内联首屏脚本同步改成同一套口径（保持首屏不闪白，解析与写
+  data-theme 同步完成，auto 的系统变化监听在 React 接手前后都生效）。
+- ThemeToggle 保持导出名与 <ThemeToggle /> 用法不变，内部改成按钮 + 下出三项
+  的菜单：浅色 / 自动（跟随系统）/ 深色，当前项前一个勾；键盘支持上下、
+  Home / End、回车、Esc（收起并回到按钮，不外传给侧栏抽屉）、点外面与 Tab
+  离开收起；aria-haspopup / aria-expanded / role=menu / menuitemradio +
+  aria-checked。面板 portal 到 body、fixed 定位，坐标按按钮现算（左右夹在
+  屏幕里、底部放不下翻到上方）：工作台的主题按钮在侧栏底栏，侧栏是滚动容器
+  且底栏贴着容器底边，通知面板那套 absolute 定位会被裁掉。
+- 跨标签页：storage 事件现在把 data-theme 也同步过去（此前只刷新按钮文案）。
+- Payload 后台不强同步：读过 @payloadcms/ui 的 ThemeProvider 源码核实，Cookie
+  payload-theme 只认 light / dark（写一年、path=/），auto 在它那里是删掉
+  Cookie 回退系统偏好。前台切换时按同样的口径顺手写 / 删这个 Cookie
+  （Path=/、Max-Age、SameSite=Lax），下次进后台按它起始。
+- 词典六语新增 theme.auto 与 theme.menuLabel（按钮的无障碍名字「主题」）。
+- 用例：lib/theme.test.ts（解析真值表、认不出的值、旧值兼容、订阅与跨标签
+  页、读源码的守护：六语键、内联脚本的 auto 与系统变化监听、菜单无障碍、
+  Cookie 口径）；端到端 tests/e2e/theme.e2e.spec.ts 写出未跑（选深色保持、
+  auto 跟随 emulateMedia、浅色不跟随、键盘、双标签页同步）。
+
+验证：pnpm typecheck 通过；vitest（fast 配置）theme.test.ts 12 例与相邻守护
+（dictionaryKeys / wiredText / architecture / clientProps / nativeSelectTheme）
+共 91 例全绿；改动文件 eslint 干净；反向验证 4 处（resolveTheme 的 auto 恒
+解析成 light、认不出的值按 light、内联脚本去掉系统变化监听、菜单项去掉
+aria-checked）均红在断言上后还原。未在浏览器里看过实际效果。
+
 ## [2.23.1](https://github.com/liguiqi3/AutoBOM/compare/v2.23.0...v2.23.1) (2026-12-19)
 
 

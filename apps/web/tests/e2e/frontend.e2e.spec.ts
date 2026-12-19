@@ -1,6 +1,7 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Locator } from '@playwright/test'
 
 import { login } from '../helpers/login'
+import { chooseLanguage, openLanguageMenu } from '../helpers/languageSwitcher'
 import { cleanupTestUser, seedTestUser } from '../helpers/seedUser'
 
 const serverURL = 'http://localhost:3000'
@@ -64,6 +65,41 @@ test.describe('守卫与公开页', () => {
     }
   })
 
+  // 窄屏（640px 及以下）官网页头只留品牌、语言与汉堡菜单：右上角的主题按钮收起来，主题切换在折叠菜单里仍可用，菜单开着也不出横向滚动
+  test('官网窄屏的主题切换在折叠菜单里可用', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(serverURL)
+    await expect(page.locator('.site-header .site-actions > .theme-toggle-wrap')).toBeHidden()
+    await expect(page.locator('.site-header .site-actions > .lang-switch')).toBeVisible()
+
+    await page.locator('.site-menu summary').click()
+    const inMenu = page.locator('.site-menu .theme-toggle')
+    await expect(inMenu).toBeVisible()
+    await inMenu.click()
+    await page.getByRole('menuitemradio', { name: '深色' }).click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    expect(overflow).toBeLessThanOrEqual(0)
+  })
+
+  // 主题按钮带着文字之后（第 195 节），文字最长的法文、德文里页头在中等宽度下曾经放不下（合并之后六种语言 × 二十四档宽度
+  // 逐个量出来的：法文到 1200px、德文到 1150px 都出横向滚动）；现在 1280px 以下只留图标。这里在这两种语言下各量几档宽度，
+  // 360px 那一档另管首页数字带里的长词
+  test('官网在法文、德文下从手机到笔记本宽度都没有页面级横向溢出', async ({ page }) => {
+    for (const locale of ['fr', 'de']) {
+      await page.context().addCookies([
+        { name: 'autobom-locale', value: locale, url: serverURL },
+        { name: 'payload-lng', value: locale, url: serverURL },
+      ])
+      for (const width of [360, 390, 641, 981, 1100, 1200, 1279, 1280, 1440]) {
+        await page.setViewportSize({ width, height: 900 })
+        await page.goto(serverURL)
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+        expect(overflow, `${locale} ${width}`).toBeLessThanOrEqual(0)
+      }
+    }
+  })
+
   // 首页「一起共建」的四张入口卡各自到位；官网六种语言都有译文，语言切换器列全部六种
   test('首页的共建一节与官网的语言切换器', async ({ page }) => {
     const sixLanguages = ['中文', 'English', '日本語', 'Français', 'Deutsch', '한국어']
@@ -83,13 +119,16 @@ test.describe('守卫与公开页', () => {
       await expect(card.locator('p')).not.toBeEmpty()
       await expect(card.locator('.more')).not.toBeEmpty()
     }
-    await expect(page.locator('.site-header .lang-switch option')).toHaveText(sixLanguages)
+    // 自绘的语言下拉列出全部六种语言，每种语言写成它自己的名字
+    const menu = await openLanguageMenu(page)
+    await expect(menu.locator('.lang-switch-option')).toHaveText(sixLanguages)
 
     // 切到英文之后这一节是英文，切换器仍列全部六种语言
-    await page.locator('.site-header .lang-switch select').selectOption('en')
+    await chooseLanguage(page, 'en')
     await expect(page.locator('#co-create h2').first()).toHaveText(/open source/i)
     await expect(page.locator('#co-create .co-card h3').first()).toHaveText(/gets in the way/i)
-    await expect(page.locator('.site-header .lang-switch option')).toHaveText(sixLanguages)
+    const menuAgain = await openLanguageMenu(page)
+    await expect(menuAgain.locator('.lang-switch-option')).toHaveText(sixLanguages)
   })
 
   test('未登录访问工作台/后台跳转登录页（P0-01）', async ({ page }) => {
@@ -131,6 +170,50 @@ test.describe('登录后工作台与后台', () => {
 
     await page.goto(`${serverURL}/matching-runs`)
     await expect(page.getByRole('heading', { name: '匹配记录' })).toBeVisible()
+  })
+
+  // 页头统一（第 195 节）：官网与工作台的右上角是同一组组件——语言切换器、通知铃铛在两边的页头上，主题按钮官网在页头右上角、
+  // 工作台在侧栏底栏。触发按钮的圆角与高度按 computed style 实测一致（官网不再给它们另配胶囊尺寸）。铃铛只在登录后出现。
+  // 页头里的主题按钮有两份（右上角一份、窄屏的折叠菜单里一份，宽屏下后一份被样式表收起但一直在文档里），量的是右上角的那一份；
+  // 尺寸在各自页面上量好再比对（离开页面之后定位器就找不到那一页的元素了）
+  test('官网页头与工作台页头的右上角控件一致', async ({ page }) => {
+    const boxOf = (locator: Locator) =>
+      locator.evaluate((node) => {
+        const style = getComputedStyle(node)
+        return { radius: style.borderRadius, height: Math.round(node.getBoundingClientRect().height) }
+      })
+
+    // 官网（未登录）：语言、主题两组控件都在，铃铛与头像还没有
+    await page.goto(serverURL)
+    const siteLang = page.locator('.site-header .site-actions > .lang-switch .lang-switch-trigger')
+    const siteTheme = page.locator('.site-header .site-actions > .theme-toggle-wrap .theme-toggle')
+    await expect(siteLang).toBeVisible()
+    await expect(siteTheme).toBeVisible()
+    await expect(page.locator('.site-header .notif-bell')).toHaveCount(0)
+
+    await login({
+      page,
+      serverURL,
+      user: { email: 'dev@autobom.local', password: 'TestPassword123!' },
+    })
+
+    // 登录后官网：通知铃铛出现，与工作台页头的同一个组件；三处的尺寸在这里量好
+    await page.goto(serverURL)
+    const siteBell = page.locator('.site-header .notif-bell-button')
+    await expect(siteBell).toBeVisible()
+    const site = { lang: await boxOf(siteLang), theme: await boxOf(siteTheme), bell: await boxOf(siteBell) }
+
+    await page.goto(`${serverURL}/dashboard`)
+    const workLang = page.locator('.work-header .lang-switch-trigger')
+    const workTheme = page.locator('.sidebar-footer .theme-toggle')
+    const workBell = page.locator('.work-header .notif-bell-button')
+    await expect(workLang).toBeVisible()
+    await expect(workTheme).toBeVisible()
+    await expect(workBell).toBeVisible()
+
+    expect(await boxOf(workLang), '语言触发按钮的圆角与高度一致').toEqual(site.lang)
+    expect(await boxOf(workTheme), '主题按钮的圆角与高度一致').toEqual(site.theme)
+    expect(await boxOf(workBell), '通知铃铛的圆角与高度一致').toEqual(site.bell)
   })
 
   // 后台页面都在 Payload 后台里：账号、导入任务（含数据导入面板）、审计日志是三个集合页。

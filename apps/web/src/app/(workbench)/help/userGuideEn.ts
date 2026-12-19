@@ -17,7 +17,7 @@ export const userGuideEn: HelpPart = {
           blocks: [
             {
               type: 'para',
-              text: 'AutoBOM is a workbench for converting BOMs: customer BOM sheets are parsed and normalized, matched against your material library, reviewed line by line by engineers, and exported as a converted BOM. Every step is traceable and audited. The language drop-down in the header switches between six languages; the workbench and the admin panel share that choice, and error messages, this guide, the files you export and the verification-code email follow it.',
+              text: 'AutoBOM is a workbench for converting BOMs: customer BOM sheets are parsed and normalized, matched against your material library, reviewed line by line by engineers, and exported as a converted BOM. Every step is traceable and audited. The language switcher in the header opens from the current language name and offers the six languages; the workbench and the admin panel share that choice, and error messages, this guide, the files you export and the verification-code email follow it. The "Theme" button at the bottom of the sidebar switches between "Light", "Auto (follow system)" and "Dark"; with nothing chosen it stays on "Auto" and follows the system, and the choice is kept in your browser.',
             },
             {
               type: 'table',

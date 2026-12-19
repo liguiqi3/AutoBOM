@@ -75,6 +75,11 @@ const WIRED_FILES = [
   'components/admin/SimulationTruthCell.tsx',
   // 运维台：按追踪号查接口错误的表单与结果（清单第 141 节）
   'components/admin/RequestErrorLookup.tsx',
+  // 页头的语言切换器（第 195 节起自绘列表）：无障碍标签与提示文字走词典；选项上的语言名是数据（各语言写自己的名字）
+  'components/LanguageSwitcher.tsx',
+  // 主题三选一的按钮与首屏内联脚本（清单第 195 节；脚本是复刻 lib/theme.ts 口径的字符串，同样无界面中文）
+  'components/ThemeToggle.tsx',
+  'components/ThemeScript.tsx',
 ]
 
 // 清单里的文件中，这几句中文字面量是数据、不是界面文字：导入任务上存的取值（排列方式、匹配模式）、

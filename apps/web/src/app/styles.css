@@ -1470,15 +1470,91 @@ tbody tr:hover {
 }
 
 /* ---- Theme Toggle ---- */
+/* 主题三选一（浅色 / 自动（跟随系统）/ 深色，清单第 195 节）：按钮沿用 .theme-toggle，
+   官网页头、登录页与侧栏底栏各自的圆角与配色覆盖不动；高度与字号在这里统一成 28px / 12.5px——
+   与三处页头里并排的语言切换器、账号按钮同高同字号（侧栏底栏的那一份一直是这个尺寸；官网与登录页
+   原先套着胶囊尺寸，去掉之后落回了这里的 32px / 14px，比并排的控件高出一截，合并之后按实测值改回）。
+   菜单面板 portal 到 body 上、fixed 定位，坐标由组件在打开时按按钮现算（贴着按钮、左右夹在屏幕里、底部放不下翻上去）；
+   不走通知面板那套「父级 relative + 面板 absolute」——工作台的主题按钮在侧栏底栏，侧栏是
+   overflow-y: auto 的滚动容器、底栏又贴着容器底边，往下弹会被裁掉；侧栏收起后整条只剩一列
+   图标，也装不下面板的宽度 */
 
 .theme-toggle {
   min-width: 32px;
-  min-height: 32px;
+  min-height: 28px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--panel);
-  padding: 4px 8px;
-  font-size: 14px;
+  padding: 3px 8px;
+  font-size: 12.5px;
+}
+
+/* 按钮里的小球：装饰，示意当前生效的深浅（真正的状态在旁边的文字里） */
+.theme-toggle-icon {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+html[data-theme='dark'] .theme-toggle-icon {
+  border-color: var(--text);
+  background: var(--text);
+}
+
+/* 菜单面板：观感与通知面板同一套（主题变量、圆角、投影），深浅都可读 */
+.theme-menu {
+  position: fixed;
+  z-index: 80;
+  display: grid;
+  min-width: 176px;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: var(--shadow-lg);
+}
+
+.theme-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  justify-content: flex-start;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 400;
+  padding: 6px 10px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.theme-menu-item:hover {
+  border-color: transparent;
+  background: var(--panel-soft);
+  color: var(--text);
+}
+
+.theme-menu-item:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+
+/* 当前项前面的勾：占位的空壳保持各项的文字对齐 */
+.theme-menu-check {
+  display: inline-flex;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--brand);
 }
 
 /* ---- Form Grid ---- */
@@ -2215,28 +2291,113 @@ tbody tr:hover {
   white-space: pre;
 }
 
-/* ===== 语言切换器（顶栏） ===== */
+/* ===== 语言切换器（页头，官网 / 登录页 / 工作台共用） =====
+   自绘的下拉列表（触发按钮 + listbox，LanguageSwitcher.tsx）：原生 <select> 套圆角时会露出自带边框的台阶，
+   弹出的选项列表也吃不到主题配色（第 195 节）。外观与工作台页头的其它控件一致：
+   28px 高、--radius-sm 圆角、透明底、--line 描边 */
 
 .lang-switch {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
   color: var(--text-secondary);
   font-size: 12.5px;
 }
 
-.lang-switch span {
-  font-size: 13px;
+.lang-switch-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.lang-switch-trigger:hover {
+  border-color: var(--brand);
+  background: transparent;
+  color: var(--brand);
+}
+
+.lang-switch-globe,
+.lang-switch-caret {
+  font-size: 12px;
   line-height: 1;
 }
 
-.lang-switch select {
-  min-height: 26px;
-  padding: 1px 6px;
-  font-size: 12px;
-  border-color: var(--line);
-  background: transparent;
+.lang-switch-caret {
+  font-size: 10px;
+}
+
+/* 菜单贴着按钮下出、靠右对齐；宽度按内容（上限防溢出）、过长时滚动；面板与通知铃铛同一套（--panel 底、--line-strong 边） */
+.lang-switch-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 60;
+  width: max-content;
+  min-width: 132px;
+  max-width: calc(100vw - 24px);
+  max-height: min(320px, 60vh);
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: var(--shadow-lg);
+  text-align: left;
+}
+
+.lang-switch-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  color: var(--text);
   cursor: pointer;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+/* 键盘高亮与悬停是同一个下标（aria-activedescendant），底色跟着它走 */
+.lang-switch-option.is-active {
+  background: var(--panel-soft);
+}
+
+.lang-switch-option[aria-selected='true'] {
+  color: var(--brand);
+  font-weight: 650;
+}
+
+.lang-switch-option[aria-selected='true']::after {
+  content: '✓';
+  margin-left: auto;
+  padding-left: 10px;
+}
+
+/* 窄屏参照通知铃铛的面板（.notif-*）：切换器不再作定位基准，菜单通栏贴在吸顶页头之下，
+   左右留出页头的内边距，保证不溢出屏幕 */
+@media (max-width: 560px) {
+  .lang-switch {
+    position: static;
+  }
+
+  .lang-switch-menu {
+    right: 12px;
+    left: 12px;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+  }
 }
 
 /* ===== 复核队列（平台蓝图第 9 节） ===== */

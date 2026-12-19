@@ -73,13 +73,14 @@
   line-height: 1.7;
 }
 
-/* ---- 按钮：官网里统一成胶囊，大一号（工作台的按钮是办公密度的 30px） ---- */
+/* ---- 按钮：与工作台同一套形状（小圆角、带边框），官网里大一号（工作台的按钮是办公密度的 30px）；
+       圆角与边框只用工作台的设计变量，维护人 2026-12-19：官网与工作台的边框、圆角要一致，以工作台为准 ---- */
 
 .site-shell .button,
 .auth-main .button {
-  min-height: 42px;
-  padding: 0 20px;
-  border-radius: 999px;
+  min-height: 36px;
+  padding: 0 16px;
+  border-radius: var(--radius-sm);
   font-size: 14.5px;
   font-weight: 600;
   transition:
@@ -92,8 +93,8 @@
 
 .site-shell .button.lg,
 .auth-main .button.lg {
-  min-height: 48px;
-  padding: 0 26px;
+  min-height: 42px;
+  padding: 0 20px;
   font-size: 15.5px;
 }
 
@@ -149,7 +150,7 @@
 .auth-main a:focus-visible {
   outline: 2px solid var(--site-brand);
   outline-offset: 3px;
-  border-radius: 6px;
+  border-radius: var(--site-radius-sm);
 }
 
 .more-link {
@@ -268,7 +269,7 @@
   flex: none;
   place-items: center;
   border: 1px solid var(--site-line);
-  border-radius: 12px;
+  border-radius: var(--site-radius);
   background: var(--site-card);
   color: var(--site-brand);
   box-shadow: var(--shadow-sm);
@@ -314,7 +315,7 @@
   position: relative;
   overflow: hidden;
   padding: clamp(44px, 6vw, 76px) 24px;
-  border-radius: 24px;
+  border-radius: var(--site-radius);
   background: var(--site-ink-band);
   color: #fff;
   text-align: center;

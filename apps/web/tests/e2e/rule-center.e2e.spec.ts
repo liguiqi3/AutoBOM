@@ -4,6 +4,7 @@ import { getPayload } from 'payload'
 import { ensureDefaultRuleVersion } from '../../src/modules/matching'
 import config from '../../src/payload.config.js'
 import { login } from '../helpers/login'
+import { chooseLanguage } from '../helpers/languageSwitcher'
 import { cleanupTestUser, seedTestUser } from '../helpers/seedUser'
 
 const serverURL = 'http://localhost:3000'
@@ -109,11 +110,10 @@ test.describe('规则中心页面', () => {
 
   test('语言切换：英语全局适配与恢复（v0.7 国际化）', async ({ page }) => {
     await page.goto(`${serverURL}/dashboard`)
-    const switcher = page.locator('.lang-switch select')
-    await expect(switcher).toBeVisible()
+    await expect(page.locator('.lang-switch .lang-switch-trigger')).toBeVisible()
 
-    // 切英语：侧边栏/标题/顶栏/html lang 全部适配
-    await switcher.selectOption('en')
+    // 切英语（自绘下拉，第 195 节起不再是原生 select）：侧边栏/标题/顶栏/html lang 全部适配
+    await chooseLanguage(page, 'en')
     await expect(page.locator('.nav-group-label').first()).toHaveText('Workbench')
     await expect(page.getByRole('heading', { name: 'Workbench Overview' })).toBeVisible()
     await expect(page.locator('.header-actions').getByRole('link', { name: 'Help' })).toBeVisible()
@@ -127,7 +127,7 @@ test.describe('规则中心页面', () => {
 
     // 恢复中文
     await page.goto(`${serverURL}/dashboard`)
-    await page.locator('.lang-switch select').selectOption('zh')
+    await chooseLanguage(page, 'zh')
     await expect(page.getByRole('heading', { name: '工作台总览' })).toBeVisible()
   })
 })

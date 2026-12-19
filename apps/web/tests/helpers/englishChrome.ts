@@ -25,7 +25,8 @@ const collect = (page: Page, scope: EnglishScope): Promise<string[]> =>
   page.evaluate(
     ({ text, attributes, notWithin, within }) => {
       const visible = (element: Element) => element.getBoundingClientRect().width > 0
-      // 页头的语言切换器每种语言都写成它自己的名字（中文、日本語…），是有意的，不算夹杂中文
+      // 页头的语言切换器是自绘列表（触发按钮 + 展开的菜单，都在 .lang-switch 里）：按钮与每个选项都写成
+      // 语言自己的名字（中文、日本語…），是有意的，不算夹杂中文
       const excluded = [...document.querySelectorAll('.lang-switch'), ...(notWithin ? [...document.querySelectorAll(notWithin)] : [])]
       const inScope = (element: Element) => visible(element) && !excluded.some((container) => container.contains(element))
       const out: string[] = []

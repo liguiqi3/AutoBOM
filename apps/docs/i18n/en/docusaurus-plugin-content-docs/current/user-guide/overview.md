@@ -49,14 +49,14 @@ Regular users cannot see the "Import Jobs" list, but they can open the detail of
 
 | Control | What it does |
 | --- | --- |
-| Language drop-down | Switches the interface language: 简体中文, English, 日本語, Français, Deutsch, 한국어. The workbench and the admin panel share the same selection (switching in either switches both), exported files and API errors follow it, and the choice is reused on your next visit |
+| Language switcher | Click the current language name to open the list of six languages, each written in its own name (`中文`, `English`, `日本語`, `Français`, `Deutsch`, `한국어`), with a check mark next to the current one. The workbench and the admin panel share the same selection (switching in either switches both), exported files and API errors follow it, and the choice is reused on your next visit |
 | Help | Opens the documentation set you are reading now |
 | CMS Admin | Opens the admin interface that ships with Payload (direct create, read, update and delete on the data collections; for daily work, prefer the workbench pages) |
 | Account menu | Shows the current user, and the role appears on hover. "Sign out" revokes the session on the server, and the previous tokens become invalid immediately |
 
 ## Theme and status {#theme}
 
-- **Theme**: at the bottom of the sidebar (at the bottom of the drawer on narrow screens), you can switch between the light and dark themes. This choice is remembered as well.
+- **Theme**: the theme button at the bottom of the sidebar (at the bottom of the drawer on narrow screens) opens a three-item menu: "Light", "Auto (follow system)" and "Dark", with a check mark next to the current item. Without a stored choice you get "Auto", which follows the system light/dark setting in real time. The choice is kept in your browser, stays in sync across the tabs of the same browser and is reused on your next visit. The same button sits in the top-right corner of the sign-in page and in the site header (in the site header it is icon only when the window is narrower than 1280px, and it sits in the menu at the top right on phones).
 - **Service status**: the small dot next to the version number is the result of the health check. Green means the database, Redis and object storage are all healthy. When it turns red, the `GET /api/health` endpoint tells you exactly which one is abnormal.
 
 ## Common conventions {#conventions}

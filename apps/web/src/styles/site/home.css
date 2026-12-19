@@ -128,7 +128,7 @@ html:not([lang='zh']) .hero-copy h1 {
   position: relative;
   overflow: hidden;
   border: 1px solid var(--site-line);
-  border-radius: 18px;
+  border-radius: var(--site-radius);
   background: var(--site-card);
   box-shadow: var(--site-shadow-float);
   font-size: 12.5px;
@@ -160,7 +160,7 @@ html:not([lang='zh']) .hero-copy h1 {
   margin-left: auto;
   padding: 3px 9px;
   border: 1px solid var(--site-line);
-  border-radius: 6px;
+  border-radius: var(--site-radius-sm);
   background: var(--site-wash);
   color: var(--site-muted);
   font-family: var(--font-mono);
@@ -199,7 +199,7 @@ html:not([lang='zh']) .hero-copy h1 {
   gap: 10px;
   padding: 7px 10px;
   border: 1px solid var(--site-line);
-  border-radius: 8px;
+  border-radius: var(--site-radius-sm);
   background: var(--site-card);
   color: var(--site-body);
   font-size: 12px;
@@ -395,7 +395,7 @@ html:not([lang='zh']) .hero-copy h1 {
   gap: 3px;
   padding: 12px 14px;
   border: 1px solid var(--site-line);
-  border-radius: 12px;
+  border-radius: var(--site-radius);
   background: color-mix(in srgb, var(--site-card) 92%, transparent);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
@@ -720,7 +720,7 @@ html:not([lang='zh']) .hero-copy h1 {
   gap: 4px;
   padding: 16px;
   border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 14px;
+  border-radius: var(--site-radius);
   background: rgba(255, 255, 255, 0.045);
   transition:
     background-color 0.2s,
@@ -744,7 +744,7 @@ html:not([lang='zh']) .hero-copy h1 {
   height: 34px;
   margin: 6px 0 6px;
   place-items: center;
-  border-radius: 9px;
+  border-radius: var(--site-radius-sm);
   background: rgba(125, 211, 252, 0.12);
   color: #7dd3fc;
 }
@@ -791,7 +791,7 @@ html:not([lang='zh']) .hero-copy h1 {
 .role h3 .icon-tile {
   width: 38px;
   height: 38px;
-  border-radius: 10px;
+  border-radius: var(--site-radius);
 }
 
 .role h3 .icon-tile svg {
@@ -933,7 +933,7 @@ html:not([lang='zh']) .hero-copy h1 {
   height: 34px;
   flex: none;
   place-items: center;
-  border-radius: 9px;
+  border-radius: var(--site-radius-sm);
   background: var(--site-brand-soft);
   color: var(--site-brand);
 }
@@ -1108,7 +1108,7 @@ html:not([lang='zh']) .hero-copy h1 {
   padding: 5px 10px;
   border: 1px solid var(--site-line);
   border-bottom-width: 2px;
-  border-radius: 7px;
+  border-radius: var(--site-radius-sm);
   background: var(--site-card);
   box-shadow: var(--site-shadow-card);
   color: var(--site-muted);
@@ -1380,6 +1380,13 @@ html:not([lang='zh']) .hero-copy h1 {
   .fact:nth-child(odd) {
     padding-left: 0;
     border-left: 0;
+  }
+
+  /* 两列各占一半，列的最小宽度取标签里最长的那个词：德文的长词在 360px 宽下把数字带撑出屏幕 5 像素（整理页头时六种语言
+     逐个宽度量出来的，与页头的改动无关）。标签按音节断词，再不行任意处断开 */
+  .fact dt {
+    hyphens: auto;
+    overflow-wrap: anywhere;
   }
 
   .stack-card {

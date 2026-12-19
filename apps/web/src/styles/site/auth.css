@@ -123,7 +123,8 @@
   background: var(--bg);
 }
 
-/* 登录前悬浮在右上角的语言与主题切换 */
+/* 登录前悬浮在右上角的语言与主题切换：就是工作台页头的那两个组件，工作台样式表里的外观
+   （--radius-sm、--line、28px 高）直接生效，不再另配胶囊尺寸（第 195 节：三处页头一致） */
 .auth-tools {
   position: fixed;
   top: 14px;
@@ -131,19 +132,6 @@
   z-index: 50;
   display: flex;
   gap: 8px;
-}
-
-.auth-tools .theme-toggle,
-.auth-tools select {
-  height: 36px;
-  border-radius: 999px;
-  font-size: 13px;
-}
-
-.auth-tools select {
-  min-width: 104px;
-  background: var(--surface);
-  color: var(--text);
 }
 
 .auth-main .panel {
