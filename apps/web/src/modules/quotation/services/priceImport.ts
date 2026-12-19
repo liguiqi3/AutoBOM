@@ -156,19 +156,25 @@ const commitItems = async (
     for (const doc of found.docs) existing.add(keyOfItem(relationId(doc.priceList), doc))
   }
 
-  // 物料编码 → 物料 id。找不到的不算错：只按制造商 PN 也能计价，记一句提醒
+  // 编号写法 → 物料 id。工作簿里写的两种写法都认：新的 AB 编号（materialCode）与换编号之前的原编号
+  // （legacyCode，清单第 194 节）。找不到的不算错：只按制造商 PN 也能计价，记一句提醒
   const materialIds = new Map<string, string>()
+  const abCodeById = new Map<string, string>()
   const materialCodes = [...new Set(valid.map((record) => record.normalized.materialCode).filter((code): code is string => Boolean(code)))]
   for (const batch of inChunks(materialCodes, 500)) {
     const found = await payload.find({
       collection: 'materials',
-      where: { materialCode: { in: batch } },
+      where: { or: [{ materialCode: { in: batch } }, { legacyCode: { in: batch } }] },
       pagination: false,
       depth: 0,
       overrideAccess: true,
-      select: { materialCode: true },
+      select: { materialCode: true, legacyCode: true },
     })
-    for (const doc of found.docs) materialIds.set(doc.materialCode, String(doc.id))
+    for (const doc of found.docs) {
+      materialIds.set(doc.materialCode, String(doc.id))
+      if (doc.legacyCode) materialIds.set(doc.legacyCode, String(doc.id))
+      abCodeById.set(String(doc.id), doc.materialCode)
+    }
   }
 
   await mapInChunks(valid, 50, async (record) => {
@@ -194,7 +200,8 @@ const commitItems = async (
         'invalid',
       )
     }
-    if (row.materialCode && !materialIds.has(row.materialCode)) {
+    const materialId = row.materialCode ? materialIds.get(row.materialCode) : undefined
+    if (row.materialCode && !materialId) {
       note(result.warnings, `物料编码 ${row.materialCode} 在物料库里找不到，按制造商 PN ${row.manufacturerPN ?? ''} 计价`)
     }
     if (existing.has(keyOfItem(listId, row))) {
@@ -204,8 +211,9 @@ const commitItems = async (
       collection: 'price-items',
       data: compact({
         priceList: listId,
-        material: row.materialCode ? materialIds.get(row.materialCode) : undefined,
-        materialCode: row.materialCode,
+        material: materialId,
+        // 条目上记新的 AB 编号（物料库的对外编码）；物料没对上时保留工作簿原文，等下一次导入或人工修正
+        materialCode: materialId ? abCodeById.get(materialId) : row.materialCode,
         manufacturerPN: row.manufacturerPN,
         unit: row.unit,
         moq: row.moq,

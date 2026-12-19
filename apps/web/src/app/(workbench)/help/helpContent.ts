@@ -124,7 +124,7 @@ export const helpParts: HelpPart[] = [
                   ['两步验证', '密码之外再输认证器上的 6 位动态码（每 30 秒换一次，Google Authenticator、Microsoft Authenticator 都能用）。点「开启双因素认证」拿到密钥，在认证器里添加，把 8 个一次性备用恢复码离线存好（只显示这一次），再输入当前的动态码点「验证并启用」'],
                   ['关闭两步验证', '输入当前动态码或一个备用恢复码后停用；手机丢了、备用码也用完了，找有「用户：管理」权限点的管理员在后台替你关闭'],
                   ['当前在线会话', '列出每一个会话的登录时间与过期时间。「下线」让其中一个立刻失效（忘了在共用电脑上登出时用）；「全部设备下线」让自己在所有设备上下线，包括当前这一个（改了密码、怀疑账号被盗时用）'],
-                  ['企业单点登录', '部署时配置了单点登录的话，这里显示已绑定还是未绑定。单点登录只替代登录这一步，权限、角色、客户范围仍在 AutoBOM 里管'],
+                  ['企业单点登录', '部署时配置了单点登录的话，这里显示已绑定还是未绑定。单点登录只替代登录这一步，权限、角色、客户范围仍在 AutoBOM 里管。点登录页的「企业单点登录 (OIDC)」按钮后没走通的话，会看到一句说明（按界面语言显示）：企业登录暂时不可用请联系管理员（部署没配好，或公司那边的服务暂时不通）；邮箱没有通过企业那边的验证；没有返回可用的邮箱地址；账号尚未注册，要管理员开通——这几种都不会透露这个邮箱在系统里有没有账号。账号被禁用或锁定时找管理员；提示重新发起登录时，回到登录页再点一次按钮'],
                   ['通知语言', '发给你的通知邮件（复核分派与超期提醒、审批结果、评论里被提及、物料变更申请、API 额度提醒）用这里选的语言写。没有选的时候显示「跟随系统默认（中文）」；选一种语言点「保存」，立即生效，之后发出的邮件都按它写。它和页头的界面语言是两个设置：铃铛与通知页跟着界面语言走'],
                   ['我的 API 用量', '自己名下全部 API 密钥的今日转化次数与每日额度、近 7 天逐日的请求数与转化次数，可导出 CSV'],
                 ],
@@ -316,6 +316,10 @@ export const helpParts: HelpPart[] = [
               {
                 type: 'para',
                 text: '工作簿有两页：「BOM转化结果」与「人工确认结果」（每一行的行状态、确认的物料、来源是候选还是手工绑定、确认人、确认时间与备注）。还有待处理行的时候导出的是草稿：页尾注明还有多少行未处理，下载按钮上也带「草稿」标记。要交给客户的完整结果见「交付包、报表与定时报表」一节。工作表名、表头与系统生成的取值（行状态、置信分级、未匹配原因、候选来源、人工确认结果与匹配依据摘要）按「导出语言」写：默认跟随界面语言，也可以在导出对话框的「导出语言」下拉里另选六种语言之一。',
+              },
+              {
+                type: 'para',
+                text: '内部列默认隐藏：系统传统 30 列里的六个内部列（客户名、标准化性能参数、厂商PN列、物料编号、物料名称(第二页)、品牌/规格）在导出时默认隐藏（2026-12-19 起）。这是 Excel 的隐藏列，不是删除——数据还在文件里，在 Excel 里选中相邻列取消隐藏、或点列上方的大纲按钮即可展开。「物料编号」一列写的是物料库的 AB 编号。导出面板上有「显示内部列」勾选框，默认不勾；勾上之后六列照常显示，「导出范围」里按层导出也受同一个开关控制。「人工确认结果」页不受影响，照常显示全部列；导出模板里每一列也有一个「隐藏此列」开关，数据源是内部数据源的列新建时默认隐藏。',
               },
               { type: 'note', text: '重新确认后可再次生成导出，历史导出文件不会被删除。客户要求交付前审批时，审批通过之前「生成导出」与下载都会被拦下。' },
             ],
@@ -650,6 +654,10 @@ export const helpParts: HelpPart[] = [
                   '点击物料编码进入物料详情，查看参数、别名等完整信息。',
                 ],
               },
+              {
+                type: 'para',
+                text: '物料编号是 AB 编号（AB 加数字，如 AB00000000001，2026-12-19 起）：导入物料库时自动把「物料编号 / 物料编码」一列换成 AB 编号——纯数字左补零到 11 位（超过 11 位的照原样接在 AB 后面），带字母或符号的按顺序换成 AB9 开头的 11 位数字，已是 AB 编号的不变。同一份工作簿重复导入不产生新物料、编号不变；换过来会与别的物料撞号的行进暂存记录并写明原因，不会覆盖别的物料。已经导入的库在升级到这一版时由迁移自动换好。原编号只留在物料记录的内部字段「原物料编码」（legacyCode）上：只有「数据：维护」权限点的账号能在后台看到它，页面、导出与开放接口不返回原编号；真值表导入的「期望物料」、复核台的手工绑定与价格数据导入的「物料编码」三处写新编号或原编号都能对上物料，物料检索里按原编号也能搜到。',
+              },
             ],
           },
           {
@@ -719,7 +727,7 @@ export const helpParts: HelpPart[] = [
             blocks: [
               { type: 'para', text: '真值表是"按客户沉淀的确认经验"：位号 → 类别/封装 的映射（如 Aurora 客户 R 开头位号=电阻）。匹配时命中真值会提升类别置信度与候选排序。' },
               { type: 'para', text: '匹配之外，真值表还用来核对匹配结果：真值记录对得上某一行的位号时，这一行的首选候选是不是真值记录说的那个。「报表与交付」的「真值表核对」页签核对真实的匹配结果，发布前仿真对基线与草稿各核对一遍（见规则版本一节）。' },
-              { type: 'para', text: '期望物料默认只用于核对，不参与匹配：真值记录对得上某一行的位号时，匹配照旧只按真值记录的类别给候选加分或降权，核对时才看这一行的首选候选是不是期望物料。批量导入可以带一列「期望物料」（不带这一列时与以前一样）：这一格里写物料编码，或物料库里只对应一只物料的制造商 PN；空着的行照常导入，只是不绑期望物料。写了却找不到物料，或一只 PN 对应好几只物料、分不出是哪一只的，这一行不导入，原因写在任务详情页的「正式写入统计」里（invalid 是没写进去的行数，issues 列出前 50 条原因，带行号与说明）。确实要让期望物料参与匹配，从侧栏「规则配置 → 匹配方案」给「真值期望物料分」填一个大于 0 的分数：命中真值的行会把记录上的期望物料按这个分数加进候选，与别的候选一起比分；它排第一的那些行上，真值核对就不再是独立的检验。' },
+              { type: 'para', text: '期望物料默认只用于核对，不参与匹配：真值记录对得上某一行的位号时，匹配照旧只按真值记录的类别给候选加分或降权，核对时才看这一行的首选候选是不是期望物料。批量导入可以带一列「期望物料」（不带这一列时与以前一样）：这一格里写物料编码，或物料库里只对应一只物料的制造商 PN——物料编码写换号之后的 AB 编号、或换号之前的原编号，都能对上物料；空着的行照常导入，只是不绑期望物料。写了却找不到物料，或一只 PN 对应好几只物料、分不出是哪一只的，这一行不导入，原因写在任务详情页的「正式写入统计」里（invalid 是没写进去的行数，issues 列出前 50 条原因，带行号与说明）。确实要让期望物料参与匹配，从侧栏「规则配置 → 匹配方案」给「真值期望物料分」填一个大于 0 的分数：命中真值的行会把记录上的期望物料按这个分数加进候选，与别的候选一起比分；它排第一的那些行上，真值核对就不再是独立的检验。' },
               {
                 type: 'steps',
                 items: [
@@ -1266,6 +1274,7 @@ corepack pnpm --dir apps/web import:bom -- --file ../../test_bom/<样本>.xlsx -
                   '邮件与短信的提供方在 apps/web/config/messaging.json 里选，仓库默认是 mock（不出网）；交付前用 corepack pnpm messaging:check 核对。',
                   '禁止原地修改已发布规则版本；历史候选/确认只追加。',
                   '批量回填脚本放 apps/web/scripts/，注册 package.json 命令，保持幂等可重跑。',
+                  '物料编号是 AB 编号（2026-12-19 起）：materials.materialCode 统一为 AB 加数字。导入物料库时由「物料编号 / 物料编码」一列换号——纯数字左补零到 11 位（超过 11 位的照原样接在 AB 后面），带字母或符号的按顺序换成 AB9 开头的 11 位数字，已是 AB 编号的不变；已导入的库由升级迁移自动换好，换号会撞号的行进暂存记录并写明原因。原编号留在内部字段 materials.legacyCode 上：只有带 data.maintain 权限点的账号能在后台看到它，页面、导出与开放接口不返回这个字段；历史报价单明细里的编号是报价当时的记录，不回改。真值表导入的「期望物料」、复核台的手工绑定与价格数据导入的「物料编码」三处写新编号或原编号都能对上物料。',
                 ],
               },
             ],
@@ -1399,7 +1408,7 @@ corepack pnpm --dir apps/web import:bom -- --file ../../test_bom/<样本>.xlsx -
                   '会话记在服务端（users_sessions）：令牌用 payload.secret 签名且必须带会话标识，所以登出、撤销单个会话、强制下线都能立即生效。登录失败与账号不存在回同一个响应。',
                   '跨站请求伪造：带 Cookie 的请求只有来自可信来源才被认作已登录（Origin 等于 PAYLOAD_SERVER_URL，没有 Origin 时看 Sec-Fetch-Site）。生产环境必须配置 PAYLOAD_SERVER_URL。',
                   '两步验证是 TOTP（lib/security/totp.ts）：密钥加密后存在账号上，8 个备用恢复码只存哈希。密码登录与短信验证码登录都要过：短信登录在验证码验对之后，用第一步签发的 5 分钟一次性凭据（lib/auth/pending2fa.ts）接着验动态码。验证码相关的接口有输错锁定与限流（lib/security/rateLimit.ts 的 AUTH_RATE_LIMITS；同一个目标、同一个用途的验证码 10 分钟内输错 5 次即锁定），计数优先放 Redis、不可用时退回进程内。登录只认应用自己的登录接口：Payload 自带的 POST /api/users/login 回 404（它不过两步验证）。密码连续输错 5 次锁 10 分钟（Payload 自带，状态在 users.lock_until）；密码对了但没过动态码不算登录，不记登录审计、不刷新最近登录时间。动态码按账号、按登录路径各记各的次数（verifyLoginSecondFactor）。没注册的邮箱也按同样的口径锁定（loginEnumerationGuard.ts：记在带到期时间的计数里，lib/security/rateLimit.ts 的 incrementTimedCounter，到期时间从第一次加一起算）并做一遍口令哈希，登录接口对两种情况回得一样，看不出邮箱有没有注册。',
-                  '单点登录（OIDC）：Authorization Code + PKCE，凭据只从环境变量读；都没匹配到本地账号时，只有显式打开 OIDC_AUTO_PROVISION 才自动建号。',
+                  '单点登录（OIDC）：Authorization Code + PKCE，凭据只从环境变量读。ID Token 强制验签（lib/security/idToken.ts、oidcJwks.ts、oidcDiscovery.ts）：端点从签发方的发现文档取（环境变量显式配置的优先），拿不到 JWKS、验签不过、令牌端点失败、userinfo 的 sub 与 ID Token 对不上，一律不让登录，对外只回「企业登录暂时不可用」，具体原因只在服务端日志（原因类别 + 追踪号）；企业登录要用的每一个地址只允许 https（本机回环的 http 只在非生产放行）。邮箱归属：只有企业那边确认已验证的邮箱（email_verified，或 OIDC_TRUST_EMAIL=true 整家放行）才能用来关联已有账号——没有例外开关；没验证的邮箱要建号得同时打开 OIDC_AUTO_PROVISION 与 OIDC_ALLOW_UNVERIFIED_EMAIL_PROVISION。state Cookie 用过即清、进程内再记一层已消费，重放一律拒；登录与回调各有限流（每分钟 60 次按来源 IP）。都没匹配到本地账号时，只有显式打开 OIDC_AUTO_PROVISION 才自动建号。',
                   '权限：Local API 不显式 overrideAccess: false 就是不鉴权——页面、路由、脚本里读数据必须带 user 并关掉 overrideAccess。无权访问的资源回 404，不泄露是否存在。',
                   '角色与账号防护（modules/identity/services/roleGuards.ts，后台表单与接口共用）：系统管理员角色不能被削弱或停用；非系统管理员不能给出比自己更多的权限；任何人都不能改自己的角色与账号状态。',
                   '上线前的账号防护（lib/auth/defaultAdmin.ts）：生产环境（NODE_ENV=production）拒绝文档里公开的默认口令——登录接口对任何账号都不认它（不查账号、不验口令，记一条「登录被拦截」的审计），写口令的入口也拒绝（用户集合的操作钩子拦新建与修改；找回密码的接口自己拦，因为 Payload 的那一步不跑集合的变更钩子）。公开了试用账号的部署（AUTOBOM_DEMO_PUBLIC=true）里，试用账号不因输错而被锁（登录接口在验口令之前清掉锁定，clearLoginLock 不落审计）。验证码通道不能用时（lib/messaging 的 codeChannelUsable：没配邮件或短信服务，验证码也带不回来），注册入口、找回密码、短信登录自动收起，相关接口回 503 并带 code（email_unavailable / sms_unavailable）。',
@@ -1705,6 +1714,7 @@ corepack pnpm --dir apps/web import:bom -- --file ../../test_bom/<sample>.xlsx -
                 'Email and SMS providers are selected in apps/web/config/messaging.json; the repository default is mock (no network). Run corepack pnpm messaging:check before handover.',
                 'Published rule versions are immutable; candidates and reviews are append-only.',
                 'Bulk backfill scripts live in apps/web/scripts/, registered as package.json commands, and must stay idempotent.',
+                'Material codes are AB codes (since 2026-12-19): materials.materialCode is always AB followed by digits. The import of a material library converts the "material code" column — a purely numeric code is zero-padded to 11 places (more than 11 digits are appended after AB as they are), a code with letters or symbols becomes an 11-digit number starting with AB9 assigned in order, and an existing AB code is kept; a library that was imported earlier is converted by the upgrade migration, and a row whose converted code would collide goes to the staging records with the reason. The original code stays in the internal field materials.legacyCode, visible in the admin panel only to accounts holding the data.maintain permission; pages, exports and the open API never return it, and the material codes in historical quotation lines are not rewritten. The "expected material" of the truth-table import, manual binding on the review workbench and the "material code" column of the price data import all accept the new code and the original code.',
               ],
             },
           ],
@@ -1838,7 +1848,7 @@ corepack pnpm --dir apps/web import:bom -- --file ../../test_bom/<sample>.xlsx -
                 'Sessions are stored on the server (users_sessions): tokens are signed with payload.secret and must carry the session id, so signing out, revoking one session and forcing a sign-out take effect immediately. A wrong password and a missing account get the same response.',
                 'Cross-site request forgery: a request carrying a cookie only counts as signed in when it comes from a trusted origin (Origin equal to PAYLOAD_SERVER_URL; Sec-Fetch-Site when there is no Origin). PAYLOAD_SERVER_URL must be configured in production.',
                 'Two-factor authentication is TOTP (lib/security/totp.ts): the secret is encrypted on the account and the 8 backup recovery codes are stored hashed. Both password sign-in and SMS-code sign-in go through it: on SMS sign-in the first step issues a single-use 5-minute token (lib/auth/pending2fa.ts) after the SMS code is validated, and the second step checks the authenticator code with it. The endpoints around verification codes also have a lockout and rate limits (AUTH_RATE_LIMITS in lib/security/rateLimit.ts; 5 wrong codes per 10 minutes for the same target and purpose locks that target), counted in Redis first and in process when Redis is unavailable. Signing in is only accepted from the login endpoint of the app (POST /api/auth/login): the POST /api/users/login endpoint that comes with Payload returns 404 (it did not check the second factor). After 5 wrong passwords in a row the account is locked for 10 minutes (this comes with Payload and lives in users.lock_until); a correct password whose authenticator code then fails is not a login, so no login audit entry and no last sign-in time. Authenticator code attempts are counted per account and per login path (verifyLoginSecondFactor). An email address that has no account is locked the same way (loginEnumerationGuard.ts, kept in counters with an expiry that starts at the first increment: incrementTimedCounter in lib/security/rateLimit.ts) and gets the same password hash work, so the login endpoint answers the same way for both and does not tell whether an address is registered.',
-                'Single sign-on (OIDC): Authorization Code + PKCE, credentials read only from environment variables; when no local account matches, an account is created only when OIDC_AUTO_PROVISION is explicitly on.',
+                "Single sign-on (OIDC): Authorization Code + PKCE, credentials read only from environment variables. The ID token's signature is always verified (lib/security/idToken.ts, oidcJwks.ts, oidcDiscovery.ts): the endpoints come from the issuer's discovery document with explicit environment variables taking precedence, and when the JWKS cannot be fetched, the signature check fails, the token endpoint fails or the userinfo subject does not match the ID token, sign-in is refused and the caller only gets a generic message saying the enterprise sign-in is temporarily unavailable — the concrete reason stays in the server log (reason category plus tracking ID). Every URL involved must use https (http on a loopback address is allowed outside production only). Email ownership: only an address the provider confirms as verified (email_verified, or OIDC_TRUST_EMAIL=true for the whole provider) may link an existing account — there is no exception switch; creating an account with an unverified address requires both OIDC_AUTO_PROVISION and OIDC_ALLOW_UNVERIFIED_EMAIL_PROVISION. The state cookie is cleared after use and marked consumed in process, so a replay is always refused; the login and callback endpoints are rate-limited (60 per minute per source IP). When no local account matches, an account is created only when OIDC_AUTO_PROVISION is explicitly on.",
                 'Authorization: the local API does not authenticate unless overrideAccess: false is passed — pages, routes and scripts must pass the user and disable overrideAccess when reading data. A resource you may not access answers 404 and does not reveal whether it exists.',
                 'Role and account guards (modules/identity/services/roleGuards.ts, shared by the back-office forms and the API): the System Administrator role cannot be weakened or disabled; a non-administrator cannot grant more than they hold; nobody can change their own roles or account status.',
                 'SSRF protection for outbound requests: a webhook URL must be https:// and must not be an intranet or local address (validateWebhookUrl); the base URL of an external connection can only be changed with the "Roles: manage" permission.',

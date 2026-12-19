@@ -4,7 +4,7 @@ import { APIError, jwtSign, type Payload } from 'payload'
 import { can, deniedMessage, type Actor } from '@/lib/access/policy'
 import type { SecondFactorRejection } from '@/lib/auth/secondFactor'
 import { getDbPool } from '@/lib/db/pool'
-import { getOidcConfig, type ValidatedOidcClaims } from '@/lib/security/oidc'
+import { getOidcConfig, type OidcLoginIdentity } from '@/lib/security/oidc'
 import { checkRateLimit } from '@/lib/security/rateLimit'
 import {
   buildOtpAuthUri,
@@ -322,18 +322,29 @@ export const issueSessionForUser = async (
   return { token, sid, expiresAt: expiresAt.toISOString(), maxAge: tokenExpiration }
 }
 
-export const completeOidcLogin = async (payload: Payload, claims: ValidatedOidcClaims) => {
+// 企业单点登录的账号关联与建号。入参 identity 来自回调路由（验签通过之后）：
+// subject 是 users.oidc_subject 的存值（${iss}|${sub}）；emailVerified 只有在提供方确认邮箱已验证
+// （或运维以 OIDC_TRUST_EMAIL 显式确认）时才为 true。
+// 邮箱归属的规矩（2026-12-19 起）：只有确认已验证的邮箱才能用来关联已有账号——有的企业身份提供方允许用户
+// 自己填没验证过的邮箱，不看这个标记就能用别人的邮箱登进别人的账号。没有例外开关；未验证的邮箱要用来
+// 新建账号必须同时打开 OIDC_AUTO_PROVISION 与 OIDC_ALLOW_UNVERIFIED_EMAIL_PROVISION 两个开关。
+// 拒绝时的措辞不透露这个邮箱在系统里有没有账号：「邮箱没有通过验证」这一句对「有账号但没关联」与「没有账号」
+// 两种情况一致，与「尚未注册」那一条同一个口径。
+// 审计：登录在 issueSessionForUser 里记 login_oidc；关联在这里记一条 update；建号由用户集合的
+// auditAfterChange 钩子记一条 create（本服务不再重复记）
+export const completeOidcLogin = async (payload: Payload, identity: OidcLoginIdentity) => {
   const config = getOidcConfig()
   const pool = getDbPool()
+  const subjectKey = identity.subject
 
-  // 1. 优先按 oidc_subject 精确命中，其次按邮箱匹配已有账号
+  // 1. 优先按 oidc_subject 精确命中；其次只有已验证的邮箱才允许按邮箱匹配已有账号并补绑
   let matchedId: string | null = null
-  const bySub = await pool.query<{ id: string }>('SELECT id FROM users WHERE oidc_subject = $1 LIMIT 1', [claims.subjectKey])
+  const bySub = await pool.query<{ id: string }>('SELECT id FROM users WHERE oidc_subject = $1 LIMIT 1', [subjectKey])
   if (bySub.rows[0]) {
     matchedId = bySub.rows[0].id
-  } else {
+  } else if (identity.email && identity.emailVerified) {
     const byEmail = await pool.query<{ id: string }>('SELECT id FROM users WHERE lower(email) = lower($1) LIMIT 1', [
-      claims.email,
+      identity.email,
     ])
     if (byEmail.rows[0]) matchedId = byEmail.rows[0].id
   }
@@ -352,30 +363,53 @@ export const completeOidcLogin = async (payload: Payload, claims: ValidatedOidcC
       })
       throw new APIError('账号处于禁用、锁定或未激活状态，无法通过 OIDC 登录。', 403)
     }
-    // 补绑 oidc_subject（不冲掉会话）
+    // 补绑 oidc_subject（直接更新指定列，不冲掉会话）
     await pool.query('UPDATE users SET oidc_subject = COALESCE(oidc_subject, $2) WHERE id = $1', [
       String(found.id),
-      claims.subjectKey,
+      subjectKey,
     ])
+    // 关联记一条审计（动作沿用「更新」：词典里已有叫法；来源与含义写在 afterData / meta 里）
+    await recordAudit(payload, {
+      module: 'security',
+      action: 'update',
+      targetType: 'users',
+      targetId: String(found.id),
+      afterData: { source: 'oidc', oidcLinked: true },
+      meta: { auth: true, source: 'oidc' },
+    })
     userDoc = { id: String(found.id), email: found.email, status: found.status }
-  } else if (config.autoProvision) {
+  } else if (identity.email && config.autoProvision && (identity.emailVerified || config.allowUnverifiedEmailProvision)) {
+    // 建号：默认只允许用已验证的邮箱；未验证的邮箱要显式打开 OIDC_ALLOW_UNVERIFIED_EMAIL_PROVISION 才行。
+    // 邮箱没有通过验证却允许建号时，同邮箱已经有账号的不建（建也会撞唯一约束），回与下面同一句——
+    // 不透露这个邮箱有没有账号，也不把没验证的邮箱绑到别人的账号上
+    if (!identity.emailVerified) {
+      const existing = await pool.query<{ id: string }>('SELECT id FROM users WHERE lower(email) = lower($1) LIMIT 1', [identity.email])
+      if (existing.rows[0]) throw new APIError('企业账号的邮箱没有通过验证，暂时不能登录，请联系管理员。', 403)
+    }
     const defaultRoleId = await roleIdByCode(payload, config.defaultRoleCode)
     if (!defaultRoleId) throw new APIError(`OIDC 默认角色「${config.defaultRoleCode}」不存在。`, 500)
     const created = await payload.create({
       collection: 'users',
       data: {
-        email: claims.email,
-        username: `${claims.email.split('@')[0] || 'sso'}_${randomBytes(3).toString('hex')}`,
+        email: identity.email,
+        username: `${identity.email.split('@')[0] || 'sso'}_${randomBytes(3).toString('hex')}`,
         password: randomBytes(24).toString('hex'),
         role: defaultRoleId,
         status: 'active',
-        _verified: true,
+        // 邮箱只有提供方确认过才算已验证：没验证的账号不能用「找回密码」把口令改到别人手里（这条路只走企业登录）
+        _verified: identity.emailVerified,
         authMethods: ['oidc'],
-        oidcSubject: claims.subjectKey,
+        oidcSubject: subjectKey,
       },
       overrideAccess: true,
     })
     userDoc = { id: String(created.id), email: created.email, status: created.status }
+  } else if (identity.email && !identity.emailVerified) {
+    // 邮箱没验证又关联不上、也不许建号：对「有账号但没关联」与「没有账号」回同一句，不透露邮箱有没有注册过
+    throw new APIError('企业账号的邮箱没有通过验证，暂时不能登录，请联系管理员。', 403)
+  } else if (!identity.email) {
+    // 提供方没给邮箱：既关联不了也建不了号
+    throw new APIError('企业登录没有返回可用的邮箱地址，暂时不能登录，请联系管理员。', 403)
   } else {
     throw new APIError('该企业单点登录账号尚未在 AutoBOM 注册，请联系管理员开通。', 403)
   }

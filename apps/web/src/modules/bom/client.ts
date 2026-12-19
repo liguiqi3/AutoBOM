@@ -105,4 +105,6 @@ export {
   type ExportTemplatePreset,
   type ExportTemplateSummary,
   type ExportTemplateView,
+  // 内部数据源的判断（清单第 194 节）：设计器新增列时按它给「隐藏此列」默认值（定义在零依赖的 exportTemplateSchema.ts）
+  isInternalExportSource,
 } from './services/exportTemplateSchema'

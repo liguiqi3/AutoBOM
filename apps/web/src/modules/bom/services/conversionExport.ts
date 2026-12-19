@@ -8,6 +8,7 @@ import { ensureStoredFileRecord } from '@/lib/storage/storedFiles'
 import { reasonSummaryText } from '@/modules/matching'
 
 import {
+  LEGACY_INTERNAL_COLUMNS,
   LEGACY_SHEET_COLUMNS,
   REVIEW_SHEET_COLUMNS,
   REVIEW_WIDE_COLUMNS,
@@ -84,6 +85,9 @@ type CreateConversionExportInput = {
   template?: ExportTemplateView | null
   // 导出语言：表名、表头与写进单元格的取值按它取词。不传时是中文，导出与以前逐字相同
   locale?: Locale
+  // 显示内部列（清单第 194 节）：不传（false）时传统 30 列里的六个内部列写成 Excel 隐藏列（数据还在文件里，可取消隐藏）；
+  // true 时照常显示。模板工作表的列不受它控制——模板列有自己的 hidden 开关
+  showInternalColumns?: boolean
   // 文件名后面追加的范围说明（清单第 193 节的按层导出：「-第 1 层」）。只导出某一层的文件与整份的分开存，下载时认得出是哪一份
   scopeSuffix?: string
 }
@@ -241,10 +245,14 @@ const appendLegacySheet = async (payload: Payload, workbook: ExcelJS.Workbook, i
 
   worksheet.columns = LEGACY_SHEET_COLUMNS.map((column, index) => {
     const header = exportText(locale, column)
+    // 内部列（清单第 194 节）：默认写成隐藏列——数据还在文件里，接文件的人可以取消隐藏；outlineLevel 让 Excel 能一键展开。
+    // showInternalColumns: true（导出面板勾了「显示内部列」）时不隐藏
+    const hideInternal = !input.showInternalColumns && (LEGACY_INTERNAL_COLUMNS as readonly string[]).includes(column)
     return {
       header,
       key: LEGACY_COLUMN_KEYS[index],
       width: Math.min(Math.max(header.length + 4, 12), 28),
+      ...(hideInternal ? { hidden: true, outlineLevel: 1 } : {}),
     }
   })
 

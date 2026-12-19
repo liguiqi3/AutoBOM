@@ -44,7 +44,7 @@ For the page behind these endpoints see [Review workbench](/user-guide/review-wo
 # The comment "客户指定" (specified by the customer) is sample data.
 curl -b cookies.txt -H "Origin: $BASE" -X POST $BASE/api/bom-rows/<rowId>/review \
   -H 'Content-Type: application/json' \
-  -d '{"action":"manual_bind","materialCode":"RES-0603-10K-1%","comment":"客户指定"}'
+  -d '{"action":"manual_bind","materialCode":"AB00000000001","comment":"客户指定"}'
 
 # Reopen a row that already has a decision
 curl -b cookies.txt -H "Origin: $BASE" -X POST $BASE/api/bom-rows/<rowId>/review \

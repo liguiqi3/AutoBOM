@@ -29,12 +29,12 @@ describe('truth records importer', () => {
 
   it('reads the optional expected material column; the key is left out when the column is missing or the cell is empty', () => {
     const [bound, blank, missing] = normalize([
-      { rowNo: 2, raw: { 客户名: 'Aurora', 位号RE: 'R\\d+', 类别确认: '电阻', 封装: '0603', 期望物料: ' RES-0603-10K ' } },
+      { rowNo: 2, raw: { 客户名: 'Aurora', 位号RE: 'R\\d+', 类别确认: '电阻', 封装: '0603', 期望物料: ' AB00000000001 ' } },
       { rowNo: 3, raw: { 客户名: 'Aurora', 位号RE: 'C\\d+', 类别确认: '电容', 封装: '0805', 期望物料: '   ' } },
       { rowNo: 4, raw: { 客户名: 'Aurora', 位号RE: 'L\\d+', 类别确认: '电感', 封装: '0603' } },
     ])
     // 去掉首尾空白；签名与去重键不含这一列
-    expect(bound.normalized.expectedMaterialText).toBe('RES-0603-10K')
+    expect(bound.normalized.expectedMaterialText).toBe('AB00000000001')
     expect(bound.normalized.inputSignature).toBe('Aurora|R\\d+|电阻|0603')
     expect(blank.normalized).not.toHaveProperty('expectedMaterialText')
     expect(missing.normalized).not.toHaveProperty('expectedMaterialText')

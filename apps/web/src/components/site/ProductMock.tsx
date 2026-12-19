@@ -2,12 +2,13 @@ import { AppIcon } from '@/components/AppIcon'
 import { getT } from '@/i18n/server'
 
 // 首屏的产品示意图：用 HTML/CSS 拼出的「复核台」窗口——上面是批量队列，下面是一份 BOM 的行与候选。
-// 里面的数据全是编造的示例，不取库内任何真实的客户、物料或人员信息——官网是对外的
+// 里面的数据全是编造的示例，不取库内任何真实的客户、物料或人员信息——官网是对外的。
+// 物料编号用示例数据包同一套写法（AB + 11 位顺序号，取自示例库里真实有的几只料）
 const rows = [
-  { code: 'RES-0603-10K-1%', refdes: 'R101', score: 96, state: 'ok' },
-  { code: 'CAP-0603-100N-50V', refdes: 'C204', score: 94, state: 'ok' },
-  { code: 'MCU-LQFP48-M4', refdes: 'U42', score: 81, state: 'warn' },
-  { code: 'IND-SMD-4U7', refdes: 'L7', score: 78, state: 'warn' },
+  { code: 'AB00000000290', refdes: 'R101', score: 96, state: 'ok' },
+  { code: 'AB00000010044', refdes: 'C204', score: 94, state: 'ok' },
+  { code: 'AB00000050012', refdes: 'U42', score: 81, state: 'warn' },
+  { code: 'AB00000020010', refdes: 'L7', score: 78, state: 'warn' },
 ] as const
 
 // 批量队列里的三份文件：第一份已完成、第二份复核中、第三份排队

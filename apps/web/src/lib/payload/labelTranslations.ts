@@ -390,6 +390,7 @@ export const LABEL_TRANSLATIONS: Record<string, { ja: string; fr: string; de: st
   'Leave empty to derive it from the name: an English name in upper case, a Chinese name as CUST- plus four random characters': { ja: '空欄の場合は名前から生成します。英語名は大文字、中国語名は CUST- に 4 文字のランダムな英数字を続けたものになります', fr: 'Laisser vide pour le déduire du nom : un nom anglais en majuscules, un nom chinois en CUST- suivi de quatre caractères aléatoires', de: 'Leer lassen, um ihn aus dem Namen abzuleiten: ein englischer Name in Großbuchstaben, ein chinesischer Name als CUST- plus vier zufällige Zeichen', ko: '비워 두면 이름에서 자동 생성됩니다: 영문 이름은 대문자로, 중국어 이름은 CUST-에 네 자리 무작위 문자를 붙여 만듭니다' },
   'Leave empty to inherit owner scope; otherwise intersected': { ja: '空欄の場合はバインド済みアカウントの範囲を引き継ぎます。入力するとアカウントの範囲との共通部分になります', fr: 'Laisser vide pour hériter de la portée du propriétaire ; sinon les portées sont intersectées', de: 'Leer lassen, um den Bereich des gebundenen Kontos zu übernehmen; sonst gilt der Schnitt mit dem Kontobereich', ko: '비워 두면 연결된 계정의 범위를 따르고, 채우면 계정 범위와의 교집합으로 적용됩니다' },
   'Level': { ja: '階層', fr: 'Niveau', de: 'Ebene', ko: '층' },
+  'Legacy material code': { ja: '旧部品コード', fr: 'Ancien code composant', de: 'Früherer Materialcode', ko: '이전 자재 코드' },
   'Library order': { ja: 'ライブラリ順', fr: 'Ordre dans la bibliothèque', de: 'Bibliotheksreihenfolge', ko: '라이브러리 순서' },
   'Lifecycle': { ja: 'ライフサイクル', fr: 'Cycle de vie', de: 'Lebenszyklus', ko: '수명 주기' },
   'Lifecycle status': { ja: 'ライフサイクル状態', fr: 'Statut du cycle de vie', de: 'Lebenszyklusstatus', ko: '수명 주기' },

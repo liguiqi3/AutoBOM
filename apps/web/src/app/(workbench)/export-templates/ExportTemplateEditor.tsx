@@ -18,6 +18,7 @@ import {
   EXPORT_ROW_MODES,
   EXPORT_ROW_STATUSES,
   EXPORT_SORT_OPTIONS,
+  isInternalExportSource,
   type ExportColumnConfig,
   type ExportPreviewResult,
   type ExportRowMode,
@@ -38,6 +39,9 @@ const fieldLabel = (locale: Locale, opt: { key: string; labelZh: string; labelEn
 const makeId = (prefix: string) => `${prefix}_${Math.random().toString(36).slice(2, 8)}`
 
 const fieldMetaOf = (key: string) => EXPORT_FIELD_CATALOG.find((item) => item.key === key)
+
+// 「隐藏此列」的默认值（清单第 194 节）：数据源是内部数据源时默认隐藏，其余不隐藏
+const internalDefaultHidden = (source: string) => isInternalExportSource(source)
 
 export const ExportTemplateEditor = ({
   mode,
@@ -175,6 +179,8 @@ export const ExportTemplateEditor = ({
       id: makeId('col'),
       header: t('et.colDefaultHeader').replace('{n}', String(activeSheet.columns.length + 1)),
       source: 'resolved.materialCode',
+      // 内部数据源的列默认隐藏（清单第 194 节）：新列的默认数据源 resolved.materialCode 是内部的，勾上；换成别的数据源时跟着走
+      hidden: internalDefaultHidden('resolved.materialCode'),
       width: 18,
     }
     updateSheet(activeSheetIdx, { columns: [...activeSheet.columns, next] })
@@ -558,6 +564,8 @@ export const ExportTemplateEditor = ({
                         <th style={{ width: 110 }}>{t('et.col.defaultValue')}</th>
                         <th style={{ width: 70 }}>{t('et.col.width')}</th>
                         <th style={{ width: 82 }}>{t('et.col.align')}</th>
+                        {/* 内部列开关（清单第 194 节）：勾上的列在导出的 Excel 里是隐藏列，数据还在文件里，可取消隐藏 */}
+                        <th style={{ width: 72 }}>{t('et.col.hidden')}</th>
                         {!readOnly && <th style={{ width: 64 }}>{t('et.action.delete')}</th>}
                       </tr>
                     </thead>
@@ -600,7 +608,13 @@ export const ExportTemplateEditor = ({
                               <select
                                 data-testid={`et-col-source-${colIdx}`}
                                 disabled={readOnly}
-                                onChange={(e) => updateColumn(colIdx, { source: e.target.value })}
+                                onChange={(e) => {
+                                  const nextSource = e.target.value
+                                  // 换数据源时「隐藏此列」跟着内部数据源的默认走（清单第 194 节）；
+                                  // 使用者自己勾过（勾的值与旧数据源的默认不同）时不动
+                                  const untouched = col.hidden === undefined || col.hidden === internalDefaultHidden(col.source)
+                                  updateColumn(colIdx, { source: nextSource, ...(untouched ? { hidden: internalDefaultHidden(nextSource) } : {}) })
+                                }}
                                 value={col.source}
                               >
                                 {groupedFields.map((g) => (
@@ -710,6 +724,18 @@ export const ExportTemplateEditor = ({
                                   </option>
                                 ))}
                               </select>
+                            </td>
+                            <td style={{ textAlign: 'center' }}>
+                              {/* 显示的是有效值：模板里没写 hidden 的列按「数据源是内部的就隐藏」理解；勾选写入显式值 */}
+                              <input
+                                aria-label={t('et.col.hidden')}
+                                checked={col.hidden ?? internalDefaultHidden(col.source)}
+                                data-testid={`et-col-hidden-${colIdx}`}
+                                disabled={readOnly}
+                                onChange={(e) => updateColumn(colIdx, { hidden: e.target.checked })}
+                                title={t('et.col.hidden')}
+                                type="checkbox"
+                              />
                             </td>
                             {!readOnly && (
                               <td>

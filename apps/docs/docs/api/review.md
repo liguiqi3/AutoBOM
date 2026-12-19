@@ -43,7 +43,7 @@ sidebar_position: 4
 # 带 Cookie 的请求要同时带 Origin（脚本调用时的要求，见「认证接口」）
 curl -b cookies.txt -H "Origin: $BASE" -X POST $BASE/api/bom-rows/<rowId>/review \
   -H 'Content-Type: application/json' \
-  -d '{"action":"manual_bind","materialCode":"RES-0603-10K-1%","comment":"客户指定"}'
+  -d '{"action":"manual_bind","materialCode":"AB00000000001","comment":"客户指定"}'
 
 # 重新打开一个有了结论的行
 curl -b cookies.txt -H "Origin: $BASE" -X POST $BASE/api/bom-rows/<rowId>/review \

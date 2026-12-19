@@ -144,13 +144,23 @@ Only the **first worksheet** is read, and the **header is fixed in row 1**. The 
 | Lifecycle | `生命周期阶段`, `Lifecycle` | no (defaults to `unknown`) |
 | Parameter columns | `电阻阻值标准化`, `电容容量标准化`, `电阻公差标准化`, `电容公差标准化`, `电感公差标准化`, `电容电压标准化`, `分立式电压标准化`, `电阻功率标准化`, `电感量标准化`, `电容温度特性标准化`, `电容工作温度标准化` | no |
 
+### Material codes are converted automatically {#materials-ab-code}
+
+The "material code" column is converted to an **AB code** (`AB` followed by digits) during the import (since 2026-12-19; both entry paths - command line and admin data import - convert, before anything is written):
+
+- A purely numeric original code becomes `AB` plus the digits padded with zeros to 11 places; more than 11 digits are appended after `AB` as they are.
+- A code containing letters or symbols becomes an 11-digit number starting with `AB9`, assigned in order.
+- A code that is already an AB code stays unchanged.
+
+The library is upserted by the converted code: importing the same workbook again creates no new materials and keeps the codes. A row whose converted code would collide with another material is not written - it goes to the staging records of this import with the reason, never overwriting another material silently. A library that was imported earlier is converted by a database migration when you upgrade to this release (take a backup before upgrading as usual); the original code stays in the internal field `legacyCode` of `materials`, visible in the admin panel only to accounts holding the `data.maintain` permission. The "expected material" of the truth-table import, manual binding on the review workbench and the "material code" column of the price data import all accept the new code and the original code (see below).
+
 ### Validation and duplicate handling {#materials-validation}
 
 - A row without a material code is invalid; the staging record says `物料编号为空` (material code is empty). A row without a material name says `物料名称为空`.
 - Duplicate material codes within one file: the first occurrence is valid, later ones are marked `skipped` with `同一文件内物料编号重复` (duplicate material code within the same file).
 - When parsing succeeds but not a single row is recognized, the job fails with `未从物料库文件中识别到任何数据行，请检查表头（物料编号/物料名称列）。`
 - Lifecycle keywords map to statuses: text containing `批量` or `AP` becomes `active`; `试产`, `测试`, `研发` or `CA`, `NA`, `YF` become `trial`; `停产`, `失效` or `99`, `04`, `03`, `02` become `eol`; anything else is `unknown`.
-- Rows are upserted by material code (`on conflict (material_code) do update`): an existing code is **updated**, not skipped, so importing the same file twice yields the same result and no duplicate materials. Parameters and aliases are deleted and re-inserted for exactly the materials in this import.
+- Rows are upserted by material code (`on conflict (material_code) do update`; the code is the converted AB code, see [Material codes are converted automatically](#materials-ab-code)): an existing code is **updated**, not skipped, so importing the same file twice yields the same result and no duplicate materials. Parameters and aliases are deleted and re-inserted for exactly the materials in this import.
 
 ### Where the data lands {#materials-result}
 
@@ -191,7 +201,7 @@ Deduplication works **by signature replacement**: both the CLI and the Worker fi
 
 `期望物料` is a column you can leave out. Rows that have it are resolved to a material in the material library at import time (`modules/conversion/services/imports/truthExpectedMaterial.ts`, shared by the command line, the admin import and the legacy migration):
 
-- The cell takes a **material code** or a **manufacturer PN**. The material code is tried first (it is unique in the library); if it is not found, the manufacturer PN is tried, and it only counts when it maps to exactly one material — when a PN maps to more than one material the row is invalid, and the reason says how many there are and asks for a material code. Both are compared exactly, letter case included, as written in the material library.
+- The cell takes a **material code** or a **manufacturer PN**. The material code is tried first (it is unique in the library); if it is not found, the manufacturer PN is tried, and it only counts when it maps to exactly one material — when a PN maps to more than one material the row is invalid, and the reason says how many there are and asks for a material code. Both are compared exactly, letter case included, as written in the material library. A material code resolves whether it is the converted AB code or the original code from before the conversion (`legacyCode`).
 - A row that cannot be resolved **does not enter the truth table**: the whole row goes to the staging records of that import with the reason. The admin import writes the reasons into the "Committed statistics" on the import job's detail page (`invalid` is the number of rows not written and `issues` the first 50 reasons, each with its row number; every reason is in the staging records of that import), and the command-line import returns the number of rows not written as `invalid` and the first 10 reasons as `issues`. The truth table is there to check matching results, so an expected material that does not resolve must not be dropped silently.
 - The resolved material is bound to the `expectedMaterial` of the truth record, and the by-signature replacement applies to it as well: importing the same file again keeps the binding; removing the column or emptying the cell in the file makes the record lose its expected material on the next import.
 
@@ -208,7 +218,7 @@ The first signature segment is the customer name. The import path does **not** w
 Everfield,^R\d+,电阻类,0603,,示例数据
 Everfield,^C\d+,电容类,0603,,
 Aurora,^(R|C)\d+,分立式,0805,,
-Aurora,^L2$,电感,0603,IND-0603-10UH,
+Aurora,^L2$,电感,0603,AB00000020001,
 ```
 
 ## Rules JSON {#rules-json}
@@ -275,7 +285,7 @@ In `价格条目`, several rows with the same material (identical price list cod
 
 ### Add-only, never modify {#price-append}
 
-The database step (`modules/quotation/services/priceImport.ts`) only adds: a price list whose code already exists, a material already present in the same price list, and an exchange rate for the same currency and day are skipped and listed in the result (`价格表 N 已存在，未改动`). A material code missing from the material library is not an error — a reminder is recorded and pricing proceeds by manufacturer PN; a missing customer code does invalidate the item. Re-running the same job or importing the same file again produces the same result; to change a price, edit it in the admin or import a new code. The database step holds an advisory lock for its whole run, so two import jobs never write to the same batch of price lists at once. Exactly one audit entry is written per job, and there is no rollback — imported records are edited or deleted in the admin.
+The database step (`modules/quotation/services/priceImport.ts`) only adds: a price list whose code already exists, a material already present in the same price list, and an exchange rate for the same currency and day are skipped and listed in the result (`价格表 N 已存在，未改动`). The "material code" column resolves whether it holds the converted AB code or the original code from before the conversion. A material code missing from the material library is not an error — a reminder is recorded and pricing proceeds by manufacturer PN; a missing customer code does invalidate the item. Re-running the same job or importing the same file again produces the same result; to change a price, edit it in the admin or import a new code. The database step holds an advisory lock for its whole run, so two import jobs never write to the same batch of price lists at once. Exactly one audit entry is written per job, and there is no rollback — imported records are edited or deleted in the admin.
 
 ### Example {#price-example}
 

@@ -1,12 +1,24 @@
+import { readFileSync } from 'fs'
 import { mkdtemp, rm } from 'fs/promises'
 import os from 'os'
 import path from 'path'
 
+import { abMaterialCodeOf, sequentialAbMaterialCode } from '@autobom/core'
 import ExcelJS from 'exceljs'
 import type { Client } from 'pg'
 import { describe, expect, it, vi } from 'vitest'
 
-import { insertMaterialStagingRows, readMaterialSource, upsertMaterialsWithParams } from './materials'
+import {
+  assignMaterialCodes,
+  insertMaterialStagingRows,
+  lockMaterialImport,
+  MATERIAL_IMPORT_LOCK,
+  MATERIAL_IMPORT_LOCK_CLASS_ID,
+  readMaterialSource,
+  unlockMaterialImport,
+  upsertMaterialsWithParams,
+} from './materials'
+import type { MaterialRecord, MaterialStagingRecord } from './materials'
 
 describe('快速物料导入暂存', () => {
   it('保留原始行、无效行及重复行，并只提交有效唯一物料', async () => {
@@ -24,10 +36,32 @@ describe('快速物料导入暂存', () => {
 
       const { records, staging } = await readMaterialSource(file)
       expect(records).toHaveLength(1)
-      expect(records[0].materialCode).toBe('M-001')
+      // 带字母的原编号规则换不出 AB 编号：materialCode 留空（事务内分配顺序号），原文留在 legacyCode
+      expect(records[0].materialCode).toBe('')
+      expect(records[0].legacyCode).toBe('M-001')
       expect(staging.map((row) => row.validationStatus)).toEqual(['valid', 'skipped', 'invalid', 'invalid'])
       expect(staging[0].rawPayload).toMatchObject({ 物料编号: 'M-001', 制造商零件编号: 'PN-A' })
+      expect(staging[0].normalizedPayload).toMatchObject({ legacyCode: 'M-001', normalizedName: '贴片电阻' })
       expect(staging[2].validationErrors[0].message).toContain('物料名称为空')
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('纯数字与已是 AB 编号的原编号换出 AB 物料编码，原文留在 legacyCode', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'autobom-material-staging-'))
+    const file = path.join(dir, 'materials.xlsx')
+    try {
+      const workbook = new ExcelJS.Workbook()
+      const sheet = workbook.addWorksheet('物料库')
+      sheet.addRow(['物料编号', '物料名称(第二页)'])
+      sheet.addRow(['1712', '短编号补零'])
+      sheet.addRow(['AB10100001712', '已是 AB 编号'])
+      await workbook.xlsx.writeFile(file)
+
+      const { records } = await readMaterialSource(file)
+      expect(records.map((record) => record.materialCode)).toEqual(['AB00000001712', 'AB10100001712'])
+      expect(records.map((record) => record.legacyCode)).toEqual(['1712', 'AB10100001712'])
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
@@ -53,6 +87,7 @@ describe('快速物料导入暂存', () => {
   it('整份导入直接写参数表时自己补上封装键（不经过集合的钩子），封装原文照旧保留', async () => {
     const record = (materialCode: string, pack?: string) => ({
       materialCode,
+      legacyCode: materialCode,
       normalizedName: `${materialCode} 的名称`,
       lifecycleStatus: 'active' as const,
       parameters: { category: '稳压二极管', package: pack, voltage: '5.6000VDC', extraParameters: {} },
@@ -77,5 +112,164 @@ describe('快速物料导入暂存', () => {
     expect(keys).toEqual(['SOD323', 'SOD323', '', '0603'])
     const packages = insert?.values.filter((_, index) => index % 12 === 2)
     expect(packages).toEqual(['SOD-323', ' sod323 ', undefined, '0603_06'])
+    // upsert 写 legacy_code，冲突时保留库里已有的原编号
+    const materialsInsert = calls.find((call) => /insert into materials/i.test(call.sql))
+    expect(materialsInsert?.sql).toContain('material_code, legacy_code')
+    expect(materialsInsert?.sql).toContain('legacy_code = coalesce(excluded.legacy_code, materials.legacy_code)')
+  })
+})
+
+describe('assignMaterialCodes：顺序号分配与撞号核对', () => {
+  const record = (materialCode: string, legacyCode: string, normalizedName = `${legacyCode} 的名称`): MaterialRecord => ({
+    materialCode,
+    legacyCode,
+    normalizedName,
+    lifecycleStatus: 'active',
+    parameters: { extraParameters: {} },
+  })
+  const stagingRow = (record: MaterialRecord, rowNo: number): MaterialStagingRecord => ({
+    rowNo,
+    rawPayload: {},
+    normalizedPayload: { ...record },
+    validationStatus: 'valid',
+    validationErrors: [],
+    dedupeKey: record.legacyCode,
+  })
+  // 替身连接的 query 对每次调用都返回同一组行：认领查询按 legacy_code 取行、顺序号起点查询按 max_code 取行，
+  // 两个查询各读各的字段，互不干扰。替身的形状与真实连接一致（query 是连接上的一个方法）
+  const clientWith = (rows: Array<Record<string, unknown>>) => ({ query: vi.fn(async (_sql: string, _params?: unknown[]) => ({ rows })) })
+
+  it('规则换不出编号的行按库里最大 AB9 的下一个分配顺序号', async () => {
+    const records = [record('AB10100001712', '10100001712'), record('', 'M-001')]
+    const client = clientWith([{ max_code: 'AB90000000041' }])
+
+    const writable = await assignMaterialCodes(client as unknown as Pick<Client, 'query'>, records, [stagingRow(records[0], 2), stagingRow(records[1], 3)])
+
+    expect(writable).toHaveLength(2)
+    expect(records[1].materialCode).toBe('AB90000000042')
+    // 顺序号起点按库里已有的最大顺序号算。筛顺序号的 SQL 正则要认得出真实的顺序号：少写一位就对不上任何一行，
+    // 起点退回基准，新分到的号会与库里已有的顺序号撞上（2026-12-19 合并后查出来的一处，替身返回的行把它盖住了）
+    const maxSql = client.query.mock.calls.map((call) => String(call[0])).find((text) => /max\(material_code\)/.test(text))
+    const pattern = maxSql?.match(/~ '([^']+)'/)?.[1] ?? ''
+    expect(pattern).not.toBe('')
+    expect(new RegExp(pattern).test(sequentialAbMaterialCode(41))).toBe(true)
+    expect(new RegExp(pattern).test(sequentialAbMaterialCode(0))).toBe(true)
+    // 补零来的编号不是顺序号
+    expect(new RegExp(pattern).test(abMaterialCodeOf('123') as string)).toBe(false)
+  })
+
+  it('库里还没有顺序号时从 AB90000000000 开始', async () => {
+    const records = [record('', 'M-001')]
+    const client = clientWith([{ max_code: null }])
+
+    await assignMaterialCodes(client as unknown as Pick<Client, 'query'>, records, [stagingRow(records[0], 2)])
+
+    expect(records[0].materialCode).toBe('AB90000000000')
+  })
+
+  it('重复导入带字母编号的行认领库里已有的顺序号，不再分新号（幂等）', async () => {
+    const records = [record('', 'M-001'), record('', 'M-002')]
+    const staging = [stagingRow(records[0], 2), stagingRow(records[1], 3)]
+    const client = clientWith([
+      // 起点查询取第一行的 max_code；认领查询遍历各行认 legacy_code
+      { max_code: 'AB90000000007' },
+      { material_code: 'AB90000000007', legacy_code: 'M-001' },
+    ])
+
+    const writable = await assignMaterialCodes(client as unknown as Pick<Client, 'query'>, records, staging)
+
+    expect(writable).toHaveLength(2)
+    expect(records[0].materialCode).toBe('AB90000000007')
+    expect(records[1].materialCode).toBe('AB90000000008')
+  })
+
+  it('两条原编号换出同一个 AB 编号（只差前导零）时后一行进暂存', async () => {
+    const records = [record('AB00000000123', '123'), record('AB00000000123', '0123')]
+    const staging = [stagingRow(records[0], 2), stagingRow(records[1], 3)]
+    const client = clientWith([])
+
+    const writable = await assignMaterialCodes(client as unknown as Pick<Client, 'query'>, records, staging)
+
+    expect(writable).toHaveLength(1)
+    expect(staging[0].validationStatus).toBe('valid')
+    expect(staging[1].validationStatus).toBe('invalid')
+    expect(staging[1].validationErrors[0]?.message).toContain('与第 2 行')
+    expect(staging[1].validationErrors[0]?.message).toContain('0123')
+  })
+
+  it('库里的原编号与本行不是同一只物料（顺序号撞上 11 位 9 开头原编号）时进暂存', async () => {
+    // 库里 AB90000000001 是顺序号分到的（legacy_code 空），文件里来了一只原编号 90000000001
+    const records = [record('AB90000000001', '90000000001')]
+    const staging = [stagingRow(records[0], 2)]
+    const client = clientWith([{ material_code: 'AB90000000001', legacy_code: null }])
+
+    const writable = await assignMaterialCodes(client as unknown as Pick<Client, 'query'>, records, staging)
+
+    expect(writable).toHaveLength(0)
+    expect(staging[0].validationStatus).toBe('invalid')
+    expect(staging[0].validationErrors[0]?.message).toContain('原编号 未记录')
+  })
+
+  it('重复导入同一只物料（原编号一致，含 AB 编号写法）不算撞号', async () => {
+    // 库里记了原编号：两边归一后一致即同一只
+    const records = [
+      record('AB10100001712', '10100001712'),
+      // 导出后再导入时原文写成 AB 编号，库里记的原编号仍是 10100001712：归一后是同一只，幂等更新
+      record('AB10100001713', 'AB10100001713'),
+    ]
+    const staging = [stagingRow(records[0], 2), stagingRow(records[1], 3)]
+    const client = clientWith([
+      { material_code: 'AB10100001712', legacy_code: '10100001712' },
+      { material_code: 'AB10100001713', legacy_code: '10100001713' },
+    ])
+
+    const writable = await assignMaterialCodes(client as unknown as Pick<Client, 'query'>, records, staging)
+
+    expect(writable).toHaveLength(2)
+    expect(staging.every((row) => row.validationStatus === 'valid')).toBe(true)
+  })
+
+  it('库里没记原编号的 AB 物料（原文就是 AB 编号的行）重复导入 AB 写法也是同一只', async () => {
+    const records = [record('AB90000000099', 'AB90000000099')]
+    const staging = [stagingRow(records[0], 2)]
+    const client = clientWith([{ material_code: 'AB90000000099', legacy_code: null }])
+
+    const writable = await assignMaterialCodes(client as unknown as Pick<Client, 'query'>, records, staging)
+
+    expect(writable).toHaveLength(1)
+    expect(staging[0].validationStatus).toBe('valid')
+  })
+
+  it('库里的物料是另一只原编号时进暂存，不悄悄覆盖', async () => {
+    const records = [record('AB10100001712', '10100001712')]
+    const staging = [stagingRow(records[0], 2)]
+    const client = clientWith([{ material_code: 'AB10100001712', legacy_code: '20200003001' }])
+
+    const writable = await assignMaterialCodes(client as unknown as Pick<Client, 'query'>, records, staging)
+
+    expect(writable).toHaveLength(0)
+    expect(staging[0].validationStatus).toBe('invalid')
+    expect(staging[0].validationErrors[0]?.message).toContain('20200003001')
+  })
+})
+
+describe('物料库导入的会话级咨询锁', () => {
+  it('按「类号 + 键的哈希」取与放；Worker 与命令行两个入口都走这两个函数，不自己写锁语句', async () => {
+    const client = { query: vi.fn(async (_sql: string, _params?: unknown[]) => ({ rows: [] })) }
+    await lockMaterialImport(client as unknown as Pick<Client, 'query'>)
+    await unlockMaterialImport(client as unknown as Pick<Client, 'query'>)
+    expect(client.query.mock.calls.map((call) => [call[0], call[1]])).toEqual([
+      ['SELECT pg_advisory_lock($1::int, hashtext($2::text))', [MATERIAL_IMPORT_LOCK_CLASS_ID, MATERIAL_IMPORT_LOCK]],
+      ['SELECT pg_advisory_unlock($1::int, hashtext($2::text))', [MATERIAL_IMPORT_LOCK_CLASS_ID, MATERIAL_IMPORT_LOCK]],
+    ])
+    // 类号与已经在用的几把会话级咨询锁（BOM 任务、物料变更申请、重新报价、子 BOM 关系）都不同
+    expect([1094864717, 1094864718, 1094864719, 1094864720]).not.toContain(MATERIAL_IMPORT_LOCK_CLASS_ID)
+
+    // 数据库的咨询锁只收整数：把文字键直接当参数传，类型检查与替身都看不出来，执行时才报 22P02
+    // （2026-12-19 迁移演练里重跑 seed:demo 时撞到过）。两个入口里不许再出现「单参数的 pg_advisory_lock」
+    expect(MATERIAL_IMPORT_LOCK).toMatch(/^[a-z-]+$/)
+    for (const file of ['src/modules/conversion/services/imports/materials.ts', 'scripts/lib/materialsImport.ts']) {
+      expect(readFileSync(path.resolve(process.cwd(), file), 'utf8')).not.toContain('pg_advisory_lock($1)')
+    }
   })
 })

@@ -1,4 +1,5 @@
 import { headers as getHeaders } from 'next/headers'
+import { z } from 'zod'
 import { isLocale } from '@/i18n/config'
 import { localizeApiMessage } from '@/i18n/apiMessages'
 import { localeOfRequest } from '@/i18n/server'
@@ -11,6 +12,16 @@ import { getPayloadClient } from '@/lib/payload'
 import { handleRouteError, jsonError, jsonOk } from '@/lib/utils/http'
 
 export const runtime = 'nodejs'
+
+// 可选请求体：{ templateId?, locale?, layer?, showInternalColumns? }；空请求体（旧调用方直接 POST）照常按客户/全局默认回退。
+// showInternalColumns（清单第 194 节）：导出的 Excel 里显示内部列——默认 false，传统 30 列的六个内部列写成隐藏列
+// （数据还在文件里，接文件的人可以取消隐藏）；true 时照常显示。写错类型按参数不合法回 422
+const exportRequestSchema = z.object({
+  templateId: z.string().max(80).optional(),
+  locale: z.string().max(20).optional(),
+  layer: z.union([z.string(), z.number()]).nullish(),
+  showInternalColumns: z.boolean().optional(),
+})
 
 const relationId = (value: unknown) => {
   if (!value) return ''
@@ -42,15 +53,17 @@ export const POST = async (request: Request, context: { params: Promise<{ id: st
     // 四眼审批（阶段 3-5）：客户要求交付前审批的 BOM，审批没通过时不能生成导出
     await assertExportAllowed(payload, id)
 
-    // 可选请求体：{ templateId?: string, locale?, layer? }；空请求体（旧调用方直接 POST）照常按客户/全局默认回退
-    const body = (await request.json().catch(() => ({}))) as { templateId?: unknown; locale?: unknown; layer?: unknown }
+    // 可选请求体（形状不对按参数不合法回 422）：空请求体（旧调用方直接 POST）照常按客户/全局默认回退
+    const body = exportRequestSchema.parse(await request.json().catch(() => ({})))
     // 导出范围：给了 layer 就必须是层号或 'none'（没有层的行），别的写法按参数不合法处理
     const wantsLayer = body?.layer !== undefined && body?.layer !== null && body?.layer !== ''
     const layer = parseBomLayerFilter(body?.layer)
     if (wantsLayer && layer === '') return jsonError('请求参数不合法。', 422)
-    const requestedTemplateId = typeof body?.templateId === 'string' && body.templateId.trim() ? body.templateId.trim() : undefined
+    const requestedTemplateId = body.templateId && body.templateId.trim() ? body.templateId.trim() : undefined
     // 导出语言：请求里带了合法的 locale 就用它（导出对话框里选的），否则取界面语言。Worker 按它写表名、表头与取值
-    const locale = typeof body?.locale === 'string' && isLocale(body.locale) ? body.locale : await localeOfRequest(request)
+    const locale = body.locale && isLocale(body.locale) ? body.locale : await localeOfRequest(request)
+    // 显示内部列（清单第 194 节）：默认 false——Worker 把传统 30 列的六个内部列写成隐藏列；任务上记下这次的选择
+    const showInternalColumns = body?.showInternalColumns === true
     const resolvedTemplate = await resolveExportTemplateForBom(payload, { customerId, templateId: requestedTemplateId })
 
     const latestRun = await payload.find({
@@ -72,6 +85,7 @@ export const POST = async (request: Request, context: { params: Promise<{ id: st
         triggeredBy: auth.user.id,
         exportTemplateId: requestedTemplateId === 'legacy' ? 'legacy' : resolvedTemplate?.id,
         locale,
+        showInternalColumns,
         ...(layer === '' ? {} : { layer }),
       },
       // 只导出某一层的任务在编号里带上层：按层导出可以连着做几次，各是各的任务
@@ -86,6 +100,8 @@ export const POST = async (request: Request, context: { params: Promise<{ id: st
       templateName: resolvedTemplate?.name ?? null,
       // 这一次是不是只导出某一层（层号或 'none'）
       layer: layer === '' ? null : layer,
+      // 这一次显示不显示内部列（清单第 194 节）
+      showInternalColumns,
     })
   } catch (error) {
     return handleRouteError(error, undefined, request)

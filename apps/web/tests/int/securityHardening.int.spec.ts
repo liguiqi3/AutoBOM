@@ -180,11 +180,13 @@ describe('N8-03：TOTP 双因素认证、会话管理与强退、OIDC 单点登�
   })
 
   it('OIDC 单点登录：按邮箱绑定已有账号并签发可被 Payload 鉴权识别的真实会话令牌', async () => {
+    // 2026-12-19 起入参整理成 { provider, subject, email, emailVerified }：按邮箱关联要求邮箱已验证，
+    // 这里的用例走的是已验证邮箱的关联路径
     const oidcRes = await completeOidcLogin(payload, {
-      iss: 'https://sso.example.com',
-      sub: `sub-${marker}`,
+      provider: 'oidc',
+      subject: `https://sso.example.com|sub-${marker}`,
       email: regularEmail,
-      subjectKey: `https://sso.example.com|sub-${marker}`,
+      emailVerified: true,
     })
     expect(oidcRes.user.id).toBe(String(regularActor.id))
     expect(oidcRes.token).toBeTruthy()
@@ -194,5 +196,35 @@ describe('N8-03：TOTP 双因素认证、会话管理与强退、OIDC 单点登�
       headers: new Headers({ cookie: `payload-token=${oidcRes.token}`, 'sec-fetch-site': 'same-origin' }),
     })
     expect(String(authRes.user?.id)).toBe(String(regularActor.id))
+  })
+
+  it('OIDC 单点登录：邮箱没有通过验证时不按邮箱关联已有账号，有账号与没有账号回同一句（2026-12-19 起）', async () => {
+    const pool = getDbPool()
+    const subject = `https://sso.example.com|sub-${marker}-unverified`
+    const unknownEmail = `${marker}-nobody@autobom.test`
+    const before = await pool.query<{ oidc_subject: string | null }>('SELECT oidc_subject FROM users WHERE id = $1', [
+      String(regularActor.id),
+    ])
+
+    // 已有账号的邮箱（上一条用例里按已验证的邮箱关联过另一个企业身份）、这次邮箱未验证：拒绝
+    const rejectedKnown = completeOidcLogin(payload, { provider: 'oidc', subject, email: regularEmail, emailVerified: false })
+    // 没有账号的邮箱、同样未验证：同一句拒绝，不透露这个邮箱有没有注册过
+    const rejectedUnknown = completeOidcLogin(payload, { provider: 'oidc', subject: `${subject}-nobody`, email: unknownEmail, emailVerified: false })
+    const [known, unknown] = await Promise.all([
+      rejectedKnown.catch((error: unknown) => error),
+      rejectedUnknown.catch((error: unknown) => error),
+    ])
+    expect(known).toMatchObject({ status: 403, message: '企业账号的邮箱没有通过验证，暂时不能登录，请联系管理员。' })
+    expect(unknown).toMatchObject({ status: 403 })
+    expect((unknown as { message?: string }).message).toBe((known as { message?: string }).message)
+
+    // 已有账号没有被绑上这次的企业身份（仍是之前关联的那一个），也没有多出账号
+    const after = await pool.query<{ oidc_subject: string | null }>('SELECT oidc_subject FROM users WHERE id = $1', [
+      String(regularActor.id),
+    ])
+    expect(after.rows[0]?.oidc_subject).toBe(before.rows[0]?.oidc_subject)
+    expect(after.rows[0]?.oidc_subject).not.toBe(subject)
+    const nobody = await pool.query('SELECT id FROM users WHERE email = $1', [unknownEmail])
+    expect(nobody.rows).toHaveLength(0)
   })
 })

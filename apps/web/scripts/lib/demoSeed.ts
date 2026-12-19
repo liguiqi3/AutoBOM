@@ -13,6 +13,7 @@ import { ensureStoredFileRecord } from '../../src/lib/storage/storedFiles'
 import { type BomImportJobData, processBomImport } from '../../src/worker/importWorker'
 import { importMaterialsFromCli } from './materialsImport'
 import { importRulesFromCli } from './rulesImport'
+import { realignSampleMaterialCodes } from './sampleCodeRealign'
 import { importTruthFromCli } from './truthImport'
 
 // 演示数据（pnpm seed:demo）：给在线演示与本地试用准备一个「已经有数据」的环境。核心逻辑放在这里是为了能被测试直接调用。
@@ -22,6 +23,8 @@ import { importTruthFromCli } from './truthImport'
 // 文件不在的步骤逐项跳过并写明原因
 // 幂等：账号、客户、项目、规则版本、BOM 按编码 / 版本号 / 文件哈希查到了就不动（账号每次按环境变量重置口令与客户范围）；
 // 物料库与真值表的导入自己幂等。重复执行不会产生重复的业务数据。
+// 示例包的物料编号换过一次（清单第 194 节）：物料库导入之前先给库里已经载入的示例物料换号（按制造商料号对上，
+// 换成示例包现在的编号），已经载入旧示例包的库重跑 seed:demo 不会把同一只料再建一遍。
 // 做的每个改动都记在试用账号名下，演示环境里「我触发的任务」看起来就是这个人做的。
 // 这里会把合并后的规则版本发布出去：在已有自己的规则版本的库上执行，它会成为「已发布版本里最新的一个」，匹配随之改用它。
 // 所以演示数据只该在专门做演示的库里跑（见文档「部署与运维 → 在线演示」）
@@ -180,8 +183,15 @@ export const seedDemo = async (options: DemoSeedOptions): Promise<DemoSeedResult
   // 3. 物料库与真值表（文件不在就跳过：镜像默认不带它们）
   if (options.materialsFile) {
     await step(state, 'materials', async () => {
-      if (await readFile(options.materialsFile as string).catch(() => null)) await importMaterialsFromCli(options.materialsFile as string, 'pg-fast-upsert')
-      else log(`[seed:demo] 物料库文件不存在，跳过：${options.materialsFile}`)
+      if (await readFile(options.materialsFile as string).catch(() => null)) {
+        // 示例包的物料编号换过一次（清单第 194 节）：先把库里已经载入的示例物料换成示例包现在的编号，再导入——
+        // 不换的话，导入会按新编号把同一只料再建一遍。全新库上这一步什么都不改。
+        const realigned = await realignSampleMaterialCodes(options.materialsFile as string)
+        if (realigned.renamed > 0 || realigned.skipped.length > 0) {
+          log(`[seed:demo] 示例物料换号：对上 ${realigned.matched} 行，换了 ${realigned.renamed} 行，没换 ${realigned.skipped.length} 行`)
+        }
+        await importMaterialsFromCli(options.materialsFile as string, 'pg-fast-upsert')
+      } else log(`[seed:demo] 物料库文件不存在，跳过：${options.materialsFile}`)
     })
   }
   if (options.truthFile) {

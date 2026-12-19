@@ -155,8 +155,9 @@ describe('物料库的封装键：写入与按键匹配', () => {
         await client.query('DELETE FROM bom_rows WHERE id = ANY($1::uuid[])', [rows])
       }
       if (runs.length > 0) await client.query('DELETE FROM matching_runs WHERE id = ANY($1::uuid[])', [runs])
-      // 物料按编码查出 ID（导入的那一批是直接写表建的，没有留 ID）
-      const imported = (await client.query<{ id: string }>('SELECT id FROM materials WHERE material_code = ANY($1::text[])', [[`${marker}-IM1`, `${marker}-IM2`, `${marker}-IM3`, `${marker}-IM4`]])).rows.map((row) => row.id)
+      // 物料按原编号查出 ID（导入的那一批是直接写表建的，没有留 ID；带字母的原编号换不出 AB 编号，
+      // 导入时分配的是顺序号，所以要按 legacy_code 找——按原编号找 material_code 一条也找不到，这一批就清不掉）
+      const imported = (await client.query<{ id: string }>('SELECT id FROM materials WHERE legacy_code = ANY($1::text[])', [[`${marker}-IM1`, `${marker}-IM2`, `${marker}-IM3`, `${marker}-IM4`]])).rows.map((row) => row.id)
       const materials = [...materialIds, ...imported]
       const targets = [ids.customer, ids.bom, ids.ruleVersion, ...importJobs, ...materialIds].filter(Boolean)
       await client.query('DELETE FROM audit_logs WHERE target_id = ANY($1::text[])', [targets])
@@ -245,25 +246,28 @@ describe('物料库的封装键：写入与按键匹配', () => {
 
     const client = await getDbPool().connect()
     try {
-      const rows = await client.query<{ material_code: string; package: string | null; package_key: string | null }>(
-        `SELECT m.material_code, p.package, p.package_key
+      // 带字母的原编号换不出 AB 编号：导入时分配顺序号（AB9 开头的 11 位数字），原编号留在 legacy_code（清单第 194 节）
+      const rows = await client.query<{ material_code: string; legacy_code: string | null; package: string | null; package_key: string | null }>(
+        `SELECT m.material_code, m.legacy_code, p.package, p.package_key
            FROM materials m JOIN material_parameters p ON p.material_id = m.id
-          WHERE m.material_code = ANY($1::text[]) ORDER BY m.material_code`,
+          WHERE m.legacy_code = ANY($1::text[]) ORDER BY m.legacy_code`,
         [[`${marker}-IM1`, `${marker}-IM2`, `${marker}-IM3`, `${marker}-IM4`]],
       )
-      expect(rows.rows.map((row) => [row.material_code, row.package, row.package_key])).toEqual([
-        [`${marker}-IM1`, 'SOT-23-5', 'SOT235'],
-        [`${marker}-IM2`, 'sod-323', 'SOD323'],
-        [`${marker}-IM3`, '0603_06', '0603'],
-        [`${marker}-IM4`, '/', ''],
+      expect(rows.rows.map((row) => [row.legacy_code, row.material_code, row.package, row.package_key])).toEqual([
+        [`${marker}-IM1`, expect.stringMatching(/^AB9[0-9]{10}$/), 'SOT-23-5', 'SOT235'],
+        [`${marker}-IM2`, expect.stringMatching(/^AB9[0-9]{10}$/), 'sod-323', 'SOD323'],
+        [`${marker}-IM3`, expect.stringMatching(/^AB9[0-9]{10}$/), '0603_06', '0603'],
+        [`${marker}-IM4`, expect.stringMatching(/^AB9[0-9]{10}$/), '/', ''],
       ])
+      // 四只是四只：顺序号各不相同
+      expect(new Set(rows.rows.map((row) => row.material_code)).size).toBe(4)
       // 再导一遍：参数记录重建，键照样都在
       const second = await importMaterialsFromCli(file, 'pg-upsert')
       importJobs.push(second.importJob)
       const again = await client.query<{ n: string; keyed: string }>(
         `SELECT count(*)::text AS n, count(*) FILTER (WHERE p.package_key IS NOT NULL AND p.package_key <> '')::text AS keyed
            FROM materials m JOIN material_parameters p ON p.material_id = m.id
-          WHERE m.material_code = ANY($1::text[]) AND p.package <> '/'`,
+          WHERE m.legacy_code = ANY($1::text[]) AND p.package <> '/'`,
         [[`${marker}-IM1`, `${marker}-IM2`, `${marker}-IM3`]],
       )
       expect(again.rows[0]).toEqual({ n: '3', keyed: '3' })

@@ -101,6 +101,19 @@ export const EXPORT_FIELD_CATALOG: readonly ExportFieldOption[] = [
 
 export const EXPORT_FIELD_KEYS = new Set(EXPORT_FIELD_CATALOG.map((item) => item.key))
 
+// 内部数据源（清单第 194 节，维护人框选的「自用列」对应的模板数据源，逐个对着目录与取值函数核过）：
+//   客户名 → meta.customerName；标准化性能参数 → norm.signature（与 30 列同一句求值：parameterSignature，空时退描述）；
+//   厂商PN列 → norm.manufacturerPNs（提取厂商 PN 列表，30 列里同样先取它再退原始 PN）；物料编号 → resolved.materialCode；
+//   物料名称(第二页) → resolved.materialName（都取成交物料 / 候选的 normalizedName）。
+// 品牌/规格没有专属数据源：它的值来自物料扩展参数（candidate.param + paramKey='品牌/规格'），参数键随使用场景变，不能按数据源判断。
+// candidate.* / review.* 的物料编码与名称与「物料编号 / 物料名称」同值，但对应「候选展开」「人工确认」场景列，不在框选范围，不按内部源默认隐藏。
+// 这份清单放在这里（而不是 exportLabels.ts）：本文件零 Node / Payload 依赖，浏览器端的设计器也要用它给「隐藏此列」默认值；
+// exportLabels.ts 把它再导出，服务端照常从那里取——定义只有这一份
+export const INTERNAL_EXPORT_SOURCES = ['meta.customerName', 'norm.signature', 'norm.manufacturerPNs', 'resolved.materialCode', 'resolved.materialName'] as const
+
+// 按数据源键判断是不是内部数据源：模板列没写 hidden 时，引擎按它决定要不要默认隐藏
+export const isInternalExportSource = (source: string): boolean => (INTERNAL_EXPORT_SOURCES as readonly string[]).includes(source)
+
 export const EXPORT_FILENAME_VARIABLES = [
   { token: '{bomName}', labelZh: 'BOM 文件名（不含扩展名）', labelEn: 'BOM base name' },
   { token: '{customer}', labelZh: '客户名称', labelEn: 'Customer name' },
@@ -128,6 +141,9 @@ export const exportColumnSchema = z.object({
   width: z.number().int().min(6).max(80).optional(),
   align: z.enum(EXPORT_ALIGNMENTS).optional(),
   numberFormat: z.string().trim().max(40).optional(),
+  // 内部列开关（清单第 194 节）：true 时这一列写成 Excel 隐藏列（数据还在文件里，可取消隐藏）。
+  // 没写时引擎按「数据源是内部的就隐藏」理解（isInternalExportSource），不迁移已存的模板
+  hidden: z.boolean().optional(),
 })
 
 export const exportSheetSchema = z
@@ -224,6 +240,8 @@ export type ExportPresetColumn = {
   width?: number
   align?: ExportAlignment
   numberFormat?: string
+  // 内部数据源的列不写 hidden 也会被 presetTemplate() 默认成 true（清单第 194 节）；写明 false 可以压住这个默认
+  hidden?: boolean
 }
 
 export type ExportPresetSheet = {
@@ -281,6 +299,8 @@ export const EXPORT_TEMPLATE_PRESETS: readonly ExportTemplatePreset[] = [
           { id: 'c2', headerKey: 'exp.col.customerPn', source: 'row.customerPN', defaultValue: '—', width: 18 },
           { id: 'c3', headerKey: 'field.refdes', source: 'row.refdes', width: 22 },
           { id: 'c4', headerKey: 'field.qty', source: 'row.qty', width: 10, align: 'right', numberFormat: '0' },
+          // c5、c6 的数据源是内部数据源（resolved.materialCode / resolved.materialName，清单第 194 节）：
+          // presetTemplate() 给它们默认 hidden: true——交付文件里默认不显示平台的物料编号与标准化名称，要给就取消隐藏
           { id: 'c5', headerKey: 'exp.col.internalCode', source: 'resolved.materialCode', defaultValueKey: 'exp.value.pendingCode', width: 18 },
           { id: 'c6', headerKey: 'field.materialName', source: 'resolved.materialName', fallback: 'row.description', width: 28 },
           { id: 'c7', headerKey: 'et.blank.headerManufacturerPN', source: 'resolved.manufacturerPN', fallback: 'row.manufacturerPN', width: 24 },
@@ -347,6 +367,8 @@ export const EXPORT_TEMPLATE_PRESETS: readonly ExportTemplatePreset[] = [
           { id: 'e3', headerKey: 'et.field.row.description', source: 'row.description', width: 32 },
           { id: 'e4', headerKey: 'et.field.candidate.rank', source: 'candidate.rank', defaultValueKey: 'exp.value.noCandidate', width: 10, align: 'center' },
           { id: 'e5', headerKey: 'field.score', source: 'candidate.score', width: 10, align: 'right' },
+          // e6、e7 取的是候选的物料编码与名称：与「物料编号 / 物料名称」同值，但这是研发自己看的候选对比页，
+          // 对应的 candidate.* 数据源不在内部数据源清单里（清单第 194 节），不默认隐藏
           { id: 'e6', headerKey: 'field.materialCode', source: 'candidate.materialCode', defaultValueKey: 'exp.value.noLocalMatch', width: 18 },
           { id: 'e7', headerKey: 'field.materialName', source: 'candidate.materialName', width: 26 },
           {
@@ -392,6 +414,8 @@ export const EXPORT_TEMPLATE_PRESETS: readonly ExportTemplatePreset[] = [
         zebraStripes: true,
         columns: [
           { id: 'l1', headerKey: 'exp.col.no', source: 'row.rowNo', width: 8, align: 'center' },
+          // l2、l5、l6 的数据源是内部数据源（meta.customerName / resolved.materialCode / resolved.materialName，清单第 194 节）：
+          // presetTemplate() 给它们默认 hidden: true，与传统 30 列里隐藏「客户名 / 物料编号 / 物料名称(第二页)」同一个口径
           { id: 'l2', headerKey: 'exp.col.customer', source: 'meta.customerName', width: 18 },
           { id: 'l3', headerKey: 'field.refdes', source: 'row.refdes', width: 20 },
           { id: 'l4', headerKey: 'field.qty', source: 'row.qty', width: 10, align: 'right', numberFormat: '0' },

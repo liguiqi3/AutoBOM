@@ -29,6 +29,8 @@ export type ExportJobData = {
   exportTemplateId?: string
   // 导出语言（表名、表头与取值按它写）：受理的接口记下界面语言；没有时是中文
   locale?: string
+  // 显示内部列（清单第 194 节）：false（默认）时传统 30 列的六个内部列写成 Excel 隐藏列；true 时照常显示
+  showInternalColumns?: boolean
   // 只导出某一层（清单第 193 节）：层号，或 'none'（没有层的行）。不给时导出整份
   layer?: number | 'none'
 }
@@ -219,6 +221,8 @@ export const processExportJob = async (job: Job<ExportJobData>) => {
     openRows,
     template: exportTemplate,
     locale: exportLocale,
+    // 显示内部列（清单第 194 节）：模板工作表的列有自己的 hidden 开关，这个开关只管传统 30 列里的内部列
+    showInternalColumns: job.data.showInternalColumns === true,
     // 文件名里的范围说明按导出语言（「-第 1 层」「-Layer 1」）
     scopeSuffix: scoped ? `-${layerLabel(layer === 'none' ? [] : [layer], exportLocale, translatorFor(exportLocale))}` : '',
   })
@@ -266,6 +270,8 @@ export const processExportJob = async (job: Job<ExportJobData>) => {
           exportTemplateId: exportTemplate?.id ?? null,
           exportTemplateName: exportTemplate?.name ?? null,
           exportLocale,
+          // 这次导出显示不显示内部列（清单第 194 节）
+          showInternalColumns: job.data.showInternalColumns === true,
           layer: scoped ? String(layer) : null,
           queueJobId: job.id,
         },

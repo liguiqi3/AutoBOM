@@ -22,6 +22,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 describe('导入命令的幂等性', () => {
   const marker = `INTIDEM-${Date.now().toString(36)}`
   const customer = `${marker}-CUSTOMER`
+  // 物料编号用纯数字：导入把工作簿原编号换成 AB 编号（material_code），原文留在 legacy_code，
+  // 断言与清理都按 legacy_code 找本用例的物料
+  const codePrefix = `${Date.now()}${Math.floor(Math.random() * 9)}`.slice(-10)
   const pool = getDbPool()
   let dir = ''
   let truthFile = ''
@@ -39,18 +42,18 @@ describe('导入命令的幂等性', () => {
   const materialCount = (table: 'materials' | 'material_parameters' | 'material_aliases') =>
     scalar(
       table === 'materials'
-        ? 'SELECT count(*)::int AS n FROM materials WHERE material_code LIKE $1'
-        : `SELECT count(*)::int AS n FROM ${table} WHERE material_id IN (SELECT id FROM materials WHERE material_code LIKE $1)`,
-      [`${marker}-%`],
+        ? 'SELECT count(*)::int AS n FROM materials WHERE legacy_code LIKE $1'
+        : `SELECT count(*)::int AS n FROM ${table} WHERE material_id IN (SELECT id FROM materials WHERE legacy_code LIKE $1)`,
+      [`${codePrefix}%`],
     )
 
   const writeMaterials = async (firstName: string) => {
     const workbook = new ExcelJS.Workbook()
     const sheet = workbook.addWorksheet('物料库')
     sheet.addRow(['物料编码', '物料名称', '制造商零件编号', '类别', '制造厂名称', '封装', '生命周期阶段'])
-    sheet.addRow([`${marker}-M1`, firstName, 'INTIDEM-PN-1', '电阻', '示例厂商', '0603', '批量'])
-    sheet.addRow([`${marker}-M2`, '贴片电容 100nF 50V 0603', 'INTIDEM-PN-2', '电容', '示例厂商', '0603', '批量'])
-    sheet.addRow([`${marker}-M3`, '', 'INTIDEM-PN-3', '电容', '示例厂商', '0805', '批量'])
+    sheet.addRow([`${codePrefix}1`, firstName, 'INTIDEM-PN-1', '电阻', '示例厂商', '0603', '批量'])
+    sheet.addRow([`${codePrefix}2`, '贴片电容 100nF 50V 0603', 'INTIDEM-PN-2', '电容', '示例厂商', '0603', '批量'])
+    sheet.addRow([`${codePrefix}3`, '', 'INTIDEM-PN-3', '电容', '示例厂商', '0805', '批量'])
     await workbook.xlsx.writeFile(materialsFile)
   }
 
@@ -99,11 +102,11 @@ describe('导入命令的幂等性', () => {
       const targets = (
         await client.query<{ id: string }>(
           `SELECT id FROM truth_records WHERE input_signature LIKE $1
-           UNION SELECT m.id FROM materials m WHERE m.material_code LIKE $2
-           UNION SELECT c.id FROM classification_rules c WHERE c.name LIKE $2
-           UNION SELECT v.id FROM rule_versions v WHERE v.version_code LIKE $3
-           UNION SELECT unnest($4::uuid[])`,
-          [`${customer}|%`, `${marker}-%`, `legacy-intidem-rules-${marker}.json-%`, jobIds],
+           UNION SELECT m.id FROM materials m WHERE m.legacy_code LIKE $2
+           UNION SELECT c.id FROM classification_rules c WHERE c.name LIKE $3
+           UNION SELECT v.id FROM rule_versions v WHERE v.version_code LIKE $4
+           UNION SELECT unnest($5::uuid[])`,
+          [`${customer}|%`, `${codePrefix}%`, `${marker}-%`, `legacy-intidem-rules-${marker}.json-%`, jobIds],
         )
       ).rows.map((row) => row.id)
 
@@ -119,9 +122,9 @@ describe('导入命令的幂等性', () => {
       await client.query('DELETE FROM staging_truth_records WHERE import_job_id = ANY($1::uuid[])', [jobIds])
       await client.query('DELETE FROM staging_material_records WHERE import_job_id = ANY($1::uuid[])', [jobIds])
       await client.query('DELETE FROM truth_records WHERE input_signature LIKE $1', [`${customer}|%`])
-      await client.query('DELETE FROM material_aliases WHERE material_id IN (SELECT id FROM materials WHERE material_code LIKE $1)', [`${marker}-%`])
-      await client.query('DELETE FROM material_parameters WHERE material_id IN (SELECT id FROM materials WHERE material_code LIKE $1)', [`${marker}-%`])
-      await client.query('DELETE FROM materials WHERE material_code LIKE $1', [`${marker}-%`])
+      await client.query('DELETE FROM material_aliases WHERE material_id IN (SELECT id FROM materials WHERE legacy_code LIKE $1)', [`${codePrefix}%`])
+      await client.query('DELETE FROM material_parameters WHERE material_id IN (SELECT id FROM materials WHERE legacy_code LIKE $1)', [`${codePrefix}%`])
+      await client.query('DELETE FROM materials WHERE legacy_code LIKE $1', [`${codePrefix}%`])
       await client.query('DELETE FROM classification_rules WHERE name LIKE $1', [`${marker}-%`])
       await client.query('DELETE FROM rule_versions WHERE version_code LIKE $1', [`legacy-intidem-rules-${marker}.json-%`])
       await client.query('DELETE FROM import_jobs WHERE id = ANY($1::uuid[])', [jobIds])
@@ -201,7 +204,9 @@ describe('导入命令的幂等性', () => {
     expect(await materialCount('materials')).toBe(2)
     expect(await materialCount('material_parameters')).toBe(parameters)
     expect(await materialCount('material_aliases')).toBe(aliases)
-    const renamed = await pool.query<{ name: string }>('SELECT normalized_name AS name FROM materials WHERE material_code = $1', [`${marker}-M1`])
+    const renamed = await pool.query<{ name: string; code: string }>('SELECT normalized_name AS name, material_code AS code FROM materials WHERE legacy_code = $1', [`${codePrefix}1`])
     expect(renamed.rows[0]?.name).toBe('改名后的贴片电阻')
+    // 工作簿的纯数字原编号换出 AB 编号；重复导入编号不变
+    expect(renamed.rows[0]?.code).toBe(`AB${`${codePrefix}1`.padStart(11, '0')}`)
   }, 30_000)
 })

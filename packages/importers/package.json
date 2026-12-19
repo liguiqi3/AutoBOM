@@ -17,6 +17,7 @@
     "./shared/workbook-support": "./src/shared/workbookSupport.ts"
   },
   "dependencies": {
+    "@autobom/core": "workspace:*",
     "exceljs": "^4.4.0",
     "zod": "^4.6.7"
   },

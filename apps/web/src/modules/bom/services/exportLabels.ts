@@ -7,6 +7,7 @@ import { unmatchedReasonText } from '@/modules/matching'
 
 import {
   EXPORT_TEMPLATE_PRESETS,
+  isInternalExportSource,
   type ExportColumnConfig,
   type ExportSheetConfig,
   type ExportTemplateInput,
@@ -53,6 +54,22 @@ export const LEGACY_SHEET_COLUMNS = [
   'exp.col.itemVersion',
   'exp.col.substituteRate',
 ] as const
+
+// 内部列（清单第 194 节，维护人框选的「自用列」）：传统 30 列里给平台自己人看的六列——客户名、标准化性能参数、厂商PN列、
+// 物料编号、物料名称(第二页)、品牌/规格。导出的 Excel 里默认写成隐藏列：数据还在文件里，接文件的人可以取消隐藏（不是删除）；
+// outlineLevel 让 Excel 能一键展开。导出请求带 showInternalColumns: true 时不隐藏
+export const LEGACY_INTERNAL_COLUMNS = [
+  'exp.col.customer',
+  'exp.col.signature',
+  'exp.col.mfrPn',
+  'exp.col.materialCode',
+  'exp.col.materialName2',
+  'exp.col.brandSpec',
+] as const
+
+// 内部数据源的清单与判断函数定义在 exportTemplateSchema.ts（那里零 Node / Payload 依赖，浏览器端的设计器也要用；
+// 本文件经 @/modules/matching 引了服务端的依赖，进不了浏览器包），这里再导出一份入口，服务端照常从这里取
+export { INTERNAL_EXPORT_SOURCES, isInternalExportSource } from './exportTemplateSchema'
 
 // 「人工确认结果」页的表头；描述、名称与备注三列宽一些
 export const REVIEW_SHEET_COLUMNS = [
@@ -141,6 +158,8 @@ export const presetTemplate = (preset: ExportTemplatePreset, locale: Locale): Om
       width: column.width,
       align: column.align,
       numberFormat: column.numberFormat,
+      // 内部数据源的列默认隐藏（清单第 194 节）；预置里写了 hidden 的原样带过来
+      hidden: column.hidden ?? isInternalExportSource(column.source),
     })) as ExportColumnConfig[],
   })) as ExportSheetConfig[],
 })

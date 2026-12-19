@@ -962,6 +962,7 @@ export interface MatchingCandidate {
 export interface Material {
   id: string;
   materialCode: string;
+  legacyCode?: string | null;
   normalizedName: string;
   category?: string | null;
   categoryNode?: (string | null) | MaterialCategory;
@@ -3224,6 +3225,7 @@ export interface ProjectsSelect<T extends boolean = true> {
  */
 export interface MaterialsSelect<T extends boolean = true> {
   materialCode?: T;
+  legacyCode?: T;
   normalizedName?: T;
   category?: T;
   categoryNode?: T;

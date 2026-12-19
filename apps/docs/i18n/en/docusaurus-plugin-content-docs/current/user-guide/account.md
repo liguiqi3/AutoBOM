@@ -106,6 +106,12 @@ A session with "Remember me" expires after 30 days, without it after 8 hours. Si
 When the company runs a central identity provider (anything that speaks OIDC), administrators can configure single sign-on: the sign-in page shows the "Sign in with your company account (OIDC)" button, which takes you to the company's sign-in page and back to AutoBOM. The account security page shows whether the company account is linked or not (it reads "not configured" when single sign-on is not set up).
 
 - On the first single sign-on, AutoBOM looks for a local account by the identifier from the identity provider first and by email address second; when neither matches, an account is created only when the administrator switched "auto-provision" on explicitly, otherwise the sign-in is refused.
+- Linking an existing account by email address requires the company side to have confirmed that the address is yours (the provider sends an `email_verified` flag, or the administrator has confirmed that this provider is trustworthy). An unconfirmed address cannot claim an existing account, and by default it cannot create a new one either.
+- When the sign-in does not go through, the browser receives a short message (in the interface language). The possible ones:
+  - "Enterprise single sign-on is temporarily unavailable. Contact an administrator." — the deployment is misconfigured, or the company's service is temporarily unreachable; the concrete reason is only in the server log, please contact an administrator.
+  - Messages that the email address was not verified, that no usable email address was returned, or that the account is not registered in AutoBOM yet — one for each of those situations. None of them reveals whether that email address has an account in the system.
+  - A message that the account is disabled or locked — contact an administrator.
+  - A message that the state is invalid or has expired and the sign-in should be started again — the sign-in was left open too long, or the same sign-in was submitted twice; go back to the sign-in page and click the button once more.
 - Single sign-on replaces the sign-in step only; permissions, roles and customer scope are still managed inside AutoBOM.
 - The configuration is in [Configuration · Single sign-on](/dev/configuration#oidc).
 

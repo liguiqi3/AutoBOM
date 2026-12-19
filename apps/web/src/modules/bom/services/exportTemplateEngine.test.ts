@@ -2,12 +2,13 @@ import ExcelJS from 'exceljs'
 import type { Payload } from 'payload'
 import { describe, expect, it, vi } from 'vitest'
 
+import { translate } from '@/i18n/dictionaries'
 import { putObject } from '@/lib/storage/objectStorage'
 
 import { createBomConversionExport } from './conversionExport'
 import { buildSamplePreviewInput, evaluateExportTemplate, renderExportFileName, sanitizeSheetName } from './exportTemplateEngine'
-import { presetTemplate } from './exportLabels'
-import { EXPORT_TEMPLATE_PRESETS, exportTemplatePayloadSchema, type ExportTemplateView } from './exportTemplateSchema'
+import { INTERNAL_EXPORT_SOURCES, isInternalExportSource, LEGACY_INTERNAL_COLUMNS, LEGACY_SHEET_COLUMNS, presetTemplate } from './exportLabels'
+import { EXPORT_FIELD_KEYS, EXPORT_TEMPLATE_PRESETS, exportTemplatePayloadSchema, type ExportTemplateView } from './exportTemplateSchema'
 
 vi.mock('@/lib/storage/objectStorage', () => ({
   putObject: vi.fn(async () => ({ filename: 'custom.xlsx', size: 256, sha256: 'def', storageKey: 'export/custom.xlsx', bucket: 'autobom' })),
@@ -246,5 +247,162 @@ describe('BOM 导出模板纯函数引擎（v0.17.0）', () => {
       ['', ''],
       ['', ''],
     ])
+  })
+})
+
+// 内部列的隐藏（清单第 194 节）：维护人框选的「自用列」默认写成 Excel 隐藏列——数据还在文件里，可取消隐藏，不是删除
+describe('导出的内部列默认隐藏（清单第 194 节）', () => {
+  const materialPayload = {
+    findByID: vi.fn(async ({ collection }: { collection: string }) =>
+      collection === 'materials'
+        ? { id: 'm1', materialCode: 'M-100', normalizedName: '贴片电阻 10K', manufacturerPN: 'RC10K', manufacturer: 'YAGEO', lifecycleStatus: 'Active', category: '电阻' }
+        : {}),
+    find: vi.fn(async ({ collection }: { collection: string }) =>
+      collection === 'material-parameters' ? { docs: [{ extraParameters: { '品牌/规格': 'YAGEO 10K 1% 0603' } }] } : { docs: [] }),
+    create: vi.fn(async ({ data }: { data: { originalFilename: string } }) => ({ id: 'sf-1', originalFilename: data.originalFilename })),
+  } as unknown as Payload
+
+  const legacyInput = {
+    bomFile: { id: 'b1', versionLabel: 'ctrl.xlsx', projectName: 'P1' },
+    customerName: 'ACME',
+    rows: [{ id: 'r1', rowNo: 1, refdes: 'R1', qty: 2, description: '10K', currentStatus: 'confirmed' }],
+    candidatesByRow: new Map([['r1', [{ material: 'm1', rank: 1, score: 99, matchSource: 'pn', reasonSummary: 'PN命中' }]]]),
+  }
+
+  const legacyColumnOf = (column: (typeof LEGACY_SHEET_COLUMNS)[number]) => LEGACY_SHEET_COLUMNS.indexOf(column) + 1
+
+  const readLegacySheet = async (): Promise<ExcelJS.Worksheet> => {
+    const buffer = vi.mocked(putObject).mock.calls.at(-1)?.[0].buffer
+    if (!buffer) throw new Error('missing workbook buffer')
+    const wb = new ExcelJS.Workbook()
+    await wb.xlsx.load(buffer)
+    const sheet = wb.getWorksheet(translate('zh', 'exp.conversionName'))
+    if (!sheet) throw new Error('导出里没有「BOM转化结果」页')
+    return sheet
+  }
+
+  it('LEGACY_INTERNAL_COLUMNS 恰好是六列、都在传统 30 列里；INTERNAL_EXPORT_SOURCES 都在数据源目录里', () => {
+    expect(LEGACY_INTERNAL_COLUMNS).toHaveLength(6)
+    expect(new Set(LEGACY_INTERNAL_COLUMNS).size).toBe(6)
+    for (const column of LEGACY_INTERNAL_COLUMNS) {
+      expect(LEGACY_SHEET_COLUMNS, column).toContain(column)
+      expect(isInternalExportSource(column), column).toBe(false) // 列键不是数据源键：判断函数只认数据源
+    }
+    expect(new Set(INTERNAL_EXPORT_SOURCES).size).toBe(INTERNAL_EXPORT_SOURCES.length)
+    for (const source of INTERNAL_EXPORT_SOURCES) expect(EXPORT_FIELD_KEYS.has(source), source).toBe(true)
+    expect(INTERNAL_EXPORT_SOURCES).toContain('meta.customerName')
+    expect(INTERNAL_EXPORT_SOURCES).toContain('norm.signature')
+    expect(INTERNAL_EXPORT_SOURCES).toContain('norm.manufacturerPNs')
+    expect(INTERNAL_EXPORT_SOURCES).toContain('resolved.materialCode')
+    expect(INTERNAL_EXPORT_SOURCES).toContain('resolved.materialName')
+  })
+
+  it('isInternalExportSource：内部数据源是 true，其余常见数据源是 false', () => {
+    for (const source of ['row.refdes', 'row.description', 'norm.category', 'norm.package', 'norm.hints', 'resolved.manufacturerPN', 'resolved.manufacturer', 'candidate.materialCode', 'candidate.materialName', 'review.materialCode', 'review.materialName', 'meta.bomName', 'custom.constant', 'custom.template']) {
+      expect(isInternalExportSource(source), source).toBe(false)
+    }
+    // 品牌/规格没有专属数据源（走 candidate.param + paramKey），不在清单里
+    expect(isInternalExportSource('candidate.param')).toBe(false)
+  })
+
+  it('传统 30 列默认把六个内部列写成隐藏列（带 outlineLevel），表头与数据照旧写进文件', async () => {
+    const stored = await createBomConversionExport(materialPayload, { ...legacyInput })
+    expect(stored.originalFilename).toBe('ctrl-BOM转化结果.xlsx')
+    const sheet = await readLegacySheet()
+    for (const column of LEGACY_INTERNAL_COLUMNS) {
+      const excelColumn = sheet.getColumn(legacyColumnOf(column))
+      expect(excelColumn.hidden, column).toBe(true)
+      expect(excelColumn.outlineLevel, column).toBe(1)
+      // 表头照旧写出
+      expect(String(sheet.getRow(1).getCell(legacyColumnOf(column)).value), column).toBe(translate('zh', column))
+    }
+    // 数据还在文件里：客户名在基础行、物料编号在候选行（都可取消隐藏看到）
+    expect(sheet.getCell(2, legacyColumnOf('exp.col.customer')).value).toBe('ACME')
+    expect(sheet.getCell(4, legacyColumnOf('exp.col.materialCode')).value).toBe('M-100')
+    // 非内部列不受影响
+    const visible = sheet.getColumn(legacyColumnOf('exp.col.no'))
+    expect(visible.hidden).not.toBe(true)
+    expect(visible.outlineLevel).not.toBe(1)
+  })
+
+  it('showInternalColumns: true 时六个内部列照常显示', async () => {
+    await createBomConversionExport(materialPayload, { ...legacyInput, showInternalColumns: true })
+    const sheet = await readLegacySheet()
+    for (const column of LEGACY_INTERNAL_COLUMNS) {
+      expect(sheet.getColumn(legacyColumnOf(column)).hidden, column).not.toBe(true)
+      expect(sheet.getColumn(legacyColumnOf(column)).outlineLevel, column).not.toBe(1)
+    }
+  })
+
+  it('从预置建模板：内部数据源的列默认 hidden = true，其余 false（候选的编码 / 名称不默认隐藏）', () => {
+    const erp = presetTemplate(EXPORT_TEMPLATE_PRESETS[0], 'zh')
+    const delivery = erp.sheets[0].columns
+    expect(delivery.find((c) => c.id === 'c5')).toMatchObject({ hidden: true }) // resolved.materialCode
+    expect(delivery.find((c) => c.id === 'c6')).toMatchObject({ hidden: true }) // resolved.materialName
+    expect(delivery.find((c) => c.id === 'c2')).toMatchObject({ hidden: false }) // row.customerPN
+    for (const column of erp.sheets[1].columns) expect(column.hidden, column.id).toBe(false) // 未匹配清单没有内部数据源
+
+    const engineering = presetTemplate(EXPORT_TEMPLATE_PRESETS[1], 'zh')
+    // candidate.materialCode / candidate.materialName 不在内部数据源清单里（研发自己看的候选对比页）
+    expect(engineering.sheets[0].columns.find((c) => c.id === 'e6')).toMatchObject({ hidden: false })
+    expect(engineering.sheets[0].columns.find((c) => c.id === 'e7')).toMatchObject({ hidden: false })
+
+    const plus = presetTemplate(EXPORT_TEMPLATE_PRESETS[2], 'zh')
+    expect(plus.sheets[0].columns.find((c) => c.id === 'l2')).toMatchObject({ hidden: true }) // meta.customerName
+    expect(plus.sheets[0].columns.find((c) => c.id === 'l5')).toMatchObject({ hidden: true }) // resolved.materialCode
+    expect(plus.sheets[0].columns.find((c) => c.id === 'l6')).toMatchObject({ hidden: true }) // resolved.materialName
+    expect(plus.sheets[0].columns.find((c) => c.id === 'l1')).toMatchObject({ hidden: false })
+  })
+
+  it('模板列按 hidden 写出：老模板没写 hidden 时内部数据源默认隐藏，写明的开关优先', async () => {
+    const template: ExportTemplateView = {
+      id: 'tpl-old',
+      name: '老模板',
+      code: 'old',
+      customerId: '',
+      customerName: '',
+      description: '',
+      isDefault: false,
+      status: 'active',
+      fileNamePattern: '{bomName}_老模板',
+      includeLegacySheet: false,
+      includeReviewSheet: false,
+      sheets: [
+        {
+          id: 's1',
+          name: '交付简表',
+          rowMode: 'one_per_row',
+          columns: [
+            { id: 'c1', header: '位号', source: 'row.refdes' }, // 老模板没写 hidden：非内部源 → 显示
+            { id: 'c2', header: '客户', source: 'meta.customerName' }, // 老模板没写 hidden：内部源 → 隐藏
+            { id: 'c3', header: '编码', source: 'resolved.materialCode', hidden: false }, // 写明的 false 优先
+            { id: 'c4', header: '行号', source: 'row.rowNo', hidden: true }, // 写明的 true 优先
+          ],
+        },
+      ],
+      createdAt: '',
+      updatedAt: '',
+    }
+    const stored = await createBomConversionExport(materialPayload, {
+      ...legacyInput,
+      candidatesByRow: new Map(),
+      template,
+    })
+    expect(stored.originalFilename).toBe('ctrl_老模板.xlsx')
+    const buffer = vi.mocked(putObject).mock.calls.at(-1)?.[0].buffer
+    if (!buffer) throw new Error('missing workbook buffer')
+    const wb = new ExcelJS.Workbook()
+    await wb.xlsx.load(buffer)
+    const sheet = wb.getWorksheet('交付简表')
+    if (!sheet) throw new Error('导出里没有「交付简表」页')
+    expect(sheet.getColumn(1).hidden).not.toBe(true)
+    expect(sheet.getColumn(2).hidden).toBe(true)
+    expect(sheet.getColumn(2).outlineLevel).toBe(1)
+    expect(sheet.getColumn(3).hidden).not.toBe(true)
+    expect(sheet.getColumn(3).outlineLevel).not.toBe(1)
+    expect(sheet.getColumn(4).hidden).toBe(true)
+    expect(sheet.getColumn(4).outlineLevel).toBe(1)
+    // 隐藏列的数据照常写进文件
+    expect(sheet.getCell(2, 2).value).toBe('ACME')
   })
 })

@@ -229,8 +229,18 @@ export const decideRow = async (payload: Payload, input: { rowId: string; user: 
       if (!material) throw new APIError('物料不存在。', 404)
       selectedMaterialId = material.id
     } else {
-      const materials = await payload.find({ collection: 'materials', where: { materialCode: { equals: materialCode } }, limit: 1, depth: 0, overrideAccess: true })
+      // 传编号的解析认两种写法：AB 编号（materialCode）与原编号（legacyCode，清单第 194 节——
+      // 老工作簿、旧导出里写的还是原编号）。legacyCode 不设唯一（它不是键），
+      // 一条编号对上不止一只物料时不悄悄挑一只，让调用方改用 materialId
+      const materials = await payload.find({
+        collection: 'materials',
+        where: { or: [{ materialCode: { equals: materialCode } }, { legacyCode: { equals: materialCode } }] },
+        limit: 2,
+        depth: 0,
+        overrideAccess: true,
+      })
       if (!materials.docs[0]) throw new APIError(`物料编码不存在：${materialCode}`, 404)
+      if (materials.docs.length > 1) throw new APIError(`物料编码 ${materialCode} 对应 ${materials.totalDocs} 只物料，分不出是哪一只：请改用 materialId 或它的物料编码（AB 编号）。`, 422)
       selectedMaterialId = materials.docs[0].id
     }
   }

@@ -43,7 +43,7 @@ AutoBOM 的数据都在 PostgreSQL 里，由 Payload CMS 的集合（collection�
 | 规则 | `truth-records` | 客户真值表 | `customer`、`expectedMaterial`→materials、`sourceImportJob`、`ruleVersion` | `rules/collections/TruthRecords.ts` |
 | 规则 | `rule-simulations` | 发布前仿真的记录：每次仿真追加一条，草稿、基线、样本、行数、两边的匹配率、丢失命中与首选变化的行数、门槛结论、规则指纹；不开放修改 | `draftVersion`、`baselineVersion`→rule-versions、`requestedBy`→users | `rules/collections/RuleSimulations.ts` |
 | 规则 | `rule-simulation-rows` | 仿真的逐行记录：两个版本结果不一样的行（各记两边的结果），以及拿真值表核对、对不上的行（`kind` 为 `truth_mismatch`，另带 `truth` 一栏记真值记录给的类别与期望物料） | `simulation`→rule-simulations、`bomFile`→bom-files | `rules/collections/RuleSimulationRows.ts` |
-| 物料 | `materials` | 物料主档：编码唯一、标准名称、PN、默认封装 | `categoryNode`、`manufacturerRef`、`sourceImportJob` | `materials/collections/Materials.ts` |
+| 物料 | `materials` | 物料主档：编码唯一（AB 编号）、标准名称、PN、默认封装；换号之前的原编号留在内部字段 `legacyCode` | `categoryNode`、`manufacturerRef`、`sourceImportJob` | `materials/collections/Materials.ts` |
 | 物料 | `material-categories` | 类目树：多级继承，按类目定义参数模板 | 父节点→material-categories | `materials/collections/MaterialCategories.ts` |
 | 物料 | `manufacturers` | 制造商主数据：统一品牌名、别名、优选等级 | 无关系字段 | `materials/collections/Manufacturers.ts` |
 | 物料 | `material-parameters` | 标准化参数 | `material`→materials | `materials/collections/MaterialParameters.ts` |
@@ -236,6 +236,8 @@ draft → issued → accepted | rejected
 
 报价与价格的纯日期字段（`rateDate`、`validUntil`、价格生效期）一律存 UTC 零点：字段上挂了 `normalizeDay`（`modules/quotation/services/dates.ts`），`'YYYY-MM-DD'` 与后台表单提交的本地零点时间戳归到同一天，读的时候取 ISO 串前十位。报价单号 `QT-<年份>-<五位序号>` 取自数据库序列 `quotation_number_seq`（`20261130_090000_quotation.ts` 建），并发不重号。对比两次计价时，合计的差要与逐行金额的差加起来相等：金额都是保留两位小数的数，换成「分」的整数再相减（`services/versionDiff.ts` 的 `centsOf`），页面上与导出的文件里都带着这一步核对的结果（`balanced`）。
 
+**物料编号是 AB 编号。** `materials.materialCode` 从 2026-12-19 起统一为 `AB` 加数字：导入物料库时由「物料编号 / 物料编码」一列换号——纯数字左补零到 11 位（超过 11 位的照原样接在 `AB` 后面），带字母或符号的按顺序换成 `AB9` 开头的 11 位数字，已是 AB 编号的不变（换号规则见[导入文件的格式 · 物料编号的自动换号](/dev/import-formats#materials-ab-code)）；已导入的库由升级迁移自动换好，换号会撞号的行进暂存记录。原编号只留在 `materials.legacyCode` 内部字段上：只有带 `data.maintain` 权限点的账号能在后台看到它，页面、导出与开放接口不返回这个字段；历史报价单明细里的编号是报价当时的记录，不回改。后台手工新建与修改物料、物料变更申请里改编码，这一版保存时不强制换号（填什么存什么）。
+
 多级 BOM 的引用记在行上：`bom-rows.subBom` 指向 `bom-files`，可空、带索引，外键是「删除即置空」（所以 `bom-files` 删除前另有守卫）。引用合不合适在 `bom-rows` 的变更钩子里核对（`modules/bom/services/subBom.ts` 的 `guardRowSubBom`），后台表单、Payload REST 与工作台走同一道关：引用变了才管；子 BOM 要存在、与这一行是同一个客户、不能是自己所在的 BOM、不成环、至多 10 层（`@autobom/core` 的 `SUB_BOM_MAX_LEVELS`）；冻结、已交付、已归档的 BOM 不改，设置与取消都一样。报价单明细的每一行记着 `level`（第几层）、`parentLine`（父行的序号）、`totalQty`（累计数量）与 `subBom`（这一行引用的子 BOM），明细按先父后子排、`lineNo` 在一份报价单里唯一；小计只加第一层，材料成本按叶子行加，子装配那一行不会被算两遍。引用这一列只在取锁并核对之后才写得进去：设置引用时先取一把事务级咨询锁（`1094864720`，取在请求的事务上、提交时才放开），再核对；后台表单、Payload REST 与工作台都经这一个钩子，所以都排成队，两个请求同时让两份 BOM 互相引用时只会成立一个。保存时引用没变就不写这一列（表单把没改过的字段一起提交是常态），原样提交的旧值不会把同时到的另一个保存刚改过的引用盖回去。
 
 重新解析时引用跟着行走（`carryOverSubBomReferencesOnReparse`）：Worker 建好新的 BOM 与它的行之后，把原 BOM 上带引用的行按「工作表（`normalizedData.sourceSheet`）+ 行号」与新的 BOM 的行配对——两边都恰好一行才配，来源是 JSON 时只看行号，同一个键在任一边有两行以上就不配、不猜；配上的行逐行再过一遍同样的核对，通过的才写进新的 BOM 的行上（同一个事务里先取上面那把锁），原 BOM 不动。结果记在这次导入任务的 `finalStats.subBomCarryOver`（`baseBomId`、带过来的行 `carried`、没带的行 `notCarried` 与原因、沿用是否出了意外 `failed`），任务详情页照着它显示；写进去了才记一条审计（`bom_sub_bom_carry_over`）。没带的原因里，正常会用到的是四种：新的 BOM 里没有这一行；对不上是哪一行；带过去会超过层数上限（保存时只从被保存的那一份 BOM 往下数层数，子 BOM 底下后来又接上更深的引用时，上面那一份再带过去就会超限）；子 BOM 与这一行不是同一个客户（子 BOM 的客户后来被改过）。其余几种（这一行上已经设了别的引用、新的 BOM 已冻结 / 已交付 / 已归档、子 BOM 已不存在、会成环）是把设置引用时的那套核对原样再过一遍带出来的，按代码推在正常流程里走不到：新的 BOM 是这次任务刚建出来的、它的行是新建的，也还没有别的 BOM 引用它。沿用出了意外不影响任务完成：面板上写明引用没有带过来，原因在服务器日志里，任务记录里不留错误原文。
@@ -249,7 +251,7 @@ draft → issued → accepted | rejected
 
 ## 迁移 {#migrations}
 
-- **位置与命名**：`apps/web/src/migrations/`，`index.ts` 里登记了 54 条迁移（2026-12-18），目录里是 54 个迁移文件与 3 份 Payload 生成的结构快照（`.json`）。Payload 生成的结构迁移形如 `20260915_171949.ts` 并带同名 `.json` 逻辑快照；数据迁移（`*_data.ts`、`20261125_013500_backfill_import_job_params.ts`）与手写的特殊迁移（`add-trgm-indexes.ts`、`sanitize-audit-secrets.ts`、`20261210_110000_rule_simulation_truth_rows.ts`、`20261211_010000_request_errors.ts`、`20261211_020000_material_change_request_previous.ts`、`20261213_020000_bom_sub_bom_and_quotation_levels.ts`、`20261217_010000_compare_sessions_and_decisions.ts`）用语义名。
+- **位置与命名**：`apps/web/src/migrations/`，`index.ts` 里登记了 55 条迁移（2026-12-19），目录里是 55 个迁移文件与 3 份 Payload 生成的结构快照（`.json`）。Payload 生成的结构迁移形如 `20260915_171949.ts` 并带同名 `.json` 逻辑快照；数据迁移（`*_data.ts`、`20261125_013500_backfill_import_job_params.ts`）与手写的特殊迁移（`add-trgm-indexes.ts`、`sanitize-audit-secrets.ts`、`20261210_110000_rule_simulation_truth_rows.ts`、`20261211_010000_request_errors.ts`、`20261211_020000_material_change_request_previous.ts`、`20261213_020000_bom_sub_bom_and_quotation_levels.ts`、`20261217_010000_compare_sessions_and_decisions.ts`）用语义名。
 - **执行**：`pnpm migrate`（根 `package.json` 转到 apps/web 的 `scripts/migrate.ts`）。人在交互终端里跑会先弹确认；非交互终端（CI、脚本）自动带 `--force`。执行完成后脚本会整理迁移批次号（`lib/db/migrationBatches.ts`），否则 `migrate:down` 会一次退掉此后的全部迁移。生成新迁移用 `pnpm migrate:create`。
 - **结构推送的口子收得很窄**：`PAYLOAD_DB_PUSH=true` 只在连接串指向名字以 `_push` 结尾的一次性库时生效（`lib/env.ts` 的 `schemaPushEnabled`），其余情况启动时告警并忽略。生产环境一律走迁移。
 - **数据库要事先建好**：适配器配了 `disableCreateDatabase: true`——Payload 默认「连不上就自己建空库」被关掉，连接串里库名写错时启动直接失败，不会静默把表结构推进一个空库。

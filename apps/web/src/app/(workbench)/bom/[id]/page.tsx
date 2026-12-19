@@ -142,6 +142,7 @@ export default async function BomDetailPage({
         lifecycle={lifecycle}
         exportTemplates={exportTemplates}
         matchingProfiles={matchingProfiles}
+        canExport={can(user, 'bom.export')}
         reviewControls={{
           canClaim: can(user, 'review.claim'),
           canAssign,

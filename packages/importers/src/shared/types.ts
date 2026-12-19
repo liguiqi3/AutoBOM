@@ -44,7 +44,12 @@ export type BomNormalizedRow = {
 }
 
 export type MaterialNormalizedRow = {
+  // 对外物料编码（AB 编号，见 @autobom/core 的 abMaterialCodeOf）：工作簿原文是纯数字或已是 AB 编号时由规则换出，
+  // 规则给不出（带字母或符号）时这里是空串，校验按「缺少物料编码」拦下
   materialCode: string
+  // 工作簿「物料编号 / 物料编码 / MaterialCode」一列的原文（去首尾空白）：物料库换用 AB 编号后，
+  // 原编号仍留在这一列里，dedupeKey 与「仍然认原编号」的入口都用它
+  sourceMaterialCode?: string
   normalizedName: string
   category?: string
   manufacturer?: string

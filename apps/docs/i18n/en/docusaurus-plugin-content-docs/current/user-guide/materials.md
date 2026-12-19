@@ -1,6 +1,6 @@
 ---
 title: Material Search
-description: Search the material library by code, name or manufacturer PN, view a material's normalized parameters and PN aliases, and the entry to the material data governance page
+description: Search the material library by code, name or manufacturer PN (codes are AB codes, and the code from before the conversion is found as well), view a material's normalized parameters and PN aliases, and the entry to the material data governance page
 sidebar_position: 6
 ---
 
@@ -28,6 +28,12 @@ Click a row to open the detail page:
 ## Where materials come from {#source}
 
 Materials are imported by administrators or Material Engineers through [Import Jobs](/user-guide/admin#import-jobs) in the administration pages (or with the command line `pnpm import:materials:fast`). This is also idempotent by file hash. The indexes used by the matching engine (parameter signature, PN, package) are built during the import.
+
+## Material codes (AB codes) {#ab-code}
+
+Material codes in the library are **AB codes**: `AB` followed by digits (for example `AB00000000001`). Since 2026-12-19 the import of a material library converts the "material code" column to AB codes automatically: a purely numeric original code becomes `AB` plus the digits padded with zeros to 11 places (more than 11 digits are appended after `AB` as they are); a code containing letters or symbols becomes an 11-digit number starting with `AB9`, assigned in order; a code that is already an AB code stays unchanged. Importing the same workbook again creates no new materials and keeps the codes; a row whose converted code would collide with another material is not written into the library - it goes to the staging records of this import with the reason, and never overwrites another material silently. A library that was imported earlier is converted by a database migration when you upgrade to this release; take a backup before upgrading as usual. After the upgrade the material codes on pages, in exports and through the open API are the converted AB codes. This applies to imports only: when a material is created or edited by hand in the admin panel, or its code is changed through a material change request, the code field stores exactly what is typed - this release does not enforce the rule there, so enter an AB code directly.
+
+The original code is kept only in the internal field "legacy material code" (`legacyCode`) of the material record: only accounts holding the "Data: maintain" permission can see it in the admin panel; pages, exports and the open API never return the original code. Three places still accept it: the "expected material" column of the truth-table import, manual binding on the review workbench, and the "material code" column of the price data import - the new code and the original code both resolve to the material. Material search also finds a material by its original code. The material codes in the sample data pack (`samples/`) have the same shape: 11-digit sequential numbers grouped by category.
 
 ## FAQ {#faq}
 

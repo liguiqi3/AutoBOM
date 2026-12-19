@@ -255,11 +255,14 @@ export const AUTH_RATE_LIMITS = {
   'forgot-password': { limit: 10, windowSec: 600 },
   'reset-password': { limit: 60, windowSec: 60 },
   'verify-code': { limit: 60, windowSec: 60 },
+  // 企业单点登录的两个路由（发起 / 回调）与密码登录同一套口径：按来源 IP 每分钟 60 次
+  'oidc-login': { limit: 60, windowSec: 60 },
+  'oidc-callback': { limit: 60, windowSec: 60 },
 } as const
 
 export type AuthRateLimitedRoute = keyof typeof AUTH_RATE_LIMITS
 
-// 七句限流文案，{sec} 换成还要等多少秒。导出给词典的守护用例逐句核对（i18n/apiMessages.test.ts）——按字面量扫源码的守护看不到取自常量的句子
+// 九句限流文案，{sec} 换成还要等多少秒。导出给词典的守护用例逐句核对（i18n/apiMessages.test.ts）——按字面量扫源码的守护看不到取自常量的句子
 export const AUTH_LIMIT_MESSAGES: Record<AuthRateLimitedRoute, string> = {
   login: '登录尝试过于频繁，请在 {sec} 秒后重试。',
   'login-code': '验证码登录尝试过于频繁，请在 {sec} 秒后重试。',
@@ -268,6 +271,9 @@ export const AUTH_LIMIT_MESSAGES: Record<AuthRateLimitedRoute, string> = {
   'forgot-password': '找回密码的请求过于频繁，请在 {sec} 秒后重试。',
   'reset-password': '重置密码尝试过于频繁，请在 {sec} 秒后重试。',
   'verify-code': '尝试次数过多，请在 {sec} 秒后重试。',
+  // 企业单点登录的两条（2026-12-19 起）
+  'oidc-login': '企业登录发起过于频繁，请在 {sec} 秒后重试。',
+  'oidc-callback': '企业登录回调过于频繁，请在 {sec} 秒后重试。',
 }
 
 // 超限返回「已经算好的失败」（429、文案、带 Retry-After 的限流头），没超限返回 null；路由用 jsonError 渲染它，文案那时才按请求的语言取词。

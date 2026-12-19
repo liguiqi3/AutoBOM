@@ -153,7 +153,9 @@ BOM 正在解析或匹配中时返回 `422`。
 
 `POST /api/bom/{id}/export`
 
-按最近一次匹配运行生成转化结果文件（异步）。请求体可选 JSON `{ "templateId"?: "<模板 ID 或 legacy>", "locale"?: "zh" | "en" | "ja" | "fr" | "de" | "ko" }`：`templateId` 省略时按「客户默认启用模板 → 全局默认启用模板 → 系统默认 30 列」回退，传 `"legacy"` 强制走系统传统 30 列；`locale` 省略时跟随请求里的界面语言（Worker 按它写工作表名、列标题与取值，并在导出统计里记下 `exportLocale`）。客户启用四眼审批且未通过时返回 `403`。
+按最近一次匹配运行生成转化结果文件（异步）。请求体可选 JSON `{ "templateId"?: "<模板 ID 或 legacy>", "locale"?: "zh" | "en" | "ja" | "fr" | "de" | "ko", "showInternalColumns"?: boolean }`：`showInternalColumns`（布尔，默认 `false`，写错类型返回 `422`）只管走系统传统 30 列的导出——`true` 时六个内部列照常显示；`templateId` 省略时按「客户默认启用模板 → 全局默认启用模板 → 系统默认 30 列」回退，传 `"legacy"` 强制走系统传统 30 列；`locale` 省略时跟随请求里的界面语言（Worker 按它写工作表名、列标题与取值，并在导出统计里记下 `exportLocale`）。客户启用四眼审批且未通过时返回 `403`。
+
+走系统传统 30 列的导出（`"legacy"` 或按回退落到它）里，六个内部列——客户名、标准化性能参数、厂商PN列、物料编号、物料名称(第二页)、品牌/规格——默认以 Excel 隐藏列写出（2026-12-19 起）：数据还在文件里，在 Excel 里取消隐藏即可看到；「物料编号」一列写的是物料库的 AB 编号。工作台导出面板的「显示内部列」勾选框（默认不勾）控制这六列是否照常显示，按层导出受同一个开关控制；「人工确认结果」页与自定义模板里数据源不是内部数据源的列不受影响，自定义模板每列的「隐藏此列」开关见 [BOM 详情 · 自定义导出模板](/user-guide/bom-detail#export-templates)。
 
 ```json
 { "success": true, "status": "queued", "exportJobId": "…", "matchingRunId": "…", "templateId": "…", "templateName": "ERP 精简交付表" }

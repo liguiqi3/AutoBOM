@@ -12,6 +12,7 @@ import {
   exportReviewActionText,
   exportRowStatusText,
   exportText,
+  isInternalExportSource,
   localizeExportTemplate,
 } from './exportLabels'
 import { layerLabel } from './rowLayers'
@@ -529,11 +530,17 @@ export const appendCustomSheetsToWorkbook = (
         { header: exportText(locale, 'exp.sum.note'), key: 'c2', width: 36 },
       ]
     } else {
-      ws.columns = (config?.columns ?? []).map((col, colIdx) => ({
-        header: col.header,
-        key: `c${colIdx}`,
-        width: col.width ?? Math.min(Math.max(col.header.length * 2 + 4, 12), 36),
-      }))
+      ws.columns = (config?.columns ?? []).map((col, colIdx) => {
+        // 内部列开关（清单第 194 节）：模板里写明的 hidden 优先；老模板没写这个字段时按「数据源是内部的就隐藏」理解。
+        // 隐藏列带上 outlineLevel，Excel 里可以一键展开；数据照常写进文件
+        const hideColumn = col.hidden ?? isInternalExportSource(col.source)
+        return {
+          header: col.header,
+          key: `c${colIdx}`,
+          width: col.width ?? Math.min(Math.max(col.header.length * 2 + 4, 12), 36),
+          ...(hideColumn ? { hidden: true, outlineLevel: 1 } : {}),
+        }
+      })
     }
 
     sheetData.rows.forEach((values, rowIdx) => {

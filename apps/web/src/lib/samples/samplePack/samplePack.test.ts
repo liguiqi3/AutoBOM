@@ -16,6 +16,7 @@ import {
   buildTruthRows,
   checkSamplePack,
   checkWrittenSamplePack,
+  codeSegmentOfCategory,
   definedRowSource,
   FICTION_CUSTOMERS,
   FICTION_MANUFACTURERS,
@@ -26,6 +27,8 @@ import {
   NOT_APPLICABLE,
   normalizeSampleBom,
   parameterStage,
+  SAMPLE_CODE_SEGMENTS,
+  SAMPLE_CODE_SEGMENT_SIZE,
   sampleRows,
   storedParameters,
   TEMPERATURE_PATTERNS,
@@ -67,6 +70,28 @@ describe('示例数据包：物料目录与自检', () => {
     const again = buildMaterialCatalog()
     expect(again.map((item) => item.code)).toEqual(catalog.map((item) => item.code))
     expect(again.map((item) => item.description)).toEqual(catalog.map((item) => item.description))
+  })
+
+  it('物料编号是 AB + 11 位数字：每只都落在它所属类别的段里，段内从 1 起连续编号，段与段不重叠', () => {
+    // 编号形状：AB + 11 位数字（与真实物料库的编号形状一致）
+    for (const item of catalog) expect(item.code, `${item.name}`).toMatch(/^AB\d{11}$/)
+    // 每只物料的编号都落在它所属类别的段里；段内偏移从 1 起连续（没有跳号、没有重复），段大小不被超
+    const offsetsBySegment = new Map<string, number[]>()
+    for (const item of catalog) {
+      const segment = codeSegmentOfCategory(item.category)
+      expect(segment, `物料组「${item.category}」没有对应的编号分段`).toBeTruthy()
+      const offset = Number(item.code.slice(2)) - SAMPLE_CODE_SEGMENTS[segment!]
+      expect(offset, item.code).toBeGreaterThan(0)
+      expect(offset, item.code).toBeLessThanOrEqual(SAMPLE_CODE_SEGMENT_SIZE)
+      offsetsBySegment.set(segment!, [...(offsetsBySegment.get(segment!) ?? []), offset])
+    }
+    // 分段表里每一段都有物料在用，没有多余的空段
+    expect(offsetsBySegment.size).toBe(Object.keys(SAMPLE_CODE_SEGMENTS).length)
+    for (const [segment, offsets] of offsetsBySegment) {
+      expect([...offsets].sort((a, b) => a - b), segment).toEqual(Array.from({ length: offsets.length }, (_, index) => index + 1))
+    }
+    // 工作簿的物料行数与目录一致（物料编号是第一列）
+    expect(buildMaterialRows(catalog, materialParameters).map((row) => row['物料编号'])).toEqual(catalog.map((item) => item.code))
   })
 
   it('阻容感与常用器件都有，规模够撑起一份演示', () => {

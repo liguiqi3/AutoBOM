@@ -20,7 +20,7 @@ The version numbers of the project follow Semantic Versioning (SemVer): `MAJOR.M
 Each version corresponds to one Git tag `v<version>`, one GitHub Release and one section in `CHANGELOG.md`. Patch and minor upgrades stay backward compatible. Before you upgrade across a major version, read the breaking change notes in that section first.
 
 :::note From v1.0.0
-Before v1.0.0 the project was in the `0.x` stage, so there may also be incompatible changes between minor versions. From v1.0.0 the rules above apply as written: an incompatible change bumps the major version and is listed in its own "不兼容变更" (breaking changes) section of the changelog (in the changelog up to v1.0.0 that section is titled "BREAKING CHANGES"). Skim that section before you upgrade.
+Before v1.0.0 the project was in the `0.x` stage, so there may also be incompatible changes between minor versions. From v1.0.0 the rules above apply as written: an incompatible change bumps the major version and is listed in its own `不兼容变更` (breaking changes) section of the changelog (in the changelog up to v1.0.0 that section is titled "BREAKING CHANGES"). Skim that section before you upgrade.
 :::
 
 See [Commits and releases](/contribute/commits-releases) for the details.
@@ -38,6 +38,24 @@ After the new image has been built, the `migrate` service runs once more and **e
 :::caution Back up before you upgrade
 Migrations may include data backfills. Every migration has been verified on an empty database and on the development database, but taking a backup before you upgrade is still the cheapest safety net.
 :::
+
+:::note Upgrading to the release of 2026-12-19: material codes are converted to AB codes automatically
+This release ships a database migration that converts the material codes of the whole library to AB codes (`AB` followed by digits). It runs as part of the upgrade; there is no script to run by hand. Take a backup before upgrading as usual. After the upgrade the material codes on pages, in exports and through the open API are the converted AB codes, and external scripts or cross-check sheets that reference the old codes need to be updated to the new ones (the "expected material" column of the truth-table import, manual binding on the review workbench and the "material code" column of the price data import still accept the old codes); the material codes in historical quotation lines are the records of their pricing time and are not rewritten. The conversion rule is in [Import file formats - Material codes are converted automatically](/dev/import-formats#materials-ab-code).
+:::
+
+### Single sign-on (OIDC): situations in which the upgrade may lock you out {#oidc}
+
+The release of 2026-12-19 (v2.23.0) tightens the protocol layer of single sign-on: the ID token's signature is always verified (the signing keys come from the issuer's discovery document or from `OIDC_JWKS_URI`), every URL that single sign-on touches must use https, and linking an existing account by email address requires the provider to have confirmed that address. A deployment whose configuration was already complete and that can still sign in after the upgrade has nothing to do. The situations below will be unable to sign in after the upgrade; go through them one by one:
+
+| Situation after the upgrade | What to do |
+| --- | --- |
+| Only `OIDC_ISSUER_URL` and the client credentials are set, the provider has no discovery document (`<issuer>/.well-known/openid-configuration` does not answer), and `OIDC_JWKS_URI` is not set | Sign-in fails (before this release the signature was not verified, so it "worked"). Set `OIDC_JWKS_URI` (together with the authorization and token endpoints set explicitly, an unreachable discovery document no longer blocks the flow), or make the discovery document reachable |
+| The authorization, token or JWKS URL is on a non-https, non-loopback address | Refused. Move the provider to https |
+| The provider does not send `email_verified`, and some users have not linked their account yet | Those users are refused (a message that the email address is not verified). Once an operator has confirmed that this provider's addresses are trustworthy, set `OIDC_TRUST_EMAIL=true`; to allow accounts to be created with unverified addresses, also set `OIDC_ALLOW_UNVERIFIED_EMAIL_PROVISION=true` (together with `OIDC_AUTO_PROVISION=true`) |
+| A provider that signs with HS256 or `none` (not conforming to the OIDC specification) | Sign-in fails. Switch the provider to an asymmetric signing algorithm (one of RS256 / PS256 / ES256) |
+| The same browser submits the callback twice (a replayed state) | Refused, with a hint to start the sign-in again; go back to the sign-in page and click the button once more |
+
+The auto-deployed production site and the live demo have no single sign-on configured and are not affected. The new variables and their defaults are in [Configuration · Single sign-on](/dev/configuration#oidc).
 
 ### Rolling back {#rollback}
 

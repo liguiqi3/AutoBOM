@@ -152,18 +152,26 @@ Payload 的 `number` 字段只要配了 `defaultValue`（共 7 列），drizzle 
 
 ## 单点登录（OIDC） {#oidc}
 
-登录页上的「企业单点登录」由环境变量打开。凭据只从环境变量读，不入库、不进配置文件；登录走 Authorization Code + PKCE，state 用 HMAC-SHA256 签名后放在 Cookie 里，防 CSRF 与重放。
+登录页上的「企业单点登录」由环境变量打开。凭据只从环境变量读，不入库、不进配置文件；登录走 Authorization Code + PKCE，ID Token 强制验签（验签公钥从签发方的发现文档或 `OIDC_JWKS_URI` 拿），state 用 HMAC-SHA256 签名后放在 Cookie 里、用过即清，防 CSRF 与重放。企业登录要用到的每一个地址（发现文档、授权、令牌、公钥表、userinfo）都只允许 https。行为细节见[安全设计 › 单点登录](/dev/security#oidc)。
 
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
-| `OIDC_ISSUER_URL` | 未配置 | 身份提供方的 Issuer 地址（不带结尾斜杠）。**三项 `OIDC_ISSUER_URL`、`OIDC_CLIENT_ID`、`OIDC_CLIENT_SECRET` 都配了才启用**，缺任何一项登录页都不显示单点登录入口 |
-| `OIDC_CLIENT_ID`、`OIDC_CLIENT_SECRET` | 未配置 | 在身份提供方那边登记的应用 ID 与口令 |
+| `OIDC_ISSUER_URL` | 未配置 | 身份提供方的 Issuer 地址（不带结尾斜杠）。**三项 `OIDC_ISSUER_URL`、`OIDC_CLIENT_ID`、`OIDC_CLIENT_SECRET` 都配了才启用**，缺任何一项登录页都不显示单点登录入口。发现文档从 `<Issuer>/.well-known/openid-configuration` 取 |
+| `OIDC_CLIENT_ID`、`OIDC_CLIENT_SECRET` | 未配置 | 在身份提供方那边登记的应用 ID 与口令（令牌端点的客户端认证用） |
 | `OIDC_REDIRECT_URI` | `<PAYLOAD_SERVER_URL>/api/auth/oidc/callback` | 回调地址。身份提供方那边要把它登记为允许的跳转地址；`PAYLOAD_SERVER_URL` 没配置时按 `http://localhost:3000` 拼 |
-| `OIDC_AUTHORIZATION_ENDPOINT`、`OIDC_TOKEN_ENDPOINT` | `<Issuer>/authorize`、`<Issuer>/oauth/token` | 授权与令牌端点。不按这个惯例的身份提供方要显式配置 |
-| `OIDC_PROVIDER_NAME` | `企业单点登录 (OIDC)` | 登录按钮上显示的名字 |
+| `OIDC_AUTHORIZATION_ENDPOINT`、`OIDC_TOKEN_ENDPOINT` | 从发现文档取 | 授权与令牌端点。环境变量显式配置的**优先于发现文档**；都没配时从发现文档取，发现文档也没有这两个字段再按 `<Issuer>/authorize`、`<Issuer>/oauth/token` 回退。每一个要用的地址都只允许 https |
+| `OIDC_JWKS_URI` | 未配置 | 验签用的公钥表（JWKS）地址，默认从发现文档的 `jwks_uri` 取。两边都没有时登录整个被拦（企业登录不可用）。配了它、并且授权与令牌端点也都显式配置了时，发现文档取不到不再拦路 |
+| `OIDC_USERINFO_ENDPOINT` | 未配置 | userinfo 地址：ID Token 里缺 `email` 或 `email_verified` 时，用访问令牌到这里取。默认从发现文档取；取不到只是拿不到邮箱，不拦登录 |
+| `OIDC_TOKEN_AUTH_METHOD` | `basic` | 令牌端点的客户端认证方式：`basic` 是 `client_secret_basic`（凭据放 HTTP Basic 头），`post` 换成 `client_secret_post`（凭据放表单）；写了别的值按 `basic` 处理 |
+| `OIDC_ID_TOKEN_ALGS` | `RS256,PS256,ES256` | ID Token 允许的签名算法（逗号分隔），与默认清单取交集，**只能缩小不能放开**；`none` 与 `HS*` 永远不行。缩成空清单按配置错误处理（登录显示不可用，原因类别 `config_invalid`） |
+| `OIDC_TRUST_EMAIL` | 未配置 | 设为 `true` 时，这家提供方的邮箱一律当作已验证：有的提供方不带 `email_verified`，由运维确认这家可信之后打开。按邮箱关联已有账号永远要求邮箱已验证，这是唯一的例外通道 |
+| `OIDC_ALLOW_UNVERIFIED_EMAIL_PROVISION` | 未配置 | 设为 `true` 时，未验证的邮箱也允许用来新建账号（要与 `OIDC_AUTO_PROVISION=true` 一起打开）：同邮箱已有账号的不建，建出来的账号不标成「邮箱已验证」。按邮箱关联已有账号不受它影响，那一步永远要求已验证 |
+| `OIDC_PROVIDER_NAME` | 未配置 | 登录按钮上显示的名字。不配置时按当前界面语言显示通用叫法（中文界面是「企业单点登录 (OIDC)」） |
 | `OIDC_SCOPES` | `openid email profile` | 申请的范围 |
-| `OIDC_AUTO_PROVISION` | 未配置 | 设为 `true` 时，首次单点登录的人自动建账号（否则要事先由管理员建好、邮箱一致） |
+| `OIDC_AUTO_PROVISION` | 未配置 | 设为 `true` 时，首次单点登录的人自动建账号（否则要事先由管理员建好、邮箱一致）。建号用的邮箱默认也要已验证，见 `OIDC_ALLOW_UNVERIFIED_EMAIL_PROVISION` |
 | `OIDC_DEFAULT_ROLE` | `user` | 自动建账号时给的角色编码 |
+
+升级之后可能登不上的几种情形与处理办法，见[升级 · 企业单点登录](/deploy/upgrade#oidc)。
 
 ## 本地脚本与演示 {#scripts}
 

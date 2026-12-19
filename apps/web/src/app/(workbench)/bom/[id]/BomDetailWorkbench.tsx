@@ -114,6 +114,7 @@ export const BomDetailWorkbench = ({
   reviewControls,
   canImport,
   canQuote,
+  canExport,
   approval,
   lifecycle,
   exportTemplates = [],
@@ -127,6 +128,8 @@ export const BomDetailWorkbench = ({
   canImport?: boolean
   // 生成报价单的入口（阶段 9）：有「报价单：创建与计价」权限点才有
   canQuote?: boolean
+  // 「显示内部列」勾选框（清单第 194 节）：有「BOM：导出」权限点才显示；没有的账号点了导出接口也会 403
+  canExport?: boolean
   // 四眼审批（阶段 3-5）：状态与当前账号能不能申请 / 审批，由页面取好传进来；没给时按「不要求审批」处理
   approval?: ApprovalView
   // 生命周期与冻结（阶段 5 N5-03）
@@ -234,6 +237,9 @@ export const BomDetailWorkbench = ({
   const [exportLocale, setExportLocale] = useState('')
   // 导出范围（清单第 193 节）：空串是整份；层号是只导出那一层的行。只在行上写了层的 BOM 上有这个下拉
   const [exportLayer, setExportLayer] = useState('')
+  // 显示内部列（清单第 194 节）：默认不勾——导出的传统 30 列里六个内部列是隐藏列；勾上后照常显示。
+  // 整份导出与按层导出都用它
+  const [exportShowInternal, setExportShowInternal] = useState(false)
   const [exportNotice, setExportNotice] = useState('')
   const [matchingProfileId, setMatchingProfileId] = useState('')
 
@@ -276,6 +282,8 @@ export const BomDetailWorkbench = ({
           layer: exportLayer,
           ...(exportTemplateId ? { templateId: exportTemplateId } : {}),
           ...(exportLocale ? { locale: exportLocale } : {}),
+          // 显示内部列（清单第 194 节）：按层导出与整份导出共用这一个开关
+          showInternalColumns: exportShowInternal,
         }),
       })
       const result = (await response.json().catch(() => ({}))) as { exportJobId?: string; message?: string }
@@ -717,6 +725,20 @@ export const BomDetailWorkbench = ({
           testId="export-language-select"
           value={exportLocale}
         />
+        {/* 显示内部列（清单第 194 节）：默认不勾——传统 30 列里客户名、标准化性能参数、厂商PN列、物料编号、物料名称(第二页)、
+            品牌/规格这六个内部列在文件里是隐藏列（数据还在，Excel 里可以取消隐藏）；勾上后照常显示。整份导出与按层导出都受它控制。
+            没有「BOM：导出」权限点的账号不显示（与导出接口的 403 同一个口径） */}
+        {canExport && (
+          <label className="et-check" data-testid="export-show-internal">
+            <input
+              checked={exportShowInternal}
+              disabled={!detail.latestRunId || busyKey !== null || Boolean(approval?.exportBlocked)}
+              onChange={(event) => setExportShowInternal(event.target.checked)}
+              type="checkbox"
+            />
+            {t('bom.exportShowInternal')}
+          </label>
+        )}
         <button
           className="button"
           disabled={!detail.latestRunId || busyKey !== null || Boolean(approval?.exportBlocked)}
@@ -730,8 +752,13 @@ export const BomDetailWorkbench = ({
                   t('bom.exportFailed'),
                   // 还有待处理行时先提醒：导出的是草稿结果（「人工确认结果」页里这些行没有结论）
                   detail.stats.openRows > 0 ? countText(locale, 'bom.confirmDraftExport', detail.stats.openRows) : undefined,
-                  exportTemplateId || exportLocale
-                    ? { ...(exportTemplateId ? { templateId: exportTemplateId } : {}), ...(exportLocale ? { locale: exportLocale } : {}) }
+                  exportTemplateId || exportLocale || exportShowInternal
+                    ? {
+                        ...(exportTemplateId ? { templateId: exportTemplateId } : {}),
+                        ...(exportLocale ? { locale: exportLocale } : {}),
+                        // 显示内部列（清单第 194 节）：默认不勾时请求里不带上，服务端按 false 处理
+                        ...(exportShowInternal ? { showInternalColumns: true } : {}),
+                      }
                     : undefined,
                 )
           }

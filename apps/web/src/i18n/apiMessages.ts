@@ -457,6 +457,14 @@ const exact: Record<string, string> = {
   '指定会话不存在或已失效。': 'The specified session does not exist or has expired.',
   '账号处于禁用、锁定或未激活状态，无法通过 OIDC 登录。': 'The account is deactivated, locked or not activated, so it cannot sign in with OIDC.',
   '该企业单点登录账号尚未在 AutoBOM 注册，请联系管理员开通。': 'This enterprise single sign-on account is not registered in AutoBOM yet. Ask an administrator to set it up.',
+  // 企业登录的协议层失败与邮箱归属（2026-12-19 起：ID Token 强制验签、未验证的邮箱不能按邮箱关联）。
+  // 协议层失败的那一句是 lib/security/oidcProtocol.ts 的常量，经 jsonError(plan) 渲染时在这里取词
+  '企业登录暂时不可用，请联系管理员。': 'Enterprise single sign-on is temporarily unavailable. Contact an administrator.',
+  // 对「有账号但邮箱未验证、不能关联」与「没有账号」两种情况回同一句，不透露邮箱有没有注册过
+  '企业账号的邮箱没有通过验证，暂时不能登录，请联系管理员。':
+    'The email of the enterprise account has not been verified, so signing in is not possible for now. Contact an administrator.',
+  '企业登录没有返回可用的邮箱地址，暂时不能登录，请联系管理员。':
+    'Enterprise single sign-on did not return a usable email address, so signing in is not possible for now. Contact an administrator.',
   '这个入口不提供登录，请通过登录页登录。': 'This endpoint does not offer sign-in. Sign in from the sign-in page.',
   // 项目、导入配置、转化方案与匹配方案的表单校验（customers/services/projects.ts 等）
   '请选择所属客户。': 'Select the customer.',
@@ -554,6 +562,9 @@ const patterns: Array<{ pattern: RegExp; text: string | ((groups: string[], loca
   { pattern: /^重置密码尝试过于频繁，请在 (\d+) 秒后重试。$/, text: 'Too many password reset attempts. Try again in {0} second{+s}.' },
   { pattern: /^尝试次数过多，请在 (\d+) 秒后重试。$/, text: 'Too many attempts. Try again in {0} second{+s}.' },
   { pattern: /^动态码尝试次数过多，请在 (\d+) 秒后重试。$/, text: 'Too many two-factor code attempts. Try again in {0} second{+s}.' },
+  // 企业单点登录的两个路由（发起 / 回调）的限流（2026-12-19 起；文案在 lib/security/rateLimit.ts 的 AUTH_LIMIT_MESSAGES）
+  { pattern: /^企业登录发起过于频繁，请在 (\d+) 秒后重试。$/, text: 'Too many enterprise SSO attempts. Try again in {0} second{+s}.' },
+  { pattern: /^企业登录回调过于频繁，请在 (\d+) 秒后重试。$/, text: 'Too many enterprise SSO callbacks. Try again in {0} second{+s}.' },
   // 账号因连续输错被临时锁定（2026-12-06 起；Payload 自带的登录锁定，此前被包在 401 里）
   { pattern: /^登录失败次数过多，账号已临时锁定，请在 (\d+) 秒后重试。$/, text: 'Too many failed sign-in attempts. The account is temporarily locked. Try again in {0} second{+s}.' },
   {
@@ -584,6 +595,11 @@ const patterns: Array<{ pattern: RegExp; text: string | ((groups: string[], loca
     text: 'A published version can only be archived (requested: {0}). To change rules, copy it as a new draft.',
   },
   { pattern: /^物料编码不存在：(.+)$/, text: 'Material code not found: {0}.' },
+  // 人工绑定传编号：原编号对上不止一只物料（原编号不设唯一，清单第 194 节），这一句只在多于一只时出现
+  {
+    pattern: /^物料编码 (\S+) 对应 (\d+) 只物料，分不出是哪一只：请改用 materialId 或它的物料编码（AB 编号）。$/,
+    text: 'Material code {0} matches {1} material{+s}, so which one is meant cannot be told: pass materialId or its AB material code instead.',
+  },
   // 物料变更申请：提交时与审批时各有一句（审批时的那句要说明申请批不掉、请驳回），前缀不同，不会互相误配
   { pattern: /^物料编码已存在：(.+)。$/, text: 'Material code already exists: {0}.' },
   { pattern: /^物料编码已经被占用：(.+)，这条申请无法通过；请驳回它。$/, text: 'Material code {0} is already in use, so this request cannot be approved; reject it.' },

@@ -19,7 +19,7 @@ const evidenceOf = (matchSource: string, scoreBreakdown: Record<string, unknown>
 
 // [核心包写出的原文, 候选的 matchSource, 得分构成, 叫法里带着的数值, 核心包另放在 detail 里的补充信息]
 const samples: Array<[string, string, Record<string, unknown>, string, string]> = [
-  ['真值表命中', 'truth', { truth: 10, signature: 'CAP-0603-X7R-100nF-25V' }, '', 'CAP-0603-X7R-100nF-25V'],
+  ['真值表命中', 'truth', { truth: 10, signature: 'ExampleWorks|^C\\d+$|电容|0603' }, '', 'ExampleWorks|^C\\d+$|电容|0603'],
   ['PN 精确匹配', 'pn', { pn: 40, matchedPN: 'GRM188R71H104KA93D' }, '', 'GRM188R71H104KA93D'],
   ['PN 别名命中', 'pn', { pnAlias: 35, matchedPN: 'ALIAS-001' }, '', 'ALIAS-001'],
   ['PN 模糊 87%', 'pn', { pnFuzzy: 87, matchedPN: 'GRM188R71H104KA93' }, '87', 'GRM188R71H104KA93'],
@@ -87,10 +87,10 @@ describe('候选依据按界面语言取词', () => {
   it('并列的依据（匹配管线在候选依据后面追加的一条）：中文界面逐字相同，其余语言有叫法；是哪几只留在补充信息里不动', () => {
     // 让核心包真的拼一遍：同分的三只里规格不同的只有一只，补充信息只列它
     const item = tiedEvidence([
-      { material: 'b', rank: 2, score: 98, code: 'RES-F', sameSpec: true },
-      { material: 'c', rank: 3, score: 98, code: 'RES-J', sameSpec: false },
+      { material: 'b', rank: 2, score: 98, code: 'AB00000000001', sameSpec: true },
+      { material: 'c', rank: 3, score: 98, code: 'AB00000000002', sameSpec: false },
     ])
-    expect(item).toEqual({ kind: 'tied', label: '并列', detail: 'RES-J' })
+    expect(item).toEqual({ kind: 'tied', label: '并列', detail: 'AB00000000002' })
     expect(evidenceText(item, 'zh')).toBe('并列')
     for (const locale of locales.filter((one) => one !== 'zh')) {
       const text = evidenceText(item, locale)

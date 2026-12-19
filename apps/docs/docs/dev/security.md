@@ -36,8 +36,13 @@ sidebar_position: 5.8
 ## 单点登录（OIDC） {#oidc}
 
 - 凭据只从环境变量读（`OIDC_*`，见[配置项](/dev/configuration#oidc)），不入库、不进配置文件。
-- Authorization Code + PKCE（S256）；`state` 用 HMAC-SHA256 签名后放在 10 分钟有效的 Cookie 里，回调时核对；ID 令牌校验签名、签发方、受众与 `nonce`。
-- 身份对应本地账号：先按身份提供方的唯一标识，再按邮箱；都没匹配到时只有显式打开 `OIDC_AUTO_PROVISION` 才自动建账号，账号被停用时拒绝并记审计。
+- Authorization Code + PKCE（S256）；`state` 用 HMAC-SHA256 签名后放在 10 分钟有效的 Cookie（`autobom-oidc-state`）里，用过即清，进程内再记一层「已消费」，重放一律拒——回调先核 Cookie 的签名与 `state` 参数，都对了才记已消费。Cookie 的 Path 限定在 `/api/auth/oidc`，属性与会话 Cookie 同一套（HttpOnly、SameSite=Lax、生产加 Secure）。
+- **ID Token 强制验签**（`lib/security/idToken.ts`、`oidcJwks.ts`、`oidcDiscovery.ts`）：端点从签发方的发现文档 `<Issuer>/.well-known/openid-configuration` 取（超时 5 秒，文档里的 `issuer` 必须与配置一致，进程内缓存 1 小时），环境变量显式配置的优先。JWKS 缓存 15 分钟（尊重 `Cache-Control: max-age`，下限 5 分钟、上限 1 小时），遇到不认识的 `kid` 强制重取一次；带私有成分的密钥不进候选。ID Token 只认三段的紧凑 JWS，`alg` 只认允许清单（默认 RS256 / PS256 / ES256，`OIDC_ID_TOKEN_ALGS` 只能缩小；`none` 与 `HS*` 永远不行），带 `crit` 头拒；声明核对 `iss`、`aud`（要含 `client_id`；多个受众必须带 `azp` 且等于它）、`exp`、`iat` / `nbf`（60 秒时钟偏差）、`nonce`、`sub`。
+- **失败即拦（fail closed）**：拿不到 JWKS、验签不过、令牌端点失败、userinfo 返回的 `sub` 与 ID Token 对不上，一律不让登录。对外只回「企业登录暂时不可用，请联系管理员。」（HTTP 503、错误码 `oidc_unavailable`、带追踪号）；具体原因只进服务端日志（原因类别 + 追踪号，不写令牌、断言与邮箱）。登录发起前就解析端点与 JWKS：配置不齐在发起这一步就拦下，不让使用者走完企业登录才被打回。
+- **只允许 https**：发现文档、授权、令牌、JWKS、userinfo 每一个地址都只允许 https；本机回环地址上的 http 只在非生产环境放行（用例里的假提供方监听 `127.0.0.1`）。
+- **邮箱归属**：只有企业那边确认已验证的邮箱（`email_verified` 为 true，或运维显式打开 `OIDC_TRUST_EMAIL=true`）才能用来关联已有账号——没有例外开关。没验证的邮箱要新建账号，必须同时打开 `OIDC_AUTO_PROVISION` 与 `OIDC_ALLOW_UNVERIFIED_EMAIL_PROVISION`；这时同邮箱已经有账号的不建，建出来的账号不标成「邮箱已验证」。ID Token 里缺 `email` 或 `email_verified` 时用访问令牌去 userinfo 取（返回的 `sub` 必须与 ID Token 的一致）；取不到只是拿不到邮箱，不放过任何断言。拒绝的几句话（邮箱没有通过验证、没有返回可用的邮箱地址、尚未注册）对「有账号但没关联」与「没有账号」回得一样，不透露这个邮箱有没有注册。
+- 就绪检查：`GET /api/auth/oidc/status` 回 `ready` 与原因类别 `readyReason`（`not_configured` / `config_invalid` / `insecure_endpoint` / `keys_unavailable`），不回任何地址与密钥；登录页按钮按 `ready` 显隐还没有接，目前按钮只看三项凭据是否配齐。登录与回调两个接口各有限流（每分钟 60 次，按来源 IP）。
+- 身份对应本地账号：先按 `users.oidc_subject`（存值格式 `${iss}|${sub}`，`iss` 去尾斜杠——这次没改，已有的绑定照常可用）精确命中，其次只有已验证的邮箱才按邮箱关联并补绑（审计记「更新」）；自动建号由用户集合的钩子记「新建」。账号被停用时拒绝并记审计 `login_blocked`。
 
 ## 开放 API 密钥 {#api-keys}
 

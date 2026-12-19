@@ -2,9 +2,13 @@ import { describe, expect, it } from 'vitest'
 
 import {
   buildOidcAuthorizeUrl,
+  clearOidcStateCookieHeader,
+  clearOidcConsumedStates,
+  consumeOidcState,
   createPkcePair,
   getOidcConfig,
-  parseAndValidateIdTokenClaims,
+  oidcStateCookieHeader,
+  resolveAllowedIdTokenAlgs,
   signOidcState,
   verifyOidcState,
 } from '@/lib/security/oidc'
@@ -54,7 +58,7 @@ describe('N8-03 单元测试：TOTP 2FA 与 OIDC/SSO 安全原语', () => {
     expect(second.matched).toBe(false)
   })
 
-  it('OIDC：PKCE S256、签名 state 防篡改/过期与 ID Token 声明校验', () => {
+  it('OIDC：PKCE S256、签名 state 防篡改/过期、state 用过即清与配置解析', () => {
     const cfg = getOidcConfig({
       OIDC_ISSUER_URL: 'https://sso.example.com',
       OIDC_CLIENT_ID: 'autobom-web',
@@ -63,6 +67,17 @@ describe('N8-03 单元测试：TOTP 2FA 与 OIDC/SSO 安全原语', () => {
     })
     expect(cfg.enabled).toBe(true)
     expect(cfg.redirectUri).toBe('https://bom.example.com/api/auth/oidc/callback')
+    // 2026-12-19 起的默认配置：验签算法允许清单、令牌端点用 Basic、邮箱归属按最严处理
+    expect(cfg.idTokenAlgs).toEqual(['RS256', 'PS256', 'ES256'])
+    expect(cfg.tokenAuthMethod).toBe('basic')
+    expect(cfg.trustEmail).toBe(false)
+    expect(cfg.allowUnverifiedEmailProvision).toBe(false)
+    expect(cfg.jwksUri).toBe('')
+
+    // OIDC_ID_TOKEN_ALGS 只能缩小不能放开：HS256 与 none 永远进不了清单
+    expect(resolveAllowedIdTokenAlgs('ES256,HS256')).toEqual(['ES256'])
+    expect(resolveAllowedIdTokenAlgs('none')).toEqual([])
+    expect(resolveAllowedIdTokenAlgs('rs256, ps256')).toEqual(['RS256', 'PS256'])
 
     const pkce = createPkcePair()
     const authUrl = buildOidcAuthorizeUrl(cfg, { state: 'st1', nonce: 'nc1', codeChallenge: pkce.codeChallenge })
@@ -75,21 +90,17 @@ describe('N8-03 单元测试：TOTP 2FA 与 OIDC/SSO 安全原语', () => {
     expect(verifyOidcState(signed, 'wrong-secret', nowSec)).toBeNull()
     expect(verifyOidcState(signed, 'app-secret', nowSec + 600)).toBeNull()
 
-    // 构造模拟 JWT ID Token 载荷核对声明验证
-    const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url')
-    const body = Buffer.from(
-      JSON.stringify({ iss: 'https://sso.example.com', aud: 'autobom-web', sub: 'u-42', email: 'SSO@Example.com', nonce: 'nc1', exp: nowSec + 300 }),
-    ).toString('base64url')
-    const idToken = `${header}.${body}.sig`
+    // state 用过即清：Cookie 之外进程内再记一层，同一个签名 state 第二次消费要被拒（重放）
+    clearOidcConsumedStates()
+    expect(consumeOidcState(signed)).toBe(true)
+    expect(consumeOidcState(signed)).toBe(false)
+    clearOidcConsumedStates()
 
-    const claims = parseAndValidateIdTokenClaims(idToken, { issuerUrl: cfg.issuerUrl, clientId: cfg.clientId, nonce: 'nc1', nowSec })
-    expect(claims).toMatchObject({ sub: 'u-42', email: 'sso@example.com', subjectKey: 'https://sso.example.com|u-42' })
-
-    expect(() =>
-      parseAndValidateIdTokenClaims(idToken, { issuerUrl: cfg.issuerUrl, clientId: cfg.clientId, nonce: 'bad-nonce', nowSec }),
-    ).toThrow()
-    expect(() =>
-      parseAndValidateIdTokenClaims(idToken, { issuerUrl: cfg.issuerUrl, clientId: cfg.clientId, nonce: 'nc1', nowSec: nowSec + 600 }),
-    ).toThrow()
+    // state Cookie 的属性与 payload-token 同一套：HttpOnly、SameSite=Lax、生产加 Secure、Path 限定到 OIDC 路由
+    expect(oidcStateCookieHeader('v1', false)).toContain('HttpOnly; SameSite=Lax')
+    expect(oidcStateCookieHeader('v1', false)).toContain(`Path=/api/auth/oidc`)
+    expect(oidcStateCookieHeader('v1', true)).toContain('; Secure')
+    expect(clearOidcStateCookieHeader(true)).toContain('Max-Age=0')
+    expect(clearOidcStateCookieHeader(true)).toContain(`Path=/api/auth/oidc`)
   })
 })

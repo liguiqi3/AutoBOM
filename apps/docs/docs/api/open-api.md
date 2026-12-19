@@ -352,7 +352,7 @@ Excel 导入与两条异步转化接口都是「受理 → 后台跑 → 取结�
 | `odoo_json` | JSON：`odoo.mrp.bom.v1` 载荷——清单头、`products_to_upsert[]`（要新建或更新的产品）与 `bom_line_ids[]`（清单行） | 写进 Odoo 的 `mrp.bom` |
 | `odoo_csv` | CSV 文件（UTF-8 带 BOM，Odoo 可直接导入） | 手工导入 Odoo |
 
-`json` 的每一行：输入字段、`externalLineId`（上传时给了才有）、`matched`、`materialCode`、`normalizedName`、`manufacturer`、`resolvedManufacturerPN`、`resolvedPackage`、`category`、`lifecycleStatus`、`score`、`confidence`、`unmatchedReason`。行的结论优先取人工确认（确认候选、手工绑定），其次取最近一次匹配的首选候选；`score` 不低于 90 是 `high`、不低于 75 是 `medium`，否则 `low`。
+`json` 的每一行：输入字段、`externalLineId`（上传时给了才有）、`matched`、`materialCode`、`normalizedName`、`manufacturer`、`resolvedManufacturerPN`、`resolvedPackage`、`category`、`lifecycleStatus`、`score`、`confidence`、`unmatchedReason`。行的结论优先取人工确认（确认候选、手工绑定），其次取最近一次匹配的首选候选；`score` 不低于 90 是 `high`、不低于 75 是 `medium`，否则 `low`。`materialCode` 是物料库的 AB 编号（`AB` 加数字，2026-12-19 起）。
 
 ## 换版对比与取舍 {#compare}
 
@@ -424,6 +424,8 @@ Excel 导入与两条异步转化接口都是「受理 → 后台跑 → 取结�
 ### `GET /materials`：检索物料 {#list-materials}
 
 查询参数：`q`（对物料编码、标准化名称、制造商料号、品牌做包含匹配）、`category`（精确）、`page`（默认 1）、`limit`（默认 20，最大 100），按物料编码排序。每项：`id`、`materialCode`、`normalizedName`、`category`、`manufacturer`、`manufacturerPN`、`defaultPackage`、`lifecycleStatus`、`isActive`。
+
+这里的 `materialCode` 与[批量匹配推荐](#match-materials)候选里的 `materialCode` 都是物料库的 AB 编号（`AB` 加数字，2026-12-19 起）；换号之前的原编号是物料记录的内部字段（`legacyCode`），不出现在开放接口的返回里。
 
 ### `POST /materials/match`：批量匹配推荐 {#match-materials}
 

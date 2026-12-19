@@ -4,8 +4,8 @@
 //   纯函数（fiction / parameters / materials / truthTable / boms / manifest / selfCheck）不碰文件系统与数据库，用例在 vitest.fast.config.mts 里跑；
 //   workbooks 与 build 依赖 ExcelJS 与 JSZip，只有生成脚本与核对提交文件的用例用，不从这里导出。
 // 示例包不参与任何业务规则：应用读的是生成好的工作簿，与读用户上传的文件走同一条路
-export { buildMaterialCatalog, FICTION_CUSTOMERS, FICTION_MANUFACTURERS } from './fiction'
-export type { MaterialSpec } from './fiction'
+export { buildMaterialCatalog, codeSegmentOfCategory, FICTION_CUSTOMERS, FICTION_MANUFACTURERS, SAMPLE_CODE_SEGMENTS, SAMPLE_CODE_SEGMENT_SIZE, sampleCode } from './fiction'
+export type { MaterialSpec, SampleCodeSegment } from './fiction'
 export { analyzeRow, covers, materialParameters, PARAMETER_KEYS, parameterStage, TEMPERATURE_PATTERNS, valuesOfHints } from './parameters'
 export type { ParameterKey, ParameterStage, ParameterValues, RowTextInput } from './parameters'
 export { buildMaterialRow, buildMaterialRows, MATERIAL_HEADERS, storedParameters } from './materials'

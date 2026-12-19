@@ -16,7 +16,7 @@ sidebar_position: 5.5
 { "success": true, "docs": [{ "id": "…", "materialCode": "…", "normalizedName": "…", "manufacturerPN": "…", "category": "…", "categoryNode": "…", "manufacturer": "…", "manufacturerRef": "…", "defaultPackage": "…", "lifecycleStatus": "active", "isActive": true }] }
 ```
 
-按物料编码、标准化名称、制造商料号做包含匹配（不分大小写），按物料编码排序。除了编码、名称、料号，每条另带回主档上的分类、所属类目、制造商、制造商主数据、默认封装、生命周期、是否有效（两个关联给记录 ID，没有时是空串），选中之后「修改申请」的表单按当前值预填，不用再取一次。要分页或按类目筛选时用开放 API 的 `GET /api/v1/materials`（见[开放 API 使用规范](/api/open-api#list-materials)）或 Payload REST 的 `materials` 集合（见 [Payload REST](/api/payload-rest)）。
+按物料编码、标准化名称、制造商料号做包含匹配（不分大小写），按物料编码排序。除了编码、名称、料号，每条另带回主档上的分类、所属类目、制造商、制造商主数据、默认封装、生命周期、是否有效（两个关联给记录 ID，没有时是空串），选中之后「修改申请」的表单按当前值预填，不用再取一次。返回里的 `materialCode` 是物料库的 AB 编号（`AB` 加数字，2026-12-19 起）；换号之前的原编号是物料记录的内部字段 `legacyCode`，不在返回里。要分页或按类目筛选时用开放 API 的 `GET /api/v1/materials`（见[开放 API 使用规范](/api/open-api#list-materials)）或 Payload REST 的 `materials` 集合（见 [Payload REST](/api/payload-rest)）。
 
 ## 数据质量报告 {#quality}
 

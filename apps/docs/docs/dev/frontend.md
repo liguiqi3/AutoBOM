@@ -211,7 +211,7 @@ Payload 后台里的表单校验写在集合钩子里，后台表单与接口共
 
 ## 国际化 {#i18n}
 
-前端的位置：词典在 `src/i18n/dictionaries.ts`（一个文件里六个语言块，3,685 个带命名空间的键）；服务端取词 `getT()`、请求路由取语言 `localeOfRequest()` 在 `src/i18n/server.ts`，客户端 `useT()` / `useLocale()` 在 `src/i18n/I18nProvider.tsx`。语言由两个 Cookie 决定：`autobom-locale`（工作台）与 `payload-lng`（Payload 后台）——工作台的语言切换器把两个都写成同一个值，后台里切换只写后者，取词以它为准，所以前台与后台始终同一种语言。后台的自定义组件用 `components/admin/useAdminLocale.ts` 取语言，要复用依赖 `I18nProvider` 的工作台组件时外面套 `AppLocaleProvider`。
+前端的位置：词典在 `src/i18n/dictionaries.ts`（一个文件里六个语言块，3,687 个带命名空间的键）；服务端取词 `getT()`、请求路由取语言 `localeOfRequest()` 在 `src/i18n/server.ts`，客户端 `useT()` / `useLocale()` 在 `src/i18n/I18nProvider.tsx`。语言由两个 Cookie 决定：`autobom-locale`（工作台）与 `payload-lng`（Payload 后台）——工作台的语言切换器把两个都写成同一个值，后台里切换只写后者，取词以它为准，所以前台与后台始终同一种语言。后台的自定义组件用 `components/admin/useAdminLocale.ts` 取语言，要复用依赖 `I18nProvider` 的工作台组件时外面套 `AppLocaleProvider`。
 
 写死中文会被守护查出来：`src/i18n/wiredText.test.ts` 按文件清单（现在 51 个）检查注释之外不出现汉字；`dictionaryKeys.test.ts` 查词典的键齐全、占位符一致、英文与法、德、韩的取值不夹汉字；`enumKeys.test.ts` 查按取值拼出来的键。新增文案的六语步骤、取词用法表与还没接全的地方都写在[国际化](/dev/i18n)里，本页不重复。
 
@@ -241,7 +241,7 @@ Payload 后台里的表单校验写在集合钩子里，后台表单与接口共
 分两层，跑法与分层原则见[开发约定与测试](/dev/conventions)：
 
 - **单元（Vitest）**：纯函数与源码扫描类守护都在 `src/**/*.test.ts`，`pnpm --dir apps/web verify:fixtures` 用 `vitest.fast.config.mts` 跑（jsdom，不依赖数据库与 Redis），词典完整性、`wiredText` 清单、环境变量命名这些前端守护都在这一层。
-- **端到端（Playwright）**：`tests/e2e/` 下 60 个用例文件，Chromium 单进程串行（用例共用同一个种子账号）。应用按生产模式起（CI 里是 `next start` 加 Worker）；断言具体文案的用例先显式设语言 Cookie——`i18n-six.e2e.spec.ts` 的 `setLanguage` 同时写 `autobom-locale` 与 `payload-lng`——因为语言是 Cookie 驱动的，不设就按中文。
+- **端到端（Playwright）**：`tests/e2e/` 下 61 个用例文件，Chromium 单进程串行（用例共用同一个种子账号）。应用按生产模式起（CI 里是 `next start` 加 Worker）；断言具体文案的用例先显式设语言 Cookie——`i18n-six.e2e.spec.ts` 的 `setLanguage` 同时写 `autobom-locale` 与 `payload-lng`——因为语言是 Cookie 驱动的，不设就按中文。
 - **英文界面走查**：`tests/helpers/englishChrome.ts` 采集可见元素的文字（含占位符、悬停提示、下拉选项），断言没有汉字、也没有没替换的 `{占位符}`；四类配置的用例（导入配置、匹配方案、转化方案、导出模板）与运维台上按追踪号查接口错误的用例用了它。选择器默认限定在 `main` 里；Payload 后台的页面没有 `main` 元素，后台上的走查传 `within: ''`、选择器自己写全。
 
 改了页面或路由之后的最小验证（哪层改了跑哪层、总是跑 `pnpm typecheck`）见[开发约定与测试](/dev/conventions)的「提交前的最小验证」。

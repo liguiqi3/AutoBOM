@@ -352,7 +352,7 @@ The query parameter `format`:
 | `odoo_json` | JSON: an `odoo.mrp.bom.v1` payload — the BOM header, `products_to_upsert[]` (products to create or update) and `bom_line_ids[]` (the lines) | Writing into an Odoo `mrp.bom` |
 | `odoo_csv` | A CSV file (UTF-8 with BOM, importable into Odoo) | Importing into Odoo by hand |
 
-Each `json` line: the input fields, `externalLineId` (only when it was given), `matched`, `materialCode`, `normalizedName`, `manufacturer`, `resolvedManufacturerPN`, `resolvedPackage`, `category`, `lifecycleStatus`, `score`, `confidence`, `unmatchedReason`. A row's decision takes the manual review first (confirmed candidate, manual binding), otherwise the top candidate of the latest matching run; `score` 90 and above is `high`, 75 and above `medium`, else `low`.
+Each `json` line: the input fields, `externalLineId` (only when it was given), `matched`, `materialCode`, `normalizedName`, `manufacturer`, `resolvedManufacturerPN`, `resolvedPackage`, `category`, `lifecycleStatus`, `score`, `confidence`, `unmatchedReason`. A row's decision takes the manual review first (confirmed candidate, manual binding), otherwise the top candidate of the latest matching run; `score` 90 and above is `high`, 75 and above `medium`, else `low`. `materialCode` is the AB code of the material library (`AB` followed by digits, since 2026-12-19).
 
 ## Version compare and decisions {#compare}
 
@@ -424,6 +424,8 @@ No request body. Succeeds only once every row that needs a decision is decided; 
 ### `GET /materials`: search materials {#list-materials}
 
 Query parameters: `q` (contains, on material code, normalized name, manufacturer PN and brand), `category` (exact), `page` (default 1), `limit` (default 20, at most 100), sorted by material code. Each item: `id`, `materialCode`, `normalizedName`, `category`, `manufacturer`, `manufacturerPN`, `defaultPackage`, `lifecycleStatus`, `isActive`.
+
+The `materialCode` here and in the candidates of [batch matching](#match-materials) is the AB code of the material library (`AB` followed by digits, since 2026-12-19); the code from before the conversion is the internal field of the material record (`legacyCode`) and does not appear in the responses of the open API.
 
 ### `POST /materials/match`: batch matching {#match-materials}
 

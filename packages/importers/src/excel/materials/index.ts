@@ -1,5 +1,7 @@
 import path from 'path'
 
+import { abMaterialCodeOf } from '@autobom/core'
+
 import { firstText, summarizeRecords } from '../../shared/normalizers'
 import { readWorkbook, worksheetToRecords } from '../../shared/excel'
 import { getFileExtension, isSupportedWorkbookExtension } from '../../shared/workbookSupport'
@@ -20,7 +22,12 @@ export const parse = async (filePath: string): Promise<ParsedRecord[]> => {
 
 export const normalize = (records: ParsedRecord[]): NormalizedRecord<MaterialNormalizedRow>[] =>
   records.map((record) => {
-    const materialCode = firstText(record.raw, ['物料编号', '物料编码', 'MaterialCode']) ?? ''
+    // 物料库对外只用 AB 编号（清单第 194 节）：工作簿的「物料编号 / 物料编码 / MaterialCode」原文留在
+    // sourceMaterialCode，materialCode 换成 AB 编号（规则见 @autobom/core 的 abMaterialCodeOf）。
+    // 纯数字与已是 AB 编号的原文换得出；其它原文规则给不出，导入器是纯函数、查不了库，materialCode 留空，
+    // 由 validate 按下面同一条「缺少物料编码」拦下（能查库的快速导入路径会对这种行分配 AB9 顺序号）
+    const sourceMaterialCode = firstText(record.raw, ['物料编号', '物料编码', 'MaterialCode']) ?? ''
+    const materialCode = (sourceMaterialCode && abMaterialCodeOf(sourceMaterialCode)) || ''
     const normalizedName = firstText(record.raw, ['物料名称(第二页)', '物料名称', '标准名称', 'MaterialName']) ?? ''
     const manufacturerPN = firstText(record.raw, ['制造商零件编号', '厂商PN列', '制造商PN', 'MPN'])
 
@@ -28,6 +35,7 @@ export const normalize = (records: ParsedRecord[]): NormalizedRecord<MaterialNor
       ...record,
       normalized: {
         materialCode,
+        sourceMaterialCode: sourceMaterialCode || undefined,
         normalizedName,
         category: firstText(record.raw, ['物料组(第三页)', '类别识别结果', '类别', 'Category']),
         manufacturer: firstText(record.raw, ['制造厂名称(第二页)', '制造厂名称', 'Manufacturer']),
@@ -36,7 +44,8 @@ export const normalize = (records: ParsedRecord[]): NormalizedRecord<MaterialNor
         lifecycleStatus: firstText(record.raw, ['生命周期阶段', 'Lifecycle']) ?? 'unknown',
         rawParameters: record.raw,
       },
-      dedupeKey: materialCode || manufacturerPN || `row:${record.rowNo}`,
+      // 去重仍按工作簿原文：两行原文相同才是同一只物料
+      dedupeKey: sourceMaterialCode || manufacturerPN || `row:${record.rowNo}`,
       validationErrors: [],
     }
   })

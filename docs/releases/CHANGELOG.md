@@ -1,3 +1,192 @@
+# [2.23.0](https://github.com/liguiqi3/AutoBOM/compare/v2.22.1...v2.23.0) (2026-12-19)
+
+
+### 缺陷修复
+
+* 没有「BOM：导出」权限的账号不再显示「显示内部列」勾选框
+
+清单第 194 节端到端核对时发现：勾选框与导出按钮一样对无「bom.export」权限点的账号也渲染（按钮是既有行为），
+只读审计员能勾、点了导出接口才 403。页面把 can(user, 'bom.export') 算好的 canExport 传进 BOM 详情工作台，
+勾选框按它条件渲染——与导出接口的 403 同一个口径；导出按钮的可见性不在这一轮改动里。
+
+* 企业单点登录强制验签 ID Token 并按邮箱验证状态把关账号关联
+
+行为变化（配了企业登录的库升级后要注意）：
+- ID Token 一律验签（默认 RS256/PS256/ES256，OIDC_ID_TOKEN_ALGS 只能缩小；
+  none 与 HS* 一律拒；有 crit 头就拒）。JWKS 从发现文档或 OIDC_JWKS_URI 取，
+  按 kid 索引、缓存 15 分钟（尊重 Cache-Control，下限 5 分钟、上限 1 小时），
+  遇到不认识的 kid 重取一次；带私有成分的 JWK 不用。
+- 拿不到 JWKS、验签不过、声明不对一律不让登录：对外回 503
+  「企业登录暂时不可用，请联系管理员」（code=oidc_unavailable）与追踪号，
+  原因类别（不含令牌与邮箱）进服务端日志。只配了 OIDC_ISSUER_URL 而 IdP
+  没有发现文档、也没配 OIDC_JWKS_URI 的部署会登不上：补配 OIDC_JWKS_URI
+  或让发现文档可用即可恢复。
+- 发现文档：取 <issuer>/.well-known/openid-configuration（超时 5 秒），
+  核对 issuer、进程内缓存 1 小时（clearOidcDiscoveryCache 可清）；
+  环境变量显式端点优先；所有端点只允许 https（本机回环的 http 只在
+  非生产或用例里、以显式参数放行）。
+- 邮箱归属：只有 email_verified=true（或 OIDC_TRUST_EMAIL=true）的邮箱才能
+  按邮箱关联已有账号；未验证的邮箱要建号需同时打开 OIDC_AUTO_PROVISION 与
+  OIDC_ALLOW_UNVERIFIED_EMAIL_PROVISION。拒绝文案对「有账号但没关联」与
+  「没有账号」一致，不透露邮箱有没有注册过。
+- userinfo：ID Token 缺 email/email_verified 时用访问令牌补取（超时 5 秒；
+  sub 与 ID Token 不一致一律拒）。
+- state Cookie 用过即清：回调每条响应都删 Cookie，Path 限定到
+  /api/auth/oidc，属性与 payload-token 同一套（HttpOnly、SameSite=Lax、
+  生产加 Secure）；进程内再记一层已消费，重放一律拒。
+- 令牌端点客户端认证默认 client_secret_basic（HTTP Basic），
+  OIDC_TOKEN_AUTH_METHOD=post 换成 client_secret_post。
+- 发起与回调两个路由套用认证接口同一套限流（AUTH_RATE_LIMITS 新增
+  oidc-login / oidc-callback，各每分钟 60 次，文案六语言）。
+- GET /api/auth/oidc/status 新增 ready 与 readyReason（not_configured /
+  config_invalid / insecure_endpoint / keys_unavailable），不回任何地址与
+  密钥；登录页（LoginForm.tsx 本轮未动）以后凭 ready 决定按钮显隐。
+- completeOidcLogin 入参整理为 { provider: 'oidc', subject, email,
+  emailVerified, name? }；补绑 oidc_subject 时记一条「更新」审计（建号的
+  审计由用户集合钩子的「创建」承担）。
+
+* 企业登录回调的三处收尾——签名对了才记已消费、令牌端点加超时、未验证邮箱建号不标已验证
+
+主流程通读协议层加固的代码之后补的三处：
+
+- 回调先核 state Cookie 的签名与 state 参数，都对了才把它记成「已消费」。原先先记后核，伪造的 Cookie 也占已消费的名额（有上限），名单满了会把刚用过的真 state 挤出去。接口限流已经挡住了大规模刷，这一处是再加一道。
+- 换令牌的请求加 10 秒超时（发现文档、JWKS、userinfo 都有，只有它没有）。
+- 显式打开「未验证的邮箱也允许建号」时：同邮箱已经有账号的不去建（原先会撞唯一约束、按意外错误回 500），回与「邮箱没有通过验证」同一句；建出来的账号不标成「邮箱已验证」，免得别人用这个邮箱走「找回密码」拿到账号。其余失败（账号被停用等）的回调响应也带上清 Cookie 的头。
+
+协议层与路由的单元用例 71 条通过；类型检查 0 错误。
+
+* 深色模式下原生下拉弹出的选项列表看得清
+
+页头语言切换（官网与工作台共用的 LanguageSwitcher）是原生 <select>：深色主题下展开的选项列表由浏览器画成白色弹出面，文字却是继承来的浅色，看不清。两处最小修复，都写在全局样式表 styles.css：
+
+- html[data-theme='light'] / html[data-theme='dark'] 显式声明 color-scheme：弹出的原生控件（下拉列表、滚动条）跟主题走，亮色不再跟随系统设置（系统深色时浏览器会把浅色页面的弹出控件画成深色）；
+- option 补上 background 与 color（与 select 同一套主题变量）：部分浏览器不给时弹出列表保持白底。
+
+同一写法对筛选条件、表单里的其它原生下拉一并生效。LanguageSwitcher 不需要改。深色块的 --surface/--text 与工作台 tokens 深色块已有的 color-scheme: dark 核对过，两份 tokens.css 不需要动；官网 tokens 只定 --site-*，公共页面的 --surface/--text 由 site/auth 布局同时引入的 styles.css 提供。
+
+守护用例 nativeSelectTheme.test.ts 盯住：主题对应的 color-scheme 两条规则、option 声明块的背景与文字色、工作台 tokens 深色块的 --surface/--text、官网 tokens 深色块与 site/auth 布局对两份样式表的引入。
+
+* 物料导入的顺序号正则与咨询锁，合并后查出来的四处
+
+合并各路之后在主工作区跑窄验证与迁移演练，查出四处单测替身盖住的问题：
+
+1. 筛顺序号的 SQL 正则写成 `^AB9[0-9]{9}$`，比真实的顺序号少一位，库里一条也对不上：
+   起点每次都退回基准，之后导入带字母编号的新物料会与库里已有的顺序号撞上、被打回暂存。
+   导入与迁移两处都有。形状收进核心包的 `AB_MATERIAL_CODE_SEQUENTIAL_PATTERN`，
+   SQL 里用它的 source；迁移的起点另外把这次换算出来、落进顺序号区间的编号也算作「已有」。
+2. 物料库导入的会话级咨询锁把文字键直接当参数传给 `pg_advisory_lock`，数据库只收整数，
+   执行时才报 22P02（迁移演练里重跑 seed:demo 时撞到）。Worker 与命令行两个入口改走同一对
+   `lockMaterialImport` / `unlockMaterialImport`（类号 + 键的哈希，与 lib/db/advisoryLock 同一写法）。
+3. `assignMaterialCodes` 的单测把替身写成了函数本身（真实连接的 query 是方法），主工作区里九条全红；
+   真值表「期望物料」的分批用例少了按原物料编码查询的两批。
+4. 集成用例 `materialLegacyCode` 断言写死了 `AB90000000000`（迁移之后的库里这个号已被存量物料占用），
+   收尾按 `AB90000000%` 前缀清理会连迁移换出来的存量物料一起删：改成带本用例标记的原编号与编号、
+   顺序号按「库里已有的最大顺序号的下一个」断言，收尾只按标记与本用例记下的 ID。
+
+补的用例：核心包形状常量；原物料编码解析到物料、对应不止一只、两种写法都试过；
+之后再导入一份带新字母编号的文件时新行分到下一个顺序号；两个导入入口里不许再出现单参数的咨询锁。
+
+
+
+### 新功能
+
+* 传统 30 列导出的内部列默认隐藏
+
+清单第 194 节（需求 R1 的另一半）：维护人框选的「自用列」（客户名、标准化性能参数、厂商PN列、物料编号、物料名称(第二页)、品牌/规格）在导出的 Excel 里默认写成隐藏列——数据还在文件里，接文件的人可以取消隐藏，再带 outlineLevel 让 Excel 能一键展开；不是删除。
+
+- exportLabels.ts 定义 LEGACY_INTERNAL_COLUMNS（内部列的定义只在这一处）
+- 传统 30 列导出默认隐藏这六列；showInternalColumns: true 时不隐藏
+- 导出路由的请求体加可选布尔 showInternalColumns（zod 校验，默认 false），导出任务的数据与审计里记下这次的选择
+- Worker 把参数传给导出服务；按层导出走同一个任务，同样受它控制
+
+验证：pnpm typecheck 通过；新增路由单元用例（不连库，替身队列）4 条全过。
+
+* 导出面板加「显示内部列」勾选框
+
+清单第 194 节：BOM 详情页的导出面板在导出语言旁边多一个勾选框（默认不勾）。勾上时导出请求带
+showInternalColumns: true——传统 30 列的六个内部列照常显示；不勾时请求体不带这个参数，服务端按默认隐藏处理。
+整份导出与按层导出（文件生成好后直接下载的那一条路）都用同一个勾选框；文字用词典键 bom.exportShowInternal。
+
+* 导出模板列的「隐藏此列」开关
+
+清单第 194 节：模板的列配置多一个布尔 hidden（zod 校验、TS 类型与集合里存的 sheets JSON 都收）；
+引擎写出时按它把列写成 Excel 隐藏列（带 outlineLevel，可一键展开），数据照常写进文件。
+
+- 老模板没写 hidden 时按「数据源是内部的就隐藏」理解（引擎里的默认值，不迁移已存的模板数据）。
+  内部数据源的清单 INTERNAL_EXPORT_SOURCES 定义在 exportTemplateSchema.ts——那里零 Node / Payload 依赖，
+  浏览器端的设计器也要用它；exportLabels.ts 把它再导出，服务端照常从那里取，定义只有一份
+- 三套预置逐个核过：ERP 交付表的物料编号 / 物料名称两列、「标准 30 列 + 交付简表」的客户名 / 物料编号 / 物料名称三列
+  是内部数据源，从预置建模板（presetTemplate）时默认 hidden = true；研发候选对比页的编码 / 名称两列
+  取的是 candidate.* 数据源，不在内部数据源清单里，不默认隐藏——预置文件里都有注释写明
+- 设计器每列多一个「隐藏此列」开关（et.col.hidden，六种语言一起入典）；新增列时按数据源默认勾选，
+  换数据源跟着内部数据源的默认走（自己勾过的不动）；导出面板「显示内部列」的 bom.exportShowInternal 同笔入典
+
+* 仍然认原编号的入口与 legacyCode 不出接口
+
+- 真值表「期望物料」先按 materialCode 找，找不到再按 legacyCode（原编号有一对重复时按歧义处理，报错文案不变）；
+  人工绑定传 materialCode 时同样认新编号与原编号，对上不止一只时报 422 让调用方改用 materialId
+- 价格数据导入按新编号与原编号两种写法找物料，价格条目上的 materialCode 记新的 AB 编号（物料没对上时保留原文）
+- 物料检索给有 data.maintain 的账号加 legacyCode 匹配分支，返回精简字段不含原编号；
+  开放接口 GET /api/v1/materials 显式 select 对外字段，legacyCode 不出接口
+
+* 示例数据包的物料编号改成 AB + 11 位顺序号
+
+按验收清单第 194 节：示例物料库不再用「RES-0603-1002F」这类旧写法的物料编号，
+统一改成 AB + 11 位顺序号（与真实物料库迁移后的编号形状一致），按类别分段、
+每段 10000 个号、段内从 1 起连续编号、段与段不重叠：电阻 000001 起、电容 010001 起、
+电感（叠层＋功率）020001 起、磁珠 030001 起、分立式 040001 起、集成电路 050001 起、
+晶振 060001 起、连接器 070001 起、保险丝 080001 起、开关 090001 起、蜂鸣器 100001 起
+（分段表 SAMPLE_CODE_SEGMENTS 与取码函数 sampleCode 在 fiction.ts，注释里写明）。
+
+制造商 PN 的命名不动（NVR-、KPC- 这些是制造商的料号）；示例 BOM 的料号列与客户料号
+两套编号本来就不含物料编码，也不动。findCapacitor 原来用 code 尾段认电压，改成按描述
+（含容量与电压）加封装取料；自检与预期结果不依赖编号形状，不用改。
+
+用例新增一条：编号都匹配 ^AB\d{11}$、每只落在所属类别的段里、段内从 1 起连续、
+11 段都有物料在用、工作簿物料行与目录一致。
+
+* 物料编码的 AB 格式规则与导入器换码
+
+- @autobom/core 新增 materials/codes：abMaterialCodeOf（纯数字补零到 11 位、已是 AB 编号原样大写、其余返回 null）、
+  sequentialAbMaterialCode（AB9 顺序号）、isAbMaterialCode 与 AB_MATERIAL_CODE_PATTERN，从包入口导出；
+  注释写清「恰好 11 位、以 9 开头的纯数字原编号与顺序号区间重合」，由调用方写入前核对唯一性兜底
+- 导入器包 normalize 把工作簿的物料编号换成 AB 编号，原文留在新的 normalized.sourceMaterialCode，
+  dedupeKey 仍按原文，「缺少物料编码」的校验口径不变；package.json 声明对 @autobom/core 的 workspace 依赖
+- 两包的单元用例覆盖补零、超长、大小写、空白、带字母、顺序号形状与映射唯一性
+
+* 物料编码的存量数据修正迁移
+
+- materials 加 legacy_code 列与索引，并把存量修正：material_code 已是 AB 编号的行不动；纯数字按规则补零；
+  其它形状按 library_order（空值在后）、id 分配 AB9 顺序号（起点取库里最大 AB9 的下一个），原编号全部写进 legacy_code
+- 修正后如有两行落到同一个 material_code（唯一约束），打印全部撞号的行并让迁移失败（整体回滚，不留半截状态）；
+  down 把 legacy_code 非空行的 material_code 改回原编号再删列（还原时若原编号重复，唯一约束会让 down 失败，留给人工）
+- 规则算法是 @autobom/core 的冻结副本（迁移一经发布不随应用代码演进，与 material_parameter_package_key 同一做法）
+
+* 物料库快速导入换 AB 编号并写 legacy_code
+
+- 工作簿原编号留在 legacy_code（原文本身是 AB 编号时写 null，upsert 用 coalesce 保住库里已有的原编号），
+  material_code 按规则换出；带字母等规则给不出的行在事务内分配 AB9 顺序号，起点取库里最大 AB9 的下一个，
+  重复导入按 legacy_code 认领既有顺序号（幂等，不产生新行）
+- 写入前核对 material_code 唯一性：同一文件里两条原编号换出同一个 AB 编号（只差前导零）、或库里已有行
+  与本行不是同一只物料（含顺序号撞上 9 开头原编号的情形）时，行进暂存并写明原因，不悄悄覆盖
+- 整个导入取会话级咨询锁（与价格数据导入同一做法），CLI 与 Web Worker 同一把
+- 暂存的原始与归一化载荷保留原编号；单元用例覆盖顺序号起点、认领、两种撞号与幂等
+
+* materials 集合的 legacyCode 字段与字段级读取权限
+
+- materials 加 legacyCode（varchar 语义的 text，带索引不设唯一——真实库里有一对重复原编号），
+  叫法「原物料编码 / Legacy material code」，日、法、德、韩四种后台叫法一起补
+- 字段级读取权限只给 data.maintain：原编号属于特定企业的编号体系，materialCode（AB 编号）才是对外编码
+- materialCode 字段注释写清是 AB 编号；payload-types 重新生成
+
+* seed:demo 导入示例包之前先给已载入的示例物料换号
+
+示例数据包的物料编号在第 194 节换成了 AB + 11 位分段顺序号。已经载入过旧示例包的库（线上的演示库就是）升级时，旧的示例编号由迁移按规则换成另一组 AB 编号，与示例包现在的编号不一样；这时重跑 seed:demo，导入会按新编号把同一只料再建一遍。
+
+做法：seed:demo 在物料库导入之前先按制造商料号把库里的行与示例包里的行对上，把库里的编号换成示例包现在的编号。只给 seed:demo 载入示例包时用——真实的物料库里同一个料号有多行是常见的，所以两边的料号都必须唯一才换；示例包的编号已经被别的行占用的也不换。全部在一个事务里，逐行带着「编号还是读到的那个」的条件去改，中途对不上就整份回滚；全新库上这一步什么都不改。
+
+判定是纯函数（lib/samples/sampleCodeRealign.ts）：六条单元用例；读写库的那一段在 scripts/lib/sampleCodeRealign.ts，集成用例两条（在开发库的一次性副本上跑过）。反向验证四处都红在断言上：不看编号是否被占用（2 条红）、库里同料号多行也换（1 条红）、编号相同也换（1 条红）、换号不写库（2 条红，集成）。
+
 ## [2.22.1](https://github.com/liguiqi3/AutoBOM/compare/v2.22.0...v2.22.1) (2026-12-18)
 
 

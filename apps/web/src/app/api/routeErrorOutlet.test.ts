@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { localizeApiMessage } from '@/i18n/apiMessages'
 import { type Locale, PAYLOAD_ADMIN_LOCALE_COOKIE } from '@/i18n/config'
-import { OIDC_STATE_COOKIE } from '@/lib/security/oidc'
+import { OIDC_PROVIDER_UNAVAILABLE_MESSAGE, OIDC_STATE_COOKIE, OidcProtocolError } from '@/lib/security/oidc'
 
 import { GET as callback } from '@/app/api/auth/oidc/callback/route'
 import { GET as login } from '@/app/api/auth/oidc/login/route'
@@ -19,6 +19,7 @@ const state = vi.hoisted(() => ({
   buildOpenApiSpec: vi.fn<() => unknown>(),
   getPayloadClient: vi.fn<() => Promise<unknown>>(),
   recordRequestError: vi.fn(async () => 'recorded' as const),
+  fetchOidcDiscovery: vi.fn<() => Promise<unknown>>(),
 }))
 // 健康探测替身：只换掉探测本身，回给没登录的调用方的那一份（publicHealthChecks）用真的
 vi.mock('@/lib/health/checks', async (importOriginal) => ({
@@ -33,16 +34,24 @@ vi.mock('@/lib/security/oidc', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/security/oidc')>()
   return { ...actual, getOidcConfig: vi.fn((env?: Record<string, string | undefined>) => actual.getOidcConfig(env)) }
 })
+// 发现文档一律走替身：这组用例不连任何真实网络；默认取不到（模拟没有发现文档的提供方），
+// 需要的用例自己 mockResolvedValue 一份
+vi.mock('@/lib/security/oidcDiscovery', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/security/oidcDiscovery')>()),
+  fetchOidcDiscovery: state.fetchOidcDiscovery,
+}))
 
 const NOT_CONFIGURED = '未配置企业单点登录（OIDC_ISSUER_URL / OIDC_CLIENT_ID / OIDC_CLIENT_SECRET）。'
 const NOT_ENABLED = '未启用 OIDC 单点登录。'
 const MISSING_PARAMS = 'OIDC 回调缺少 code 或 state 参数。'
 const BAD_STATE = 'OIDC state 校验失败或已过期，请重新发起登录。'
+const UNAVAILABLE = OIDC_PROVIDER_UNAVAILABLE_MESSAGE
 const ENGLISH: Record<string, string> = {
   [NOT_CONFIGURED]: 'Enterprise single sign-on (OIDC) is not configured (OIDC_ISSUER_URL / OIDC_CLIENT_ID / OIDC_CLIENT_SECRET).',
   [NOT_ENABLED]: 'OIDC single sign-on is not enabled.',
   [MISSING_PARAMS]: 'The OIDC callback is missing the code or state parameter.',
   [BAD_STATE]: 'The OIDC state is invalid or has expired. Start the sign-in again.',
+  [UNAVAILABLE]: 'Enterprise single sign-on is temporarily unavailable. Contact an administrator.',
 }
 
 // 驱动的原始报错：里面有内网地址与账号，不能回到调用方
@@ -73,7 +82,12 @@ describe('此前不经统一出口的路由都从统一出口出去', () => {
       delete process.env[key]
     }
     state.recordRequestError.mockClear()
+    // 发现文档默认取不到：模拟没有发现文档的企业提供方；需要的用例自己给一份
+    state.fetchOidcDiscovery.mockImplementation(async () => {
+      throw new OidcProtocolError('discovery_unavailable', '用例里默认没有发现文档')
+    })
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
   })
 
   afterEach(() => {
@@ -146,11 +160,32 @@ describe('此前不经统一出口的路由都从统一出口出去', () => {
     process.env.OIDC_ISSUER_URL = 'https://idp.example.com'
     process.env.OIDC_CLIENT_ID = 'client-1'
     process.env.OIDC_CLIENT_SECRET = 'secret-1'
-    state.getPayloadClient.mockResolvedValueOnce({ secret: 'unit-test-secret' })
+    state.getPayloadClient.mockResolvedValue({ secret: 'unit-test-secret' })
+
+    // 2026-12-19 起发起登录前要解析端点与 JWKS：发现文档取不到、显式的也没配齐时不再跳转，
+    // 回 503「企业登录暂时不可用」（fail closed；六种语言）
+    for (const locale of ['zh', 'en', 'ja', 'fr', 'de', 'ko'] as const) {
+      const blocked = await login(inLocale(locale))
+      expect(blocked.status, locale).toBe(503)
+      const blockedBody = (await blocked.json()) as Record<string, unknown>
+      expect(blockedBody.message, locale).toBe(locale === 'zh' ? UNAVAILABLE : localizeApiMessage(UNAVAILABLE, locale).text)
+      expect(blockedBody.code).toBe('oidc_unavailable')
+      expect(String(blockedBody.requestId)).toMatch(/^[0-9A-F]{12}$/)
+    }
+
+    // 发现文档给得出端点与 JWKS：照旧跳到身份提供方；state Cookie 的 Path 限定到 OIDC 路由
+    state.fetchOidcDiscovery.mockResolvedValueOnce({
+      issuer: 'https://idp.example.com',
+      authorization_endpoint: 'https://idp.example.com/authorize',
+      token_endpoint: 'https://idp.example.com/oauth/token',
+      jwks_uri: 'https://idp.example.com/jwks.json',
+    })
     const redirect = await login(plain('https://autobom.example/api/auth/oidc/login?next=/projects'))
     expect(redirect.status).toBe(307)
     expect(redirect.headers.get('location')).toMatch(/^https:\/\/idp\.example\.com\/authorize\?/)
     expect(redirect.headers.get('set-cookie')).toMatch(new RegExp(`^${OIDC_STATE_COOKIE}=`))
+    expect(redirect.headers.get('set-cookie')).toContain('Path=/api/auth/oidc')
+    expect(redirect.headers.get('set-cookie')).toContain('HttpOnly; SameSite=Lax')
 
     const request = plain()
     const error = new Error(secret)
@@ -158,15 +193,46 @@ describe('此前不经统一出口的路由都从统一出口出去', () => {
     await expectOutlet(await login(request), request, error)
   })
 
-  it('单点登录的状态：只暴露是否启用、显示名称与登录地址；读配置时出了意外走统一出口', async () => {
-    expect(await (await status(plain())).json()).toEqual({ success: true, enabled: false, providerName: '', loginUrl: null })
+  it('单点登录的状态：只暴露是否启用、配置是否齐备（ready 与原因类别）、显示名称与登录地址；读配置时出了意外走统一出口', async () => {
+    expect(await (await status(plain())).json()).toEqual({
+      success: true,
+      enabled: false,
+      ready: false,
+      readyReason: 'not_configured',
+      providerName: '',
+      loginUrl: null,
+    })
 
     process.env.OIDC_ISSUER_URL = 'https://idp.example.com'
     process.env.OIDC_CLIENT_ID = 'client-1'
     process.env.OIDC_CLIENT_SECRET = 'do-not-leak-this'
     process.env.OIDC_PROVIDER_NAME = 'Contoso ID'
+    // 没配 OIDC_JWKS_URI 且发现文档取不到：ready=false、原因类别 keys_unavailable（不回任何地址）
+    const keysMissing = await status(plain())
+    expect(await keysMissing.json()).toEqual({
+      success: true,
+      enabled: true,
+      ready: false,
+      readyReason: 'keys_unavailable',
+      providerName: 'Contoso ID',
+      loginUrl: '/api/auth/oidc/login',
+    })
+
+    // 发现文档给得出 jwks_uri：ready=true
+    state.fetchOidcDiscovery.mockResolvedValueOnce({
+      issuer: 'https://idp.example.com',
+      authorization_endpoint: 'https://idp.example.com/authorize',
+      token_endpoint: 'https://idp.example.com/oauth/token',
+      jwks_uri: 'https://idp.example.com/jwks.json',
+    })
     const enabled = await status(plain())
-    expect(await enabled.json()).toEqual({ success: true, enabled: true, providerName: 'Contoso ID', loginUrl: '/api/auth/oidc/login' })
+    expect(await enabled.json()).toEqual({
+      success: true,
+      enabled: true,
+      ready: true,
+      providerName: 'Contoso ID',
+      loginUrl: '/api/auth/oidc/login',
+    })
 
     const { getOidcConfig } = await import('@/lib/security/oidc')
     const request = plain()
@@ -198,6 +264,12 @@ describe('此前不经统一出口的路由都从统一出口出去', () => {
         expect(locale === 'zh' || localizeApiMessage(zh, locale).localized, `${locale} ${zh}`).toBe(true)
         expect(await response.json(), `${locale} ${zh}`).toEqual({ success: false, message: expected })
         if (locale === 'en') expect(expected, `${locale} ${zh}`).toBe(ENGLISH[zh])
+        // state Cookie 用过即清：配置好之后的拒绝响应都带上删 Cookie 的头（Path 与设置时一致）
+        if (zh !== NOT_ENABLED) {
+          const cookie = response.headers.get('set-cookie')
+          expect(cookie, `${zh} ${locale}`).toContain(`${OIDC_STATE_COOKIE}=; Path=/api/auth/oidc`)
+          expect(cookie, `${zh} ${locale}`).toContain('Max-Age=0')
+        }
       }
     }
     expect(state.recordRequestError).not.toHaveBeenCalled()

@@ -38,6 +38,17 @@ export async function GET(request: Request) {
       limit,
       depth: 0,
       sort: 'materialCode',
+      // 显式只取对外字段：原编号 legacyCode 不出开放接口（字段级读取本来就只给数据维护，这里再收一道）
+      select: {
+        materialCode: true,
+        normalizedName: true,
+        category: true,
+        manufacturer: true,
+        manufacturerPN: true,
+        defaultPackage: true,
+        lifecycleStatus: true,
+        isActive: true,
+      },
       user: auth.actor,
       overrideAccess: false,
     })

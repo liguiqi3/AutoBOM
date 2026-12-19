@@ -151,18 +151,26 @@ The credentials of external connections (Odoo, Jira, Confluence) are not here: a
 
 ## Single sign-on (OIDC) {#oidc}
 
-The "Enterprise single sign-on" entry on the sign-in page is switched on by environment variables. The credentials are read from the environment only — never stored in the database or in a config file. The sign-in uses Authorization Code + PKCE, and the state parameter is signed with HMAC-SHA256 and kept in a cookie, which protects against CSRF and replay.
+The "Enterprise single sign-on" entry on the sign-in page is switched on by environment variables. The credentials are read from the environment only — never stored in the database or in a config file. The sign-in uses Authorization Code + PKCE, the ID token's signature is always verified (the signing keys come from the issuer's discovery document or from `OIDC_JWKS_URI`), and the state parameter is signed with HMAC-SHA256, kept in a cookie and cleared after use, which protects against CSRF and replay. Every URL that single sign-on touches (discovery, authorization, token, JWKS, userinfo) must use https. The behavior in detail is in [Security design › Single sign-on](/dev/security#oidc).
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `OIDC_ISSUER_URL` | not set | The issuer URL of the identity provider (without a trailing slash). **Single sign-on is enabled only when `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` are all set**; when any one is missing, the sign-in page shows no single sign-on entry |
-| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | not set | The application ID and secret registered at the identity provider |
+| `OIDC_ISSUER_URL` | not set | The issuer URL of the identity provider (without a trailing slash). **Single sign-on is enabled only when `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` are all set**; when any one is missing, the sign-in page shows no single sign-on entry. The discovery document is fetched from `<issuer>/.well-known/openid-configuration` |
+| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | not set | The application ID and secret registered at the identity provider (used for client authentication at the token endpoint) |
 | `OIDC_REDIRECT_URI` | `<PAYLOAD_SERVER_URL>/api/auth/oidc/callback` | The callback URL. Register it as an allowed redirect URI at the identity provider. When `PAYLOAD_SERVER_URL` is not set, the URL is built from `http://localhost:3000` |
-| `OIDC_AUTHORIZATION_ENDPOINT`, `OIDC_TOKEN_ENDPOINT` | `<issuer>/authorize`, `<issuer>/oauth/token` | The authorization and token endpoints. Set them explicitly for a provider that does not follow this convention |
-| `OIDC_PROVIDER_NAME` | `企业单点登录 (OIDC)` | The text shown on the single sign-on button |
+| `OIDC_AUTHORIZATION_ENDPOINT`, `OIDC_TOKEN_ENDPOINT` | taken from the discovery document | The authorization and token endpoints. A value set through the environment **takes precedence over the discovery document**; when neither is set, the discovery document is consulted, and if it lacks these fields the fallback is `<issuer>/authorize` and `<issuer>/oauth/token`. Every URL actually used must be https |
+| `OIDC_JWKS_URI` | not set | The JWKS (public key set) used to verify the ID token's signature; by default taken from the `jwks_uri` of the discovery document. When neither is available, sign-in is blocked entirely (single sign-on unavailable). When this is set and the authorization and token endpoints are also set explicitly, an unreachable discovery document no longer blocks the flow |
+| `OIDC_USERINFO_ENDPOINT` | not set | The userinfo URL: when the ID token lacks `email` or `email_verified`, the access token is used to fetch them here. By default taken from the discovery document; when it cannot be fetched, only the email address is missing and sign-in is not blocked |
+| `OIDC_TOKEN_AUTH_METHOD` | `basic` | How the client authenticates at the token endpoint: `basic` means `client_secret_basic` (credentials in the HTTP Basic header), `post` switches to `client_secret_post` (credentials in the form body); any other value is treated as `basic` |
+| `OIDC_ID_TOKEN_ALGS` | `RS256,PS256,ES256` | The signing algorithms accepted for the ID token (comma separated), intersected with the default list — **it can only narrow it, never widen it**; `none` and `HS*` are never accepted. An empty result is treated as a configuration error (sign-in shows as unavailable with the reason category `config_invalid`) |
+| `OIDC_TRUST_EMAIL` | not set | With `true`, email addresses from this provider are always treated as verified: some providers do not send `email_verified`, and an operator who trusts this provider switches it on. Linking an existing account by email address always requires a verified address — this is the only exception channel |
+| `OIDC_ALLOW_UNVERIFIED_EMAIL_PROVISION` | not set | With `true`, an unverified email address may also be used to create a new account (switch `OIDC_AUTO_PROVISION=true` on as well): when an account with the same address already exists none is created, and the created account is not marked as email-verified. Linking an existing account by email address is not affected — that step always requires a verified address |
+| `OIDC_PROVIDER_NAME` | not set | The text shown on the single sign-on button. When not set, the generic label is shown in the current interface language ("Enterprise single sign-on (OIDC)" in a Chinese interface) |
 | `OIDC_SCOPES` | `openid email profile` | The scopes requested |
-| `OIDC_AUTO_PROVISION` | not set | When set to `true`, a person signing in for the first time gets an account created automatically (otherwise an administrator has to create the account first, with the same email address) |
+| `OIDC_AUTO_PROVISION` | not set | When set to `true`, a person signing in for the first time gets an account created automatically (otherwise an administrator has to create the account first, with the same email address). By default the address used for provisioning must be verified too, see `OIDC_ALLOW_UNVERIFIED_EMAIL_PROVISION` |
 | `OIDC_DEFAULT_ROLE` | `user` | The code of the role given to an automatically created account |
+
+For the situations in which an upgrade may leave single sign-on unable to sign anybody in, and how to handle them, see [Upgrading · Single sign-on (OIDC)](/deploy/upgrade#oidc).
 
 ## Local scripts and the demo {#scripts}
 
