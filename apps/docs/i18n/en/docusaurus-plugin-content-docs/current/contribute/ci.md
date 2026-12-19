@@ -31,6 +31,7 @@ Needs no database and reports first.
 
 | Step | Command | What it checks |
 | --- | --- | --- |
+| Install dependencies | `pnpm install --frozen-lockfile` | The lockfile matches the dependency declarations of every workspace package. When it does not, a fresh clone cannot install and no later step can run (this happened once, in v2.23.0); commit `pnpm-lock.yaml` together with any dependency change, and the guard test `workspaceLockfile` in `verify:fixtures` catches it locally as well |
 | Type checking | `pnpm typecheck`, `pnpm --dir apps/docs typecheck` | Type errors under TypeScript strict mode (app and docs site) |
 | Commit message convention | `commitlint` | The PR title follows Conventional Commits. With a squash merge the title becomes the commit message, and that decides the version number |
 | Code style | `pnpm lint` | ESLint errors (existing warnings do not count as failures) |

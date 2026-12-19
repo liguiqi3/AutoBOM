@@ -1,3 +1,16 @@
+## [2.23.1](https://github.com/liguiqi3/AutoBOM/compare/v2.23.0...v2.23.1) (2026-12-19)
+
+
+### 缺陷修复
+
+* 导入器包对核心包的依赖写进锁文件
+
+v2.23.0 里导入器包的 package.json 新增了对 @autobom/core 的工作区依赖，pnpm-lock.yaml 没有跟着更新：全新克隆与持续集成里 `pnpm install --frozen-lockfile` 会报 ERR_PNPM_OUTDATED_LOCKFILE，镜像构建同样过不去。开发机上依赖目录早就联接好，所以本地的类型检查、用例与构建都没有发现，直到快照推到公开仓库、持续集成在「安装依赖」那一步才失败。
+
+这次只补上锁文件里那一条（`workspace:*`，链接到 `../core`），依赖的版本一个都没变。
+
+验证：`pnpm install --frozen-lockfile --lockfile-only` 由失败变为通过；在一份全新的克隆上 `pnpm install --frozen-lockfile` 装得下来。
+
 # [2.23.0](https://github.com/liguiqi3/AutoBOM/compare/v2.22.1...v2.23.0) (2026-12-19)
 
 

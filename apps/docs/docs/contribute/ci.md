@@ -31,6 +31,7 @@ flowchart LR
 
 | 步骤 | 命令 | 查什么 |
 | --- | --- | --- |
+| 安装依赖 | `pnpm install --frozen-lockfile` | 锁文件与各工作区包的依赖声明对得上。对不上时全新克隆装不了依赖，后面每一步都跑不了（v2.23.0 出过一次）；改了依赖要把 `pnpm-lock.yaml` 一起提交，`verify:fixtures` 里的守护用例 `workspaceLockfile` 在本机也拦 |
 | 类型检查 | `pnpm typecheck`、`pnpm --dir apps/docs typecheck` | TypeScript 严格模式下的类型错误（应用与文档站） |
 | 提交信息规范 | `commitlint` | PR 标题符合 Conventional Commits。squash 合并时标题就是提交信息，而它决定版本号 |
 | 代码规范 | `pnpm lint` | ESLint 错误（存量警告不计失败） |
