@@ -53,7 +53,7 @@
     "dev:fast": "cross-env NODE_OPTIONS=--no-deprecation next dev --webpack --turbopack"
   },
   "dependencies": {
-    "@alicloud/dypnsapi20170525": "^2.0.0",
+    "@alicloud/dypnsapi20170525": "^3.0.0",
     "@alicloud/openapi-client": "^0.4.14",
     "@alicloud/tea-util": "^1.4.10",
     "@autobom/core": "workspace:*",
