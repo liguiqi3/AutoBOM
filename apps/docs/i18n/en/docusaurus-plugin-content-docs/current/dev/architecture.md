@@ -1,6 +1,6 @@
 ---
 title: System architecture
-description: What AutoBOM is, the overall layering and runtime topology, the repository layout, the 13 business modules and their dependency directions, the end-to-end flows, the principles that run through the whole system, and where to start reading
+description: What AutoBOM is, the overall layering and runtime topology, the repository layout, the 14 business modules and their dependency directions, the end-to-end flows, the principles that run through the whole system, and where to start reading
 sidebar_position: 1
 ---
 
@@ -19,7 +19,7 @@ Companies in hardware development and electronics manufacturing receive BOM spre
 
 It is a **self-hosted web application**: the data lives in your own PostgreSQL and object storage; the interface, the admin panel, exported files and API errors come in six languages; external programs get an open API with keys, rate limiting and usage accounting; the rule library in the repository can be used as is, while the material library, truth table and sample BOMs are the deployer's own data.
 
-Scale (2026-12-20 per repository count): 14 business modules, 66 business collections, 167 route handler files, 50 pages, 6 queues, 42 permission points, 61 migrations; on the test side 198 unit and regression spec files, 92 integration spec files and 65 end-to-end spec files.
+Scale (2026-12-21 per repository count): 14 business modules, 66 business collections, 179 route handler files, 50 pages, 6 queues, 42 permission points, 63 migrations; on the test side 202 unit and regression spec files, 94 integration spec files and 65 end-to-end spec files.
 
 ## One diagram {#at-a-glance}
 
@@ -37,9 +37,9 @@ flowchart TB
   end
   subgraph app[Application process Next.js]
     PAGE[Pages and layouts]
-    API[App routes 162 handler files]
+    API[App routes 176 handler files]
     CMS[Payload admin and Local API]
-    MOD[Business modules 12]
+    MOD[Business modules 14]
     LIB[Platform layer]
   end
   subgraph worker[Worker process]
@@ -176,7 +176,7 @@ The sample data pack (`samples/`) is fictional: every customer, manufacturer, pa
 
 Dependencies only point downwards: pages, routes, the worker and admin components depend on modules; modules depend on the platform layer and the shared packages; the platform layer depends on the shared packages; the shared packages depend on nothing in the app.
 
-## The thirteen business modules {#modules}
+## The fourteen business modules {#modules}
 
 The collections and the domain services of one business domain live in the same module directory, so changing one thing does not mean hunting across directories.
 

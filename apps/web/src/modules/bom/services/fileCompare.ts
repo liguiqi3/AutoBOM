@@ -14,6 +14,8 @@ const NOT_BOM = '这个文件不像 BOM：没有找到表头（要有位号列�
 const NO_ROWS = '这个文件里没有可对比的数据行。'
 const UNREADABLE = '这个文件打不开，请确认是有效的 Excel 文件。'
 const UNDECIDED = '还有差异没定：每一处先选「保留左侧」或「采用右侧」再导出。'
+// 开放接口的取舍参数不合法（与应用里 /api/bom/compare/files/export 的同一句，apiMessages 已收录）
+const BAD_CHOICES = '取舍数据不合法，请刷新页面重新选择。'
 export const COMPARE_FILE_MESSAGES = { NOT_BOM, NO_ROWS, UNREADABLE, UNDECIDED } as const
 
 export type CompareSide = 'left' | 'right'
@@ -114,6 +116,24 @@ export const compareFileResponse = (left: CompareFileParse, right: CompareFilePa
   right: compareFileMeta(right),
   diff,
 })
+
+// 取舍数据（开放接口的合并导出用）：JSON 文本，对象，键是差异的行标识，值只有 base（保留左侧）/ target（采用右侧）两种；
+// 别的写法一律按不合法处理（与应用里 /api/bom/compare/files/export 的 readChoices 同一个口径，纯函数便于单测）
+export const parseCompareChoices = (raw: string): Record<string, DiffChoice> => {
+  let parsed: unknown
+  try {
+    parsed = raw ? JSON.parse(raw) : {}
+  } catch {
+    throw new PublicError(BAD_CHOICES, 422)
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new PublicError(BAD_CHOICES, 422)
+  const out: Record<string, DiffChoice> = {}
+  for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+    if (value !== 'base' && value !== 'target') throw new PublicError(BAD_CHOICES, 422)
+    out[key] = value
+  }
+  return out
+}
 
 export type CompareFilesExportInput = {
   left: CompareFileParse

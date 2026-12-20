@@ -56,7 +56,7 @@ export const buildOpenApiSpec = (serverUrl?: string) => ({
     title: 'AutoBOM Public API',
     version: '1.0.0',
     description:
-      'AutoBOM 公共开放接口 v1（Headless）：通过 API Key（Authorization: Bearer abk_... 或 X-API-Key）或已登录会话，以 JSON 行实时或落库转化 BOM、把大批 JSON 行、Odoo 清单或 Excel 文件交给后台异步转化、批量匹配标准化元器件、导出 JSON 与 Odoo 格式结果，并把结果一键同步到 Odoo PLM / Jira / Confluence；另提供 BOM、物料库、交付台账与统计报表查询、两版 BOM 的换版对比与取舍（沿用旧版的结论、在对比记录上逐行取舍与定稿）、开放 API 用量与每日转化额度（GET /usage、GET /usage/export 导出 CSV），以及带 HMAC-SHA256 签名与重试的出站 Webhook 订阅（任务完成 / 失败、导出完成、外部同步等事件）。',
+      'AutoBOM 公共开放接口 v1（Headless）：通过 API Key（Authorization: Bearer abk_... 或 X-API-Key）或已登录会话，以 JSON 行实时或落库转化 BOM、把大批 JSON 行、Odoo 清单或 Excel 文件交给后台异步转化、批量匹配标准化元器件、导出 JSON 与 Odoo 格式结果，并把结果一键同步到 Odoo PLM / Jira / Confluence；另提供 BOM、物料库、交付台账与统计报表查询、两版 BOM 的换版对比与取舍（沿用旧版的结论、在对比记录上逐行取舍与定稿）、两个上传文件的直接对比（JSON 结果或合并后的 Excel）与对比记录的 Excel 导出、按批次整批撤销、文件库的管理（列出、查看、下载与删除这个账号上传的、或按数据范围有权看的文件）、BOM焊接（建板子、读视图数据、读写焊接进度、删除板子与签发可嵌入查看器的短期令牌）、开放 API 用量与每日转化额度（GET /usage、GET /usage/export 导出 CSV），以及带 HMAC-SHA256 签名与重试的出站 Webhook 订阅（任务完成 / 失败、导出完成、外部同步等事件）。',
   },
   servers: [{ url: serverUrl ? `${serverUrl.replace(/\/+$/, '')}/api/v1` : '/api/v1' }],
   components: {
@@ -536,6 +536,131 @@ export const buildOpenApiSpec = (serverUrl?: string) => ({
           subBomReferences: { $ref: '#/components/schemas/SubBomCarryReferences' },
         },
       },
+      // 文件管理（v2.28.0）
+      ApiFileBomReference: {
+        type: 'object',
+        description: '引用这份文件的一份 BOM（只有调用者看得见的那些）',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          versionLabel: { type: 'string' },
+          customerId: { type: 'string' },
+          customerName: { type: 'string' },
+        },
+      },
+      ApiFileSessionReference: {
+        type: 'object',
+        description: '引用这份文件的对比记录（两个上传文件的记录；只有调用者看得见的那些）',
+        properties: {
+          id: { type: 'string' },
+          title: { type: 'string' },
+          side: { type: 'string', enum: ['left', 'right'], description: '这份文件在记录里是左侧还是右侧' },
+          kind: { type: 'string' },
+          status: { type: 'string', enum: ['open', 'finalized'] },
+        },
+      },
+      ApiFileItem: {
+        type: 'object',
+        required: ['id', 'kind', 'filename', 'size', 'sha256', 'status', 'references'],
+        properties: {
+          id: { type: 'string', format: 'uuid', description: '文件库（stored-files）记录的编号' },
+          kind: {
+            type: 'string',
+            enum: ['bom', 'compare'],
+            description: '种类：bom BOM 的原始文件（包括自己上传了还没有 BOM 引用的）；compare 两个上传文件的对比记录里的文件。按调用者看得见的引用算；焊接板子的文件以后会有新的取值',
+          },
+          filename: { type: 'string', description: '原始文件名' },
+          mimeType: { type: 'string' },
+          size: { type: 'integer', description: '字节数' },
+          sha256: { type: 'string' },
+          customerId: { type: 'string', description: '客户的编号：取第一份引用它的 BOM 的客户；对比记录的左右文件与还没有引用的文件为空串' },
+          customerName: { type: 'string' },
+          uploadedAt: { type: 'string', format: 'date-time', description: '入库时间' },
+          uploadedBySelf: { type: 'boolean', description: '是不是这个调用者（密钥所属账号）自己上传的' },
+          status: { type: 'string', enum: ['referenced', 'unreferenced'], description: '引用状态：还有 BOM 或对比记录引用着（删除会被拒绝）或已经没有（可以删）' },
+          references: {
+            type: 'object',
+            properties: {
+              boms: { type: 'array', items: { $ref: '#/components/schemas/ApiFileBomReference' } },
+              compareSessions: { type: 'array', items: { $ref: '#/components/schemas/ApiFileSessionReference' } },
+            },
+          },
+        },
+      },
+      // BOM焊接（v2.28.0）
+      SolderBoardItem: {
+        type: 'object',
+        description: '焊接板的概要（列表里的一项；不含 pcbdata 本体）',
+        required: ['id', 'title', 'source', 'createdAt', 'customerId', 'customerName', 'components', 'top', 'bottom', 'groups', 'createdBy'],
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          title: { type: 'string' },
+          source: { type: 'string', enum: ['pick-place+bom', 'pick-place', 'ibom'], description: '来源：贴装坐标（带或不带 BOM 表），或别人导出的 InteractiveHtmlBom 网页' },
+          createdAt: { type: 'string', format: 'date-time' },
+          customerId: { type: 'string', description: '客户的编号；没有客户归属时为空串' },
+          customerName: { type: 'string' },
+          components: { type: 'integer', description: '元器件数（跳过的不计）' },
+          top: { type: 'integer', description: '顶面的元器件数' },
+          bottom: { type: 'integer', description: '底面的元器件数' },
+          groups: { type: 'integer', description: 'BOM 分组数' },
+          createdBy: { type: 'string', description: '建立人账号的编号' },
+        },
+      },
+      SolderBoardRow: {
+        type: 'object',
+        description: '焊接板左表的一行（值、封装、位号、数量、面）：从 pcbdata 还原',
+        properties: {
+          key: { type: 'string' },
+          value: { type: 'string' },
+          footprint: { type: 'string' },
+          refs: { type: 'array', items: { type: 'string' } },
+          qty: { type: 'integer' },
+          layer: { type: 'string', enum: ['F', 'B'] },
+          virtual: { type: 'boolean', description: 'BOM 独有的位号（坐标文件里没有的）：没有位置可焊，说明行见 warnings' },
+          ids: { type: 'array', items: { type: 'integer' }, description: 'pcbdata.footprints 的下标（查看器高亮用）' },
+        },
+      },
+      SolderBoardDetail: {
+        type: 'object',
+        description: '焊接板的详情：元数据、统计、左表的 BOM 行、位号清单与提示（不含 pcbdata 本体，走 /pcbdata）',
+        required: ['id', 'title', 'source', 'createdAt', 'customerId', 'customerName', 'stats', 'bbox', 'rows', 'refs', 'doneRefs', 'warnings'],
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          title: { type: 'string' },
+          source: { type: 'string', enum: ['pick-place+bom', 'pick-place', 'ibom'] },
+          createdAt: { type: 'string', format: 'date-time' },
+          customerId: { type: 'string' },
+          customerName: { type: 'string' },
+          stats: {
+            type: 'object',
+            properties: {
+              components: { type: 'integer' },
+              top: { type: 'integer' },
+              bottom: { type: 'integer' },
+              groups: { type: 'integer' },
+              withPads: { type: 'integer', description: '带焊盘的元器件数（列表概要里没有这一项）' },
+            },
+          },
+          bbox: {
+            type: 'object',
+            description: '板框（毫米）；没有板框时是元器件占位框的包络',
+            properties: { minx: { type: 'number' }, miny: { type: 'number' }, maxx: { type: 'number' }, maxy: { type: 'number' } },
+          },
+          rows: { type: 'array', items: { $ref: '#/components/schemas/SolderBoardRow' } },
+          refs: { type: 'array', items: { type: 'string' }, description: '全部位号（BOM 独有的位号也在里面，用 doneRefs 对账）' },
+          doneRefs: { type: 'array', items: { type: 'string' }, description: '调用方（密钥所属账号）自己在这块板子上已焊的位号' },
+          warnings: { type: 'array', items: { type: 'string' }, description: '上传与解析时的提示（封装名认不出尺寸码的占位、BOM 独有位号等）' },
+        },
+      },
+      SolderEmbedToken: {
+        type: 'object',
+        description: '嵌入令牌：拿它把查看器嵌进别的系统（iframe）',
+        required: ['token', 'url', 'expiresAt'],
+        properties: {
+          token: { type: 'string', description: '带到期时间的签名串（HMAC，绑定板子 ID 与签发账号）；不放回读，只在签发响应里出现' },
+          url: { type: 'string', description: '嵌入页地址（带令牌）：/embed/solder/{id}?token=…；配了 PAYLOAD_SERVER_URL 时是绝对地址，否则是相对路径' },
+          expiresAt: { type: 'string', format: 'date-time', description: '到期时刻（签发那一刻起算）；默认 12 小时，最长 7 天' },
+        },
+      },
     },
   },
   security: [{ bearerAuth: [] }, { apiKeyHeader: [] }, { sessionCookie: [] }],
@@ -664,6 +789,303 @@ export const buildOpenApiSpec = (serverUrl?: string) => ({
           '403': failure('缺少 boms:read 作用域，或绑定账号（登录账号）没有「BOM：查看」权限点'),
           '404': failure('BOM 不存在或无权访问（格式不对的 ID 也按不存在回）'),
           '422': failure('查询参数 layer 给了却认不出：不是 1 起的整数层号（最多四位数），也不是 none'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    // 文件管理（v2.28.0）
+    '/files': {
+      get: {
+        summary: '文件库的清单：这个密钥所属账号上传的、或按角色的数据范围有权看的文件',
+        operationId: 'listStoredFiles',
+        description:
+          '作用域：boms:read（会话鉴权要求 bom.read 权限）。清单里只有 BOM 的原始文件（含自己上传了还没有 BOM 引用的）与两个上传文件的对比记录里的左右文件（转化结果与导出文件不在这里）。kind 是枚举（bom / compare，按调用者看得见的引用算；焊接板子的文件以后会有新的取值）。每一项带编号、种类、文件名、大小、哈希、客户、上传时间、引用它的记录（哪份 BOM、哪条对比记录）与引用状态（被引用的删除接口会拒绝）。新的在前',
+        parameters: [
+          { name: 'kind', in: 'query', schema: { type: 'string', enum: ['bom', 'compare'] }, description: '按种类筛' },
+          { name: 'customerId', in: 'query', schema: { type: 'string', format: 'uuid' }, description: '只看这个客户的文件；格式不对回 422' },
+          { name: 'from', in: 'query', schema: { type: 'string', format: 'date-time' }, description: '入库时间从这里起（含边界）' },
+          { name: 'to', in: 'query', schema: { type: 'string', format: 'date-time' }, description: '入库时间到这里止（含边界）' },
+          { name: 'q', in: 'query', schema: { type: 'string', maxLength: 200 }, description: '按文件名搜（原始文件名或存储文件名的包含匹配）' },
+          { name: 'page', in: 'query', schema: { type: 'integer', default: 1 } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', default: 20, maximum: 100 }, description: '最大 100，超出回 422' },
+        ],
+        responses: {
+          '200': {
+            description: '文件清单与分页',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean' },
+                    data: { type: 'array', items: { $ref: '#/components/schemas/ApiFileItem' } },
+                    pagination: { $ref: '#/components/schemas/PaginationMeta' },
+                  },
+                },
+              },
+            },
+          },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 boms:read 作用域，或绑定账号（登录账号）没有「BOM：查看」权限点'),
+          '422': failure('查询参数不合法：kind 不是种类、customerId 不是 UUID、from / to 不是 ISO 8601 时间、q 超过 200 个字符、page / limit 不是范围内的整数；details.fieldErrors 里有逐字段的错误'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/files/{id}': {
+      get: {
+        summary: '一份文件的元数据：种类、文件名、大小、哈希、客户、上传时间、引用它的记录与引用状态',
+        operationId: 'getStoredFile',
+        description: '作用域：boms:read（会话鉴权要求 bom.read 权限）。可见范围与清单同一条：自己上传的、按数据范围看得见的 BOM 原始文件、看得见的对比记录里的文件。看不见的一律 404',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' }, description: '文件库记录的编号' }],
+        responses: {
+          '200': {
+            description: '文件的元数据',
+            content: { 'application/json': { schema: { type: 'object', properties: { success: { type: 'boolean' }, data: { $ref: '#/components/schemas/ApiFileItem' } } } } },
+          },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 boms:read 作用域，或绑定账号（登录账号）没有「BOM：查看」权限点'),
+          '404': failure('文件不存在或不在可见范围里（格式不对的 ID 也按不存在回）'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+      delete: {
+        summary: '删除一条文件库记录（被 BOM 或对比记录引用的拒绝）',
+        operationId: 'deleteStoredFile',
+        description:
+          '作用域：files:write（会话鉴权要求「数据：维护」权限点，与应用里删文件库一致）。删除的规矩与应用一致：仍被 BOM 或对比记录引用的拒绝（422，原因里带引用条数），保证追溯；只有不再被引用的才能删。对象留在存储里，由数据维护的存储对账与孤儿清理回收。成功记审计。看不见的按 404 回',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' }, description: '文件库记录的编号' }],
+        responses: {
+          '200': { description: '已删除：回编号与文件名' },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 files:write 作用域，或绑定账号（登录账号）没有「数据：维护」权限点'),
+          '404': failure('文件不存在或不在可见范围里（格式不对的 ID 也按不存在回）'),
+          '422': failure('这份文件仍被 BOM 或对比记录引用：原因里带是哪一类记录与条数，先处理那些关联记录'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/files/{id}/download': {
+      get: {
+        summary: '下载原件：文件名与类型照文件库里的登记，正文是对象存储里的原件字节',
+        operationId: 'downloadStoredFile',
+        description:
+          '作用域：boms:read（会话鉴权要求 bom.read 权限）。响应头 Content-Disposition 带 UTF-8 的原始文件名，Content-Type 用登记的 MIME。对象已经不在（存储被清理过，记录还在）时回 404 与一句读得懂的说明。下载记审计',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' }, description: '文件库记录的编号' }],
+        responses: {
+          '200': { description: '原件的字节', content: { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } } },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 boms:read 作用域，或绑定账号（登录账号）没有「BOM：查看」权限点'),
+          '404': failure('文件不存在或不在可见范围里（格式不对的 ID 也按不存在回）；或文件的内容已经不在对象存储里（文件库里的记录还在），请联系管理员做一次存储对账'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    // BOM焊接（v2.28.0）
+    '/solder/boards': {
+      get: {
+        summary: '焊接板的分页列表：元数据与统计，新的在前（不含 pcbdata）',
+        operationId: 'listSolderBoards',
+        description:
+          '作用域：solder:read（会话鉴权要求「BOM焊接：查看」权限点）。按调用者（密钥所属账号）的数据范围只列看得见的板子：范围「按客户」的看客户范围内的，「只看自己」的看自己建立的；没有客户归属的板子只有建立人（与范围「全部」的角色）看得到。q 按标题包含匹配',
+        parameters: [
+          { name: 'q', in: 'query', schema: { type: 'string', maxLength: 200 }, description: '按标题关键词筛（包含匹配）' },
+          { name: 'page', in: 'query', schema: { type: 'integer', default: 1 } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', default: 20, maximum: 100 }, description: '每页条数，1 到 100' },
+        ],
+        responses: {
+          '200': {
+            description: '焊接板概要的列表与分页',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean' },
+                    data: { type: 'array', items: { $ref: '#/components/schemas/SolderBoardItem' } },
+                    pagination: { $ref: '#/components/schemas/PaginationMeta' },
+                  },
+                },
+              },
+            },
+          },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 solder:read 作用域，或绑定账号（登录账号）没有「BOM焊接：查看」权限点'),
+          '422': failure('查询参数不合法：page / limit 不是范围内的整数，或 q 超过 200 个字符；details.fieldErrors 里有逐字段的错误'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+      post: {
+        summary: '建焊接板：multipart 传贴装坐标（顶面必传、底面可选多份）与可选的 BOM、板框、ibom 网页，解析在请求里做完',
+        operationId: 'createSolderBoard',
+        description:
+          '作用域：solder:write（会话鉴权要求「BOM焊接：上传与删除」权限点）。字段与页面用的上传接口同名。建立人 = 密钥所属的账号；给 customerId 时按密钥（账号）的客户范围核对。限制与页面相同：单个文件 10 MB、位号总数 20,000。响应回新板子的编号；解析失败（贴装文件认不出、没有位号、板子是空的）回 422，原因读得懂',
+        requestBody: {
+          required: true,
+          content: {
+            'multipart/form-data': {
+              schema: {
+                type: 'object',
+                required: ['placements'],
+                properties: {
+                  placements: { type: 'string', format: 'binary', description: '贴装坐标（顶面必传；底面再传一份）：支持 KiCad / Altium / Eagle 等导出的 CSV / TXT，表头认 Designator 与 X、Y 列' },
+                  bom: { type: 'string', format: 'binary', description: '可选：焊接 BOM（.csv / .txt / .xlsx），行里要有位号列' },
+                  outline: { type: 'string', format: 'binary', description: '可选：板框（ASCII DXF）' },
+                  ibomHtml: { type: 'string', format: 'binary', description: '可选：别人用 InteractiveHtmlBom 导出的网页（给了它就不看贴装坐标；导出时不能开压缩）' },
+                  title: { type: 'string', description: '标题；不给时按贴装文件名（ibom 来源按页面标题）' },
+                  customerId: { type: 'string', format: 'uuid', description: '归属客户；不给时板子只有建立人自己看得到' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '201': { description: '已建板：回 { id }；元数据与视图数据用 GET /solder/boards/{id} 与 GET /solder/boards/{id}/pcbdata 取' },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 solder:write 作用域、绑定账号（登录账号）没有「BOM焊接：上传与删除」权限点，或客户不在密钥（账号）的客户范围内'),
+          '404': failure('customerId 对应的客户不存在'),
+          '413': failure('单个文件超过 10 MB；或贴装坐标建的板子位号总数超过 20,000'),
+          '422': failure('请求体不是 multipart/form-data；没有 placements；文件是空的；贴装文件认不出、里面没有位号；ibom 网页取不出数据'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/solder/boards/{id}': {
+      get: {
+        summary: '一块焊接板的详情：元数据、统计、左表的 BOM 行、位号清单、自己的进度与提示',
+        operationId: 'getSolderBoard',
+        description:
+          '作用域：solder:read（会话鉴权要求「BOM焊接：查看」权限点）。不含 pcbdata 本体（走 GET /solder/boards/{id}/pcbdata）。看不见的板子按 404 回',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        responses: {
+          '200': {
+            description: '焊接板详情',
+            content: { 'application/json': { schema: { type: 'object', properties: { success: { type: 'boolean' }, data: { type: 'object', properties: { board: { $ref: '#/components/schemas/SolderBoardDetail' } } } } } } },
+          },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 solder:read 作用域，或绑定账号（登录账号）没有「BOM焊接：查看」权限点'),
+          '404': failure('焊接板不存在或无权访问（格式不对的 ID 也按不存在回）'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+      delete: {
+        summary: '删除一块焊接板：板子与它名下的全部进度一起删',
+        operationId: 'deleteSolderBoard',
+        description:
+          '作用域：solder:write（会话鉴权要求「BOM焊接：上传与删除」权限点）。只能删自己建立的板子（数据范围「全部」的角色例外，与应用里删除焊接板同一条归属判断）；不是自己建立的 403。原始文件与 pcbdata 的对象留在存储里，由数据维护的存储对账与孤儿清理回收（别的板子可能还引用同一个对象）。成功记审计。看不见的板子按 404 回',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        responses: {
+          '200': { description: '已删除：回编号' },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 solder:write 作用域、绑定账号（登录账号）没有「BOM焊接：上传与删除」权限点，或板子不是自己建立的'),
+          '404': failure('焊接板不存在或无权访问（格式不对的 ID 也按不存在回）'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/solder/boards/{id}/pcbdata': {
+      get: {
+        summary: '一块焊接板的视图数据（pcbdata）：元器件坐标、分组、板框与尺寸这一整套 JSON',
+        operationId: 'getSolderBoardPcbdata',
+        description:
+          '作用域：solder:read（会话鉴权要求「BOM焊接：查看」权限点）。结构与 InteractiveHtmlBom 的 pcbdata 一致（另带固定列序的 bom.fields），自己画图或接别的查看器用。响应不缓存——进度与板子的增删要立刻反映。pcbdata 文件已经不在存储里（被回收过）时回 404 并带 code = solder_pcbdata_missing。看不见的板子按 404 回',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        responses: {
+          '200': {
+            description: 'pcbdata JSON（结构见 InteractiveHtmlBom 的 DATAFORMAT.md）',
+            content: { 'application/json': { schema: { type: 'object', properties: { success: { type: 'boolean' }, data: { type: 'object' } } } } },
+          },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 solder:read 作用域，或绑定账号（登录账号）没有「BOM焊接：查看」权限点'),
+          '404': failure('焊接板不存在或无权访问（格式不对的 ID 也按不存在回）；或 pcbdata 文件已经不在存储里'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/solder/boards/{id}/progress': {
+      get: {
+        summary: '调用方（密钥所属账号）自己在一块焊接板上的焊接进度',
+        operationId: 'getSolderProgress',
+        description:
+          '作用域：solder:read（会话鉴权要求「BOM焊接：查看」权限点）。进度一行一个人一块板：done 是这个账号自己已焊的位号数组，别人的进度看不到。看不见的板子按 404 回',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        responses: {
+          '200': { description: '自己的进度：{ done: [位号…] }' },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 solder:read 作用域，或绑定账号（登录账号）没有「BOM焊接：查看」权限点'),
+          '404': failure('焊接板不存在或无权访问（格式不对的 ID 也按不存在回）'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+      put: {
+        summary: '整行更新调用方自己在一块焊接板上的焊接进度',
+        operationId: 'putSolderProgress',
+        description:
+          '作用域：solder:read（会话鉴权要求「BOM焊接：查看」权限点）。形状与页面用的接口相同：{ done: [位号…] }，done 整个数组覆盖——勾了就是勾了，回滚单个位号就是把它从数组里去掉（进度不是业务凭证，不追加历史）。提交上来的位号先按板子的位号清单取交集再存：不认识的、重复的与格式不对的丢掉。看不见的板子按 404 回',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['done'],
+                properties: { done: { type: 'array', items: { type: 'string' }, description: '已焊位号的数组（整行覆盖）' } },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: '保存后的清单（按板子位号取过交集）：{ done: [位号…] }' },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 solder:read 作用域，或绑定账号（登录账号）没有「BOM焊接：查看」权限点'),
+          '404': failure('焊接板不存在或无权访问（格式不对的 ID 也按不存在回）'),
+          '422': failure('请求体不是合法的 JSON，或 done 不是数组'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/solder/boards/{id}/embed-token': {
+      post: {
+        summary: '给一块焊接板签一枚短期的嵌入令牌，把查看器（只有查看器的一页）嵌进别的系统',
+        operationId: 'createSolderEmbedToken',
+        description:
+          '作用域：solder:read（会话鉴权要求「BOM焊接：查看」权限点）。回 { token, url, expiresAt }：token 是带到期时间的签名串（HMAC，绑定这块板子的 ID 与签发账号，默认 12 小时、请求体可选 hours 1 到 168，超过按 7 天夹住）；url 是嵌入页地址 /embed/solder/{id}?token=…（配了 PAYLOAD_SERVER_URL 时是绝对地址），别的系统用 iframe 嵌它。没有登录态的浏览器凭有效令牌打开嵌入页与查看器；令牌无效或过期按 404 回（不透露板子在不在），嵌入页里写进度照令牌绑定的账号记。签发前按板子的可见范围核对，看不见的板子按 404 回',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        requestBody: {
+          required: false,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: { hours: { type: 'integer', minimum: 1, description: '有效期（小时）；不给时默认 12 小时；超过 168 也接受，按 7 天夹住' } },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description: '嵌入令牌与嵌入页地址',
+            content: { 'application/json': { schema: { type: 'object', properties: { success: { type: 'boolean' }, data: { $ref: '#/components/schemas/SolderEmbedToken' } } } } },
+          },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 solder:read 作用域，或绑定账号（登录账号）没有「BOM焊接：查看」权限点'),
+          '404': failure('焊接板不存在或无权访问（格式不对的 ID 也按不存在回）'),
+          '400': failure('请求体不是合法的 JSON'),
+          '413': failure('请求体超过 64 KB'),
+          '422': failure('hours 不是 1 起的整数'),
           '429': RATE_LIMITED,
           '500': INTERNAL_ERROR,
         },
@@ -1423,6 +1845,50 @@ export const buildOpenApiSpec = (serverUrl?: string) => ({
         },
       },
     },
+    // 两个上传文件的对比经开放接口（v2.28.0）
+    '/boms/compare/files': {
+      post: {
+        summary: '两份上传的文件直接对比：回逐行结果的 JSON，或按取舍合并后的 Excel',
+        operationId: 'compareBomFiles',
+        description:
+          '作用域：boms:write（会话鉴权要求「BOM：上传转化」权限点，与页面上的两个文件对比同一口径：先判权限再看内容）；要 Excel（format=xlsx 或 Accept 头要表格 MIME）时另需 deliveries:write。multipart/form-data：left（旧 / 原始）与 right（新 / 转换后）两个 Excel。校验与解析走导入器自己的实现：不像 BOM、没有数据行、打不开时回 422 并在 details.side 里说明是哪一侧。JSON 结果与应用接口回的结构一致（left / right 的元信息加 diff，统计在 diff.summary；每条差异的键 target.rowId 或 base.rowId，取舍时用它）。save=1 时另建一条对比记录（两个文件存进对象存储、结果与之后的取舍都保存），响应里带 sessionId 与 session。format=xlsx（或 Accept 头带表格 MIME）时回合并结果的 Excel：decisions 是 JSON 字符串（行标识 → base 保留左侧 / target 采用右侧），还有没定的差异时 422',
+        parameters: [
+          { name: 'format', in: 'query', schema: { type: 'string', enum: ['json', 'xlsx'], default: 'json' }, description: 'xlsx 时回 Excel（另需 deliveries:write）；Accept 头带表格 MIME 也算' },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'multipart/form-data': {
+              schema: {
+                type: 'object',
+                required: ['left', 'right'],
+                properties: {
+                  left: { type: 'string', format: 'binary', description: '左侧（旧 / 原始）Excel BOM（.xlsx 或 .xlsm），不超过 BOM_UPLOAD_MAX_BYTES（默认 50 MB）' },
+                  right: { type: 'string', format: 'binary', description: '右侧（新 / 转换后）Excel BOM' },
+                  save: { type: 'string', description: "传 '1' 时另建一条对比记录，响应里带 sessionId 与 session" },
+                  decisions: { type: 'string', description: '要 Excel 时的取舍：JSON 字符串，对象，键是差异的行标识，值只有 base（保留左侧）/ target（采用右侧）' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description: 'format=json：逐行结果（left / right 的元信息加 diff，统计在 diff.summary；save=1 另带 sessionId 与 session）。format=xlsx：合并结果的 Excel',
+            content: {
+              'application/json': { schema: { type: 'object', properties: { success: { type: 'boolean' }, data: { type: 'object', properties: { left: { type: 'object' }, right: { type: 'object' }, diff: { type: 'object' }, sessionId: { type: 'string' }, session: { $ref: '#/components/schemas/CompareSession' } } } } } },
+              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': { schema: { type: 'string', format: 'binary' } },
+            },
+          },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少作用域（JSON 要 boms:write，Excel 另需 deliveries:write），或绑定账号（登录账号）没有对应的权限点'),
+          '413': failure('文件超过大小上限（环境变量 BOM_UPLOAD_MAX_BYTES，默认 50 MB）'),
+          '422': failure('请求体不是 multipart/form-data 或缺少 left / right；扩展名不是 .xlsx / .xlsm；文件是空的；某一侧不像 BOM、没有可对比的数据行或打不开（details.side 说明是哪一侧）；要 Excel 时取舍不合法，或还有没定的差异'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
     '/boms/compare/sessions': {
       get: {
         summary: '换版对比的对比记录列表：做过取舍的对比存成记录，按当前调用者的数据范围，新的在前',
@@ -1578,6 +2044,69 @@ export const buildOpenApiSpec = (serverUrl?: string) => ({
           '404': failure('对比记录不存在或无权访问'),
           '413': failure('请求体超过 64 KB'),
           '422': failure('请求体不合法；这一行不需要取舍（未变化的行）或不在应定的行里；记录已定稿；保留原始时旧版这一行还没有结论，或新版这一行已经有了结论；确认更改时没有候选或首选并列'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    // 对比记录的导出与按批撤销（v2.28.0）
+    '/boms/compare/sessions/{id}/export': {
+      get: {
+        summary: '一份对比记录的 Excel 导出',
+        operationId: 'exportCompareSession',
+        description:
+          '作用域：boms:read 与 deliveries:write（会话鉴权要求「BOM：查看」与「BOM：导出」，与应用里发起对比导出的两个权限点一致）。换版对比回「差异汇总 / 物料汇总 / 逐行差异」那份工作簿（按现在的数据现算，与页面的导出服务同一份）；两个上传文件的记录回按保存的取舍合并的结果（还有没定的差异时 422）；转换对比的记录没有 Excel 导出（422）。导出记审计',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          '200': {
+            description: 'Excel 工作簿，Content-Disposition 带文件名',
+            content: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': { schema: { type: 'string', format: 'binary' } } },
+          },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 boms:read 或 deliveries:write 作用域，或绑定账号（登录账号）没有「BOM：查看」/「BOM：导出」权限点'),
+          '404': failure('对比记录不存在或无权访问（格式不对的 ID 也按不存在回）'),
+          '422': failure('转换对比的记录没有 Excel 导出；或两个上传文件的记录还有没定的差异、引用的文件已经不在对象存储里'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/boms/compare/sessions/{id}/decisions/revoke-batch': {
+      post: {
+        summary: '按批次整批撤销：给挂在一个复核批次上的取舍各追加一条「撤销」，只追加、不改历史',
+        operationId: 'revokeCompareDecisionBatch',
+        description:
+          '作用域：reviews:write（会话鉴权要求的权限点按记录的种类算：换版对比与转换对比的记录要「BOM：人工确认」（bom.review），两个上传文件的记录要「BOM：上传转化」（bom.import））。批次号是取舍上的 reviewBatchId：整批沿用（origin = carry）与批量处理（origin = batch）写出的取舍一批共用一个批次号；逐行的取舍一处一个批次号，撤单处用 DELETE /boms/compare/sessions/{id}/decisions/{decisionId}。与页面「撤销这一批」同一个语义：只撤记录、不动结论——那一批写出的结论由调用方先经复核模块重新打开。一批里没有可撤销的取舍（批次号不存在，或这一批已经撤销过）回 422。响应带撤销之后的记录与撤销了几处',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['reviewBatchId'],
+                properties: { reviewBatchId: { type: 'string', maxLength: 100, description: '要撤销的那一批的复核结论批次号' } },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description: '撤销之后的记录与撤销了几处',
+            content: {
+              'application/json': {
+                schema: { type: 'object', properties: { success: { type: 'boolean' }, data: { type: 'object', properties: { session: { $ref: '#/components/schemas/CompareSession' }, revokedCount: { type: 'integer' } } } } },
+              },
+            },
+          },
+          '400': failure('请求体不是合法的 JSON'),
+          '401': UNAUTHORIZED,
+          '403': failure(
+            '缺少 reviews:write 作用域；或绑定账号（登录账号）没有记录种类对应的权限点——换版对比与转换对比的记录要「BOM：人工确认」，两个上传文件的记录要「BOM：上传转化」',
+          ),
+          '404': failure('对比记录不存在或无权访问'),
+          '413': failure('请求体超过 64 KB'),
+          '422': failure('请求体不合法（reviewBatchId 必填）；记录已定稿；或这一批里没有可撤销的取舍（批次号不存在，或这一批已经撤销过）'),
           '429': RATE_LIMITED,
           '500': INTERNAL_ERROR,
         },

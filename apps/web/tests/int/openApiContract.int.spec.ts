@@ -12,7 +12,18 @@ import { GET as getV1CompareSessions, POST as postV1CompareSessions } from '@/ap
 import { GET as getV1CompareSession } from '@/app/api/v1/boms/compare/sessions/[id]/route'
 import { POST as postV1CompareDecision } from '@/app/api/v1/boms/compare/sessions/[id]/decisions/route'
 import { DELETE as deleteV1CompareDecision } from '@/app/api/v1/boms/compare/sessions/[id]/decisions/[decisionId]/route'
+import { POST as postV1RevokeBatch } from '@/app/api/v1/boms/compare/sessions/[id]/decisions/revoke-batch/route'
+import { GET as getV1CompareSessionExport } from '@/app/api/v1/boms/compare/sessions/[id]/export/route'
 import { POST as postV1CompareFinalize } from '@/app/api/v1/boms/compare/sessions/[id]/finalize/route'
+import { POST as postV1CompareFiles } from '@/app/api/v1/boms/compare/files/route'
+import { GET as getV1Files } from '@/app/api/v1/files/route'
+import { DELETE as deleteV1File, GET as getV1File } from '@/app/api/v1/files/[id]/route'
+import { GET as getV1FileDownload } from '@/app/api/v1/files/[id]/download/route'
+import { DELETE as deleteV1SolderBoard, GET as getV1SolderBoard } from '@/app/api/v1/solder/boards/[id]/route'
+import { GET as getV1SolderPcbdata } from '@/app/api/v1/solder/boards/[id]/pcbdata/route'
+import { GET as getV1SolderProgress, PUT as putV1SolderProgress } from '@/app/api/v1/solder/boards/[id]/progress/route'
+import { POST as postV1SolderEmbedToken } from '@/app/api/v1/solder/boards/[id]/embed-token/route'
+import { GET as getV1SolderBoards, POST as postV1SolderBoards } from '@/app/api/v1/solder/boards/route'
 import { POST as postV1BomImport } from '@/app/api/v1/boms/import/route'
 import { POST as postV1Convert } from '@/app/api/v1/convert/route'
 import { POST as postV1ConvertAsync } from '@/app/api/v1/convert/async/route'
@@ -45,7 +56,8 @@ import { ensureDefaultRuleVersion } from '@/modules/matching/services/simpleMatc
 import { roleId } from '../helpers/roles'
 import { lockTeardown } from '../helpers/teardownLock'
 
-// 开放接口的契约用例（清单第 150 节；第 192 节加上换版对比与取舍）：OpenAPI 里 33 个操作，逐个对着真实请求核对。
+// 开放接口的契约用例（清单第 150 节；第 192 节加上换版对比与取舍，第 194 节加上文件管理与对比的两个缺口）：
+// OpenAPI 里 49 个操作，逐个对着真实请求核对。
 //   1. 不带凭据：要认证的操作都回 401（清单直接取自 OpenAPI，新增接口不补进来就过不了），三个公开接口各回各的；
 //   2. 每个操作的成功码；
 //   3. 接口自己会回的失败码（404、413、422、409……）各核对一类。
@@ -122,7 +134,7 @@ describe('开放 API 契约：每个操作的成功码与失败码都对得上 O
 
   const ctx = (id: string) => ({ params: Promise.resolve({ id }) })
   const ctx2 = (id: string, decisionId: string) => ({ params: Promise.resolve({ id, decisionId }) })
-  const request = (method: 'GET' | 'POST' | 'DELETE', path: string, options: { body?: BodyInit | null; json?: unknown; raw?: string; key?: string; headers?: Record<string, string> } = {}) => {
+  const request = (method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, options: { body?: BodyInit | null; json?: unknown; raw?: string; key?: string; headers?: Record<string, string> } = {}) => {
     const headers: Record<string, string> = { ...options.headers }
     let body = options.body ?? null
     if (options.json !== undefined || options.raw !== undefined) {
@@ -503,6 +515,35 @@ describe('开放 API 契约：每个操作的成功码与失败码都对得上 O
         },
       ],
       ['POST /boms/{id}/carry-over', () => postV1CarryOver(request('POST', `/api/v1/boms/${bomA2}/carry-over`, { json: { baseBomId: bomA1 } }), ctx(bomA2))],
+      // 文件管理与对比的两个缺口（清单第 194 节；行为口径的用例在 apiFilesCompare.int.spec.ts）
+      ['GET /files', () => getV1Files(request('GET', '/api/v1/files'))],
+      ['GET /files/{id}', () => getV1File(request('GET', `/api/v1/files/${randomUUID()}`), ctx(randomUUID()))],
+      ['GET /files/{id}/download', () => getV1FileDownload(request('GET', `/api/v1/files/${randomUUID()}/download`), ctx(randomUUID()))],
+      ['DELETE /files/{id}', () => deleteV1File(request('DELETE', `/api/v1/files/${randomUUID()}`), ctx(randomUUID()))],
+      ['POST /boms/compare/files', () => postV1CompareFiles(request('POST', '/api/v1/boms/compare/files', { body: new FormData() }))],
+      [
+        'GET /boms/compare/sessions/{id}/export',
+        () => getV1CompareSessionExport(request('GET', `/api/v1/boms/compare/sessions/${randomUUID()}/export`), ctx(randomUUID())),
+      ],
+      [
+        'POST /boms/compare/sessions/{id}/decisions/revoke-batch',
+        () => postV1RevokeBatch(request('POST', `/api/v1/boms/compare/sessions/${randomUUID()}/decisions/revoke-batch`, { json: {} }), ctx(randomUUID())),
+      ],
+      // BOM焊接经开放接口开放（清单第 194 节；行为口径的用例在 solderApi.int.spec.ts）
+      ['GET /solder/boards', () => getV1SolderBoards(request('GET', '/api/v1/solder/boards'))],
+      ['POST /solder/boards', () => postV1SolderBoards(request('POST', '/api/v1/solder/boards', { body: new FormData() }))],
+      ['GET /solder/boards/{id}', () => getV1SolderBoard(request('GET', `/api/v1/solder/boards/${randomUUID()}`), ctx(randomUUID()))],
+      ['DELETE /solder/boards/{id}', () => deleteV1SolderBoard(request('DELETE', `/api/v1/solder/boards/${randomUUID()}`), ctx(randomUUID()))],
+      ['GET /solder/boards/{id}/pcbdata', () => getV1SolderPcbdata(request('GET', `/api/v1/solder/boards/${randomUUID()}/pcbdata`), ctx(randomUUID()))],
+      ['GET /solder/boards/{id}/progress', () => getV1SolderProgress(request('GET', `/api/v1/solder/boards/${randomUUID()}/progress`), ctx(randomUUID()))],
+      [
+        'PUT /solder/boards/{id}/progress',
+        () => putV1SolderProgress(request('PUT', `/api/v1/solder/boards/${randomUUID()}/progress`, { json: { done: ['R1'] } }), ctx(randomUUID())),
+      ],
+      [
+        'POST /solder/boards/{id}/embed-token',
+        () => postV1SolderEmbedToken(request('POST', `/api/v1/solder/boards/${randomUUID()}/embed-token`, { json: {} }), ctx(randomUUID())),
+      ],
     ]
 
     // 清单取自 OpenAPI：规范里要认证的操作（security 不是空数组）必须在上面，上面也不能有规范里没有的

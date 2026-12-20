@@ -10,7 +10,7 @@ The frontend is Next.js 16 with the App Router (React 19, strict-mode TypeScript
 
 ## Overall shape {#overview}
 
-Server Components carry the page; client components add interaction. Of the 189 tsx files in the app, 78 start with `use client`. Page files (48 `page.tsx`) are almost all server components, with interaction extracted into client components next to them (`BomImportForm.tsx`, `ReviewWorkbench.tsx` and so on).
+Server Components carry the page; client components add interaction. Of the 198 tsx files in the app, 83 start with `use client`. Page files (50 `page.tsx`) are almost all server components, with interaction extracted into client components next to them (`BomImportForm.tsx`, `ReviewWorkbench.tsx` and so on).
 
 Division of labour between pages and APIs: **pages never write to the database themselves**. Data reaches a page through three paths, each with a real example:
 
@@ -18,7 +18,7 @@ Division of labour between pages and APIs: **pages never write to the database t
 2. **Server components query Payload directly with the Local API** (`getPayloadClient()` plus `payload.find`). Used when one page aggregates several collections. Example: the BOM upload page `app/(workbench)/bom-import/page.tsx` fetches customers, recent jobs, the four profile kinds and projects in a single `Promise.all`; workbench dashboard statistics live in `src/lib/dashboard/stats.ts`, which aggregates over direct SQL (the same query also feeds the admin overview in `components/admin/Overview.tsx`). Local API calls pass the current user and explicitly set `overrideAccess: false` so the collections' access control applies (why, and the rule, in [Access control and audit](/dev/access-control)).
 3. **Client components `fetch` the app's own `/api/...` routes.** Writes and reads that need interactive feedback take this path. Example: the upload form `BomImportForm.tsx` POSTs to `/api/bom/import/preview` (parse preview before upload) and `/api/bom/import` (submit); the review workbench POSTs row decisions to `/api/bom-rows/{rowId}/review`.
 
-Writes never happen in pages: route handlers under `app/api` accept the request and call the module services (32 of the 162 route files are `/api/v1` open-API routes, 127 are public routes used by the pages, and 3 are Payload's own endpoints). The Payload admin's own CRUD goes through Payload's REST, not through app routes.
+Writes never happen in pages: route handlers under `app/api` accept the request and call the module services (43 of the 179 route files are `/api/v1` open-API routes, 133 are public routes used by the pages, and 3 are Payload's own endpoints). The Payload admin's own CRUD goes through Payload's REST, not through app routes.
 
 Error-handling convention: queries are wrapped in `.catch(() => empty value)` — statistics that fail to load show 0 instead of breaking the page; detail pages call `notFound()` when the record cannot be loaded (a real HTTP 404, see [Route groups and layouts](#route-groups)).
 
@@ -68,7 +68,7 @@ Auxiliary files:
 
 The sidebar navigation is defined in `src/components/SidebarNav.tsx`: a `navGroups` array declares four groups and the **permission requirements** of every entry. The pages it links to (<AppLink to="/review">review queue</AppLink>, <AppLink to="/bom-import">BOM upload</AppLink> and friends) are the workbench pages in the inventory below. The groups map to the dictionary keys `nav.group.workbench`, `nav.group.rules`, `nav.group.pricing` and `nav.group.admin`. Each entry is either `'any'` (visible to every signed-in user) or a list of permission points (**all** of which must be held) — the same `lib/access` source backs navigation, collection access control and route guards (the 42 permission points in [Access control and audit](/dev/access-control)). Entries in the rules and administration groups that point into the Payload admin take their addresses from `ADMIN_ROUTES` in `lib/adminRoutes.ts`; none are hand-written. The same file exports `Breadcrumb` (the header trail "site name / current page"), which maps paths back to dictionary keys.
 
-The 48 `page.tsx` files, grouped by function:
+The 50 `page.tsx` files, grouped by function:
 
 | Area | Pages | Purpose |
 | --- | --- | --- |
@@ -227,7 +227,7 @@ The language switcher `LanguageSwitcher` was also moved from a native `<select>`
 
 ## Where i18n sits in the frontend {#i18n}
 
-The frontend part: the dictionary lives in `src/i18n/dictionaries.ts` (one file, six language blocks, 3,919 namespaced keys); server-side lookup `getT()` and per-request locale `localeOfRequest()` are in `src/i18n/server.ts`, client-side `useT()` / `useLocale()` in `src/i18n/I18nProvider.tsx`. Two cookies decide the language: `autobom-locale` (workbench) and `payload-lng` (Payload admin) — the workbench language switcher writes both to the same value, switching inside the admin writes only the latter, and lookups prefer it, so admin and workbench always share one language. Admin custom components read the language with `components/admin/useAdminLocale.ts`; wrap them in `AppLocaleProvider` to reuse workbench components that depend on `I18nProvider`.
+The frontend part: the dictionary lives in `src/i18n/dictionaries.ts` (one file, six language blocks, 3,920 namespaced keys); server-side lookup `getT()` and per-request locale `localeOfRequest()` are in `src/i18n/server.ts`, client-side `useT()` / `useLocale()` in `src/i18n/I18nProvider.tsx`. Two cookies decide the language: `autobom-locale` (workbench) and `payload-lng` (Payload admin) — the workbench language switcher writes both to the same value, switching inside the admin writes only the latter, and lookups prefer it, so admin and workbench always share one language. Admin custom components read the language with `components/admin/useAdminLocale.ts`; wrap them in `AppLocaleProvider` to reuse workbench components that depend on `I18nProvider`.
 
 Hard-coded Chinese is guarded against: `src/i18n/wiredText.test.ts` checks a file list (currently 56 files) for Chinese outside comments; `dictionaryKeys.test.ts` checks key completeness, placeholder parity, and that English, French, German and Korean values contain no Han characters; `enumKeys.test.ts` checks keys composed from enum values. The six-language procedure for adding copy, the lookup usage table and the not-yet-wired areas are documented in [i18n](/dev/i18n) and not repeated here.
 

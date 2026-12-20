@@ -2038,6 +2038,9 @@ export interface ApiKey {
     | 'deliveries:write'
     | 'reports:read'
     | 'webhooks:manage'
+    | 'files:write'
+    | 'solder:read'
+    | 'solder:write'
   )[];
   /**
    * Inherits this user role permissions and customer scope

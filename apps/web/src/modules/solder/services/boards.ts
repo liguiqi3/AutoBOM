@@ -99,8 +99,9 @@ type RawBoard = {
 }
 
 // 统一取板子：先按服务自己的权限判断（路由薄，权限点在服务里判），
-// 再按 canSeeBoard 做归属判断（与集合的 boardRecordAccess 是同一条规则；overrideAccess 的读取不经过集合访问控制）
-const boardOf = async (payload: Payload, inputUser: Actor, boardId: string): Promise<{ board: RawBoard; user: NonNullable<Actor> }> => {
+// 再按 canSeeBoard 做归属判断（与集合的 boardRecordAccess 是同一条规则；overrideAccess 的读取不经过集合访问控制）。
+// 嵌入令牌的签发（services/embed.ts）也走这一个入口，口径与详情、视图数据同一条
+export const boardOf = async (payload: Payload, inputUser: Actor, boardId: string): Promise<{ board: RawBoard; user: NonNullable<Actor> }> => {
   const user = requireReadUser(inputUser)
   const record = await payload.findByID({ collection: 'solder-boards', id: boardId, depth: 0, overrideAccess: true }).catch(() => null)
   if (!record || !canSeeBoard(user, record)) throw new PublicError('焊接板不存在或无权访问。', 404)
@@ -344,16 +345,20 @@ const toListItem = (record: RawBoard, customerName: string): BoardListItem => ({
   createdBy: relationId(record.createdBy),
 })
 
-// 列表：按集合的访问控制（数据范围）查，分页；不回 pcbdata
-export const listBoards = async (payload: Payload, input: { user: Actor; page?: number }): Promise<{ docs: BoardListItem[]; page: number; totalPages: number; totalDocs: number }> => {
+// 列表：按集合的访问控制（数据范围）查，分页；不回 pcbdata。
+// 开放接口多两个可选参数：q 按标题包含匹配，limit 每页条数（上限 100）——不给就是页面用的口径
+export const listBoards = async (payload: Payload, input: { user: Actor; page?: number; limit?: number; q?: string }): Promise<{ docs: BoardListItem[]; page: number; totalPages: number; totalDocs: number }> => {
   const user = requireReadUser(input.user)
   const page = Math.max(1, Math.floor(Number(input.page) || 1))
+  const limit = Math.min(100, Math.max(1, Math.floor(Number(input.limit) || SOLDER_PAGE_SIZE)))
+  const title = typeof input.q === 'string' ? input.q.trim() : ''
   const result = await payload.find({
     collection: 'solder-boards',
     user,
     overrideAccess: false,
     sort: '-createdAt',
-    limit: SOLDER_PAGE_SIZE,
+    where: title ? { title: { like: title } } : undefined,
+    limit,
     page,
     depth: 1,
   })

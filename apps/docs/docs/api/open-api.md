@@ -76,8 +76,12 @@ X-API-Key: abk_live_0123456789abcdef…
 | `deliveries:read` | BOM：查看 | 读交付台账 |
 | `deliveries:write` | BOM：导出 | 生成交付包；一切把 BOM 内容写出 AutoBOM 的调用：一键同步、Odoo 推送、`pushBack`、Jira 建单、Confluence 发布、重试自动联动 |
 | `reports:read` | BOM：查看 | 运营统计报表 |
-| `reviews:write` | BOM：人工确认 | 换版对比的整批沿用结论、建对比记录、逐行取舍、撤销与定稿（v2.21.0 起） |
+| `reviews:write` | BOM：人工确认 | 换版对比的整批沿用结论、建对比记录、逐行取舍、撤销与定稿（v2.21.0 起）；对比取舍的按批撤销 |
+| `files:write` | 数据：维护 | 文件库的删除（列出、查看与下载走 `boms:read`） |
 | `webhooks:manage` | 角色：管理 | （保留）目前没有只凭它的接口 |
+| `files:write` | 数据：维护 | 删除文件库里的记录（v2.28.0 起）；文件库的查看与下载走 `boms:read` |
+| `solder:read` | BOM焊接：查看 | 焊接板的列表、详情与视图数据；读写自己的焊接进度；签发嵌入令牌（v2.28.0 起） |
+| `solder:write` | BOM焊接：上传与删除 | 建焊接板（multipart 上传）；删除焊接板（v2.28.0 起） |
 | 任意作用域 | — | `GET /api/v1/usage`、`GET /api/v1/usage/export` |
 
 ## 限流、额度与用量 {#limits}
@@ -133,9 +137,12 @@ X-API-Key: abk_live_0123456789abcdef…
 | 异步转化 `POST /convert/async`、Odoo 的 `convert-bom/async` 的行数 | 10,000 行（环境变量 `ASYNC_CONVERT_MAX_ROWS`） | `413` |
 | 异步接口的请求体 | 50 MB（环境变量 `BOM_UPLOAD_MAX_BYTES`） | `413` |
 | Excel 上传 `POST /boms/import` 的文件 | 50 MB（同一个变量）；只认 `.xlsx`、`.xlsm` | `413` / `422` |
+| 两个文件对比 `POST /boms/compare/files` 的每个文件 | 50 MB（同一个变量）；只认 `.xlsx`、`.xlsm` | `413` / `422` |
 | 批量匹配 `POST /materials/match` | 一次 100 条 | `413` |
-| 换版对比里带请求体的三个接口（建对比记录、取舍、沿用结论） | 64 KB | `413` |
-| 列表接口的 `limit` | `/boms` 与 `/materials` 最大 100；`/boms/{id}` 与 `/deliveries` 最大 200；`/boms/compare/sessions` 最大 100 | 夹到上限，不报错；`/boms/compare/sessions` 超出回 `422` |
+| 焊接建板 `POST /solder/boards` 的单个文件（贴装坐标、BOM、板框、ibom 网页各自算） | 10 MB | `413` |
+| 焊接板的位号总数（贴装坐标建的板子；ibom 网页建的板子不做这项校验） | 20,000 个 | `413` |
+| 换版对比与取舍里带请求体的四个接口（建对比记录、取舍、沿用结论、按批撤销）与签嵌入令牌 | 64 KB | `413` |
+| 列表接口的 `limit` | `/boms` 与 `/materials` 最大 100；`/boms/{id}` 与 `/deliveries` 最大 200；`/boms/compare/sessions`、`/files` 与 `/solder/boards` 最大 100 | 夹到上限，不报错；`/boms/compare/sessions` 与 `/files` 超出回 `422` |
 
 同步转化接口没有单独的请求体上限，但行数有 500 的硬上限。
 
@@ -164,13 +171,13 @@ Excel 导入与两条异步转化接口都是「受理 → 后台跑 → 取结�
 
 | 状态 | 什么时候 | 怎么处理 |
 | --- | --- | --- |
-| 400 | 异步接口、「重试自动联动」与换版对比里带请求体的三个接口的请求体不是合法的 JSON；业务上的前置条件不满足 | 修请求，不要重试。同步接口读不出 JSON 时按「参数不合法」回 422 |
+| 400 | 异步接口、「重试自动联动」与换版对比里带请求体的三个接口、签嵌入令牌的请求体不是合法的 JSON；业务上的前置条件不满足 | 修请求，不要重试。同步接口读不出 JSON 时按「参数不合法」回 422 |
 | 401 | 认证失败，见[上一节](#auth-errors)；推送与回写 Odoo 时，也可能是 Odoo 拒绝了连接的凭据 | 检查密钥；密钥泄露时吊销 |
 | 403 | 缺作用域、账号没有权限点、客户不在范围内；生成交付包时，客户要求交付前审批而 BOM 还没有通过 | 按文案补作用域或权限；不要重试 |
 | 404 | 客户、BOM、任务或连接不存在；**无权访问时也是 404**（不泄露资源是否存在） | 核对 ID 与客户范围 |
 | 409 | 这份 BOM 正在执行另一个后台任务（只在重试自动联动时出现，等锁 15 秒超时） | 稍后重试 |
 | 413 | 行数、条数或体积超过上限 | 拆分，或改用异步接口 |
-| 422 | 参数校验失败（`details` 里有逐字段的错误）；引用的转化方案、匹配方案、导出模板、项目不存在或不可用；连接已停用或类型不匹配；Excel 导入的请求体不是表单、缺字段或扩展名不对；BOM 列表的 `status` 不是解析状态；Odoo 同步转化开了 `pushBack` 却没给 `connectionId`；换版对比与取舍的前置条件不满足（两份 BOM 不是同一个客户、这一行不需要取舍、记录已定稿、还有没定的行不能定稿、保留原始时旧版这一行还没有结论） | 修请求；`details` 里有逐字段的错误 |
+| 422 | 参数校验失败（`details` 里有逐字段的错误）；引用的转化方案、匹配方案、导出模板、项目不存在或不可用；连接已停用或类型不匹配；Excel 导入的请求体不是表单、缺字段或扩展名不对；BOM 列表的 `status` 不是解析状态；Odoo 同步转化开了 `pushBack` 却没给 `connectionId`；换版对比与取舍的前置条件不满足（两份 BOM 不是同一个客户、这一行不需要取舍、记录已定稿、还有没定的行不能定稿、保留原始时旧版这一行还没有结论、按批撤销时这一批里没有可撤销的取舍）；删除仍被 BOM 或对比记录引用的文件库记录 | 修请求；`details` 里有逐字段的错误 |
 | 429 | 每分钟限流（`code: rate_limited`）或每日额度用完（`code: quota_exceeded`） | 限流：等 `Retry-After` 后重试。额度：等到下个自然日或请管理员调整 |
 | 502 | 外部系统（Odoo / Jira / Confluence）调用失败，或没有应答（域名解析不了、连不上、超时）；`code: upstream_error` | 原因在 `message` 里：看外部系统的状态与连接配置；可稍后重试（这些接口是幂等的） |
 | 500 | 其它意外的失败；`code: internal_error` | `message` 是通用文案，带着追踪号 `requestId`（响应头 `x-request-id` 是同一个值），服务端内部的原因不回。带着追踪号联系管理员，管理员在运维台按追踪号查得到是哪个接口、什么时候、什么原因；创建类接口用幂等键重试是安全的 |
@@ -218,6 +225,13 @@ Excel 导入与两条异步转化接口都是「受理 → 后台跑 → 取结�
 | `DELETE /boms/compare/sessions/{id}/decisions/{decisionId}` | `reviews:write` | 200 | 401、403、404、422、429、500 | 撤销一处取舍 |
 | `POST /boms/compare/sessions/{id}/finalize` | `reviews:write` | 200 | 401、403、404、422、429、500 | 定稿 |
 | `POST /boms/{id}/carry-over` | `reviews:write` | 200 | 400、401、403、404、413、422、429、500 | 整批沿用旧版的结论 |
+| `POST /boms/compare/files` | `boms:write`；Excel 另需 `deliveries:write` | 200 | 401、403、413、422、429、500 | 两个上传文件的直接对比（JSON 或合并后的 Excel） |
+| `GET /boms/compare/sessions/{id}/export` | `boms:read` 加 `deliveries:write` | 200 | 401、403、404、422、429、500 | 对比记录的 Excel 导出 |
+| `POST /boms/compare/sessions/{id}/decisions/revoke-batch` | `reviews:write` | 200 | 400、401、403、404、413、422、429、500 | 按批次整批撤销取舍 |
+| `GET /files` | `boms:read` | 200 | 401、403、422、429、500 | 文件库清单（按调用者的可见范围） |
+| `GET /files/{id}` | `boms:read` | 200 | 401、403、404、429、500 | 一份文件的元数据 |
+| `GET /files/{id}/download` | `boms:read` | 200 | 401、403、404、429、500 | 下载原件 |
+| `DELETE /files/{id}` | `files:write` | 200 | 401、403、404、422、429、500 | 删除一条文件库记录（被引用的拒绝） |
 | `GET /materials` | `materials:read` | 200 | 401、403、429、500 | 检索物料 |
 | `POST /materials/match` | `materials:read` | 200 | 401、403、413、422、429、500 | 批量匹配推荐 |
 | `GET /materials/{id}/usage` | `materials:read` | 200 | 401、403、404、429、500 | 一只物料的使用记录（复用统计） |
@@ -233,6 +247,21 @@ Excel 导入与两条异步转化接口都是「受理 → 后台跑 → 取结�
 | `POST /integrations/jira/webhook` | 不需要（验签） | 200 | 400、401、500 | 接收 Jira 的状态变更 |
 | `POST /integrations/confluence/publish` | `deliveries:write` | 201 新建 / 200 更新 | 401、403、404、422、429、500、502 | 发布转化报告到 Confluence |
 | `POST /integrations/sync-all` | `deliveries:write` | 200 | 401、403、404、422、429、500 | 一键同步到该客户的全部连接 |
+| `GET /files` | `boms:read` | 200 | 401、403、422、429、500 | 文件库清单（v2.28.0 起） |
+| `GET /files/{id}` | `boms:read` | 200 | 401、403、404、429、500 | 一份文件的元数据与引用状态 |
+| `GET /files/{id}/download` | `boms:read` | 200 | 401、403、404、429、500 | 下载原件 |
+| `DELETE /files/{id}` | `files:write` | 200 | 401、403、404、422、429、500 | 删不再被引用的文件库记录 |
+| `POST /boms/compare/files` | `boms:write`；要 Excel 另需 `deliveries:write` | 200 | 401、403、413、422、429、500 | 两个上传文件的直接对比 |
+| `GET /boms/compare/sessions/{id}/export` | `boms:read` + `deliveries:write` | 200 | 401、403、404、422、429、500 | 对比记录的 Excel 导出 |
+| `POST /boms/compare/sessions/{id}/decisions/revoke-batch` | `reviews:write` | 200 | 400、401、403、404、413、422、429、500 | 按批次整批撤销 |
+| `GET /solder/boards` | `solder:read` | 200 | 401、403、422、429、500 | 焊接板列表（v2.28.0 起） |
+| `POST /solder/boards` | `solder:write` | 201 | 401、403、404、413、422、429、500 | 建焊接板（multipart 上传贴装坐标等） |
+| `GET /solder/boards/{id}` | `solder:read` | 200 | 401、403、404、429、500 | 焊接板详情 |
+| `DELETE /solder/boards/{id}` | `solder:write` | 200 | 401、403、404、429、500 | 删焊接板（只能删自己建的） |
+| `GET /solder/boards/{id}/pcbdata` | `solder:read` | 200 | 401、403、404、429、500 | 视图数据（pcbdata） |
+| `GET /solder/boards/{id}/progress` | `solder:read` | 200 | 401、403、404、429、500 | 自己的焊接进度 |
+| `PUT /solder/boards/{id}/progress` | `solder:read` | 200 | 401、403、404、422、429、500 | 整行更新自己的焊接进度 |
+| `POST /solder/boards/{id}/embed-token` | `solder:read` | 200 | 400、401、403、404、413、422、429、500 | 签嵌入令牌（把查看器嵌进别的系统） |
 
 「失败」一栏是这个接口可能回的全部失败状态码，与 `openapi.json` 里每个操作声明的响应码一致。其中 401、429 与 500 是每个要认证的接口都可能回的，403 是要求了作用域的接口都可能回的；每一种在什么情况下出现，见[错误格式](#errors)与 `openapi.json` 里每个操作的说明。
 
@@ -357,7 +386,7 @@ Excel 导入与两条异步转化接口都是「受理 → 后台跑 → 取结�
 
 ## 换版对比与取舍 {#compare}
 
-同一客户的两版 BOM（旧版与新版）先对比，再把旧版的人工结论搬到新版：未变化的行整批沿用，其余有差异的行逐行取舍，做过的取舍存成对比记录。页面上的[换版对比](/api/bom#version-compare)与[对比记录](/api/bom#compare-sessions)走的是同一套服务，这里是给脚本与集成系统用的入口（v2.21.0 起）。读要 `boms:read`，沿用、建记录、取舍、撤销与定稿要 `reviews:write`。两个上传文件的对比、对比结果的 Excel 导出与按批次整批撤销没有开放接口。
+同一客户的两版 BOM（旧版与新版）先对比，再把旧版的人工结论搬到新版：未变化的行整批沿用，其余有差异的行逐行取舍，做过的取舍存成对比记录。页面上的[换版对比](/api/bom#version-compare)与[对比记录](/api/bom#compare-sessions)走的是同一套服务，这里是给脚本与集成系统用的入口（v2.21.0 起）。读要 `boms:read`，沿用、建记录、取舍、撤销与定稿要 `reviews:write`；两个上传文件的直接对比、对比记录的 Excel 导出与按批次整批撤销也有开放接口（见下面三节）。
 
 典型的调用顺序：
 
@@ -419,6 +448,90 @@ Excel 导入与两条异步转化接口都是「受理 → 后台跑 → 取结�
 ### `POST /boms/compare/sessions/{id}/finalize`：定稿 {#compare-finalize}
 
 没有请求体。应定的行都定了才成，没定完回 422（文案里带着还差几处）；定稿之后这份记录不再改动，同一对版本可以再记一份。
+
+### `POST /boms/compare/files`：两个上传文件的直接对比 {#compare-files}
+
+`multipart/form-data`：`left`（旧 / 原始）与 `right`（新 / 转换后）两个 Excel（`.xlsx` / `.xlsm`，每个不超过 50 MB，超限回 413）。默认回逐行结果的 JSON，结构与应用接口回的一致：`left` / `right` 的元信息加 `diff`，统计在 `diff.summary`，每条差异的键 `target.rowId` 或 `base.rowId`（取舍时用它）；某一侧不像 BOM、没有可对比的数据行或打不开时回 422，`details.side` 说明是哪一侧。`save=1` 时另建一条对比记录（两个文件存进对象存储并登记进[文件库](#files)，结果与之后的取舍都保存），响应里带 `sessionId` 与 `session`，之后在上面几节的记录接口里继续取舍、导出与撤销。
+
+要 Excel 时查询参数 `format=xlsx`（或 Accept 头带表格 MIME；此时另需 `deliveries:write`），请求体再带 `decisions`——JSON 字符串，对象，键是差异的行标识，值只有 `base`（保留左侧）/ `target`（采用右侧）；还有没定的差异时回 422。请求体不是表单、缺 `left` / `right`、扩展名不对或文件为空都回 422。
+
+### `GET /boms/compare/sessions/{id}/export`：对比记录的 Excel 导出 {#compare-export}
+
+要 `boms:read` 与 `deliveries:write`（与应用里发起对比导出的两个权限点一致），导出记审计。换版对比回「差异汇总 / 物料汇总 / 逐行差异」那份工作簿（按现在的数据现算，与页面的导出服务同一份）；两个上传文件的记录回按保存的取舍合并的结果——还有没定的差异、或引用的文件已经不在对象存储里时回 422；转换对比的记录没有 Excel 导出（422）。
+
+### `POST /boms/compare/sessions/{id}/decisions/revoke-batch`：按批次整批撤销 {#compare-revoke-batch}
+
+请求体 `{ "reviewBatchId": "…" }`。批次号是取舍上的 `reviewBatchId`：整批沿用（`carry`）与批量处理（`batch`）写出的取舍一批共用一个；逐行的取舍一处一个批次号，撤单处用[撤销一处取舍](#compare-revert)那个接口。与页面「撤销这一批」同一个语义：给这一批的取舍各追加一条「撤销」，只追加、不改历史、不动结论——那一批写出的复核结论由调用方先经复核模块重新打开。一批里没有可撤销的取舍（批次号不存在，或这一批已经撤销过）回 422。响应 `data`：撤销之后的记录与 `revokedCount`（撤销了几处）。
+
+作用域是 `reviews:write`；注意会话鉴权要求的权限点按记录的种类算：换版对比与转换对比的记录要「BOM：人工确认」，两个上传文件的记录要「BOM：上传转化」——一把只有 `reviews:write`、绑定账号又没有「BOM：上传转化」权限点的密钥，撤两个上传文件记录的批次会拿到点名「BOM：上传转化」的 403。
+
+## 文件库 {#files}
+
+文件库（`stored-files`）是 BOM 原件与对比上传文件在对象存储里的登记处。这里的四个接口只看两类文件：BOM 的原始文件（含自己上传了还没有 BOM 引用的）与两个上传文件的对比记录里的左右文件；转化结果与各类导出文件不在这里（它们经[任务](#jobs)与[导出](#export)接口取）。可见范围三条路，任一满足即能看到：这份文件是这个密钥所属账号自己上传的、是按数据范围看得见的某份 BOM 的原始文件、或是看得见的对比记录里的文件；看不见的一律 404（不透露存在性）。`kind` 是 `bom` / `compare`，按调用者看得见的引用算。
+
+### `GET /files`：文件库清单 {#list-files}
+
+查询参数：`kind`（`bom` / `compare`）、`customerId`（只看这个客户的 BOM 文件；对比上传的文件不挂客户，筛不到）、`from` / `to`（入库时间，含边界）、`q`（按文件名包含匹配，最长 200）、`page`（默认 1）、`limit`（默认 20，最大 100，超出回 422）。按入库时间新的在前，每项带：编号、种类 `kind`、文件名、类型、大小、SHA-256、客户（对比上传的文件为空）、上传时间、`uploadedBySelf`（是不是调用者自己上传的）、引用它的记录（哪份 BOM、哪条对比记录）与引用状态 `status`（`referenced` 仍被引用着，删除会被拒绝；`unreferenced` 可以删）。
+
+### `GET /files/{id}`：一份文件的元数据 {#get-file}
+
+路径参数是文件库记录的编号，不存在与看不见同样回 404。响应 `data` 与清单里每一项同形状，引用它的 BOM 与对比记录带各自的编号。
+
+### `GET /files/{id}/download`：下载原件 {#download-file}
+
+先按同一条可见范围判，再从对象存储取回内容。响应头 `Content-Disposition` 带原始文件名（UTF-8），`Content-Type` 用登记的 MIME，正文是原件字节。对象已经不在（存储被清理过，记录还在）时回 404 与一句读得懂的说明（提示做一次存储对账）。下载记审计。
+
+### `DELETE /files/{id}`：删除一条文件库记录 {#delete-file}
+
+要 `files:write` 作用域（会话鉴权要求「数据：维护」权限点，与应用里删文件库的权限一致）。删除的规矩与应用一致：仍被 BOM 或对比记录引用的拒绝（422，原因里带是哪一类记录与条数），保证追溯；只有不再被引用的才能删。删掉的是文件库记录，对象留在存储里，由数据维护的存储对账与孤儿清理回收。成功记审计；删掉之后再删同一个编号是 404。
+## BOM 焊接 {#solder}
+
+焊接辅助视图（上传贴装坐标与可选的 BOM 表、板框，或别人用 InteractiveHtmlBom 导出的网页，得到一块可点选、可记进度的板子）经开放接口开放（v2.28.0 起）：建板子、读元数据与视图数据、读写自己的焊接进度、删板子，以及签发把查看器嵌进别的系统的短期令牌。读与进度、取令牌要 `solder:read`，建板与删除要 `solder:write`；请求与响应的字段名与工作台页面用的接口一致（成功包在 `{ success: true, data }` 里）。
+
+典型的调用顺序：`POST /solder/boards` 建板子 → `GET /solder/boards/{id}` 看统计与位号清单 → `PUT /solder/boards/{id}/progress` 记进度 → 要嵌页面时 `POST /solder/boards/{id}/embed-token` 取令牌。
+
+### `POST /solder/boards`：建焊接板 {#create-solder-board}
+
+`multipart/form-data`：
+
+| 字段 | 必填 | 说明 |
+| --- | --- | --- |
+| `placements` | 是（给了 `ibomHtml` 时可省） | 贴装坐标，可重复多个字段上传多份（顶面一份、底面可选一份）：KiCad / Altium 等导出的 CSV / TXT，表头认 `Designator` 与 X、Y 列 |
+| `bom` | 否 | 焊接 BOM（`.csv` / `.txt` / `.xlsx`），行里要有位号列 |
+| `outline` | 否 | 板框（ASCII DXF） |
+| `ibomHtml` | 否 | 别人用 InteractiveHtmlBom 导出的网页（给了它就不看贴装坐标；导出时不能开压缩） |
+| `title` | 否 | 标题；不给时按贴装文件名（ibom 来源按页面标题） |
+| `customerId` | 否 | 归属客户；不在密钥（账号）的客户范围内回 403，客户不存在回 404。不给时板子只有建立人自己看得到 |
+
+限制与页面相同：单个文件 10 MB（`413`）；贴装坐标建的板子位号总数 20,000（`413`，ibom 网页建的板子不做这项校验）。解析在请求里做完：贴装文件认不出、里面没有位号、板子上既没有元器件也没有板框，都回 422 并带读得懂的原因。建立人是密钥所属的账号；建好的板子回 `201` 与 `{ "id": "…" }`。
+
+### `GET /solder/boards`：焊接板列表 {#list-solder-boards}
+
+查询参数：`q`（按标题包含匹配，最长 200）、`page`（默认 1）、`limit`（默认 20，最大 100），新的在前。只列当前调用者数据范围内的板子。每项：`id`、`title`、`source`（`pick-place+bom` / `pick-place` / `ibom`）、`createdAt`、`customerId` / `customerName`、`components`、`top`、`bottom`、`groups`、`createdBy`。另有 `pagination`。
+
+### `GET /solder/boards/{id}`：焊接板详情 {#get-solder-board}
+
+`data.board`：`id`、`title`、`source`、`createdAt`、`customerId` / `customerName`，另带 `stats`（`components`、`top`、`bottom`、`groups`、`withPads`——列表概要里的元器件数等在这里）、`bbox`（板框，毫米）、`rows[]`（左表的 BOM 行：`key`、`value`、`footprint`、`refs[]`、`qty`、`layer`（`F` / `B`）、`ids[]`（查看器高亮用的下标）与 BOM 独有位号的 `virtual` 说明行）、`refs[]`（全部位号）、`doneRefs[]`（调用方自己已焊的位号）与 `warnings[]`（上传与解析时的提示）。不含 pcbdata 本体（走[下面](#get-solder-pcbdata)那条）。看不见的板子按 404 回。
+
+### `GET /solder/boards/{id}/pcbdata`：视图数据 {#get-solder-pcbdata}
+
+查看器吃的整套 JSON（结构与 InteractiveHtmlBom 的 pcbdata 一致，另带固定列序的 `bom.fields`）：自己画图或接别的查看器用。响应不缓存。pcbdata 文件已经不在存储里（被回收过）时回 404，`code` 是 `solder_pcbdata_missing`。
+
+### `GET / PUT /solder/boards/{id}/progress`：焊接进度 {#solder-progress}
+
+进度一行一个人一块板：`done` 是调用方（密钥所属账号）自己已焊的位号数组，别人的进度看不到。GET 回 `{ "done": ["R1", …] }`；PUT 的形状与页面用的接口相同——`done` 整个数组覆盖，回滚单个位号就是把它从数组里去掉（进度不是业务凭证，不追加历史）。提交上来的位号先按板子的位号清单取交集再存：不认识的、重复的丢掉，回保存后的清单。读与写都要 `solder:read`。
+
+### `DELETE /solder/boards/{id}`：删焊接板 {#delete-solder-board}
+
+只能删自己建立的板子（数据范围「全部」的角色例外，与应用里删除焊接板同一条归属判断）；不是自己建立的 403。板子与它名下的全部进度一起删；原始文件与 pcbdata 的对象留在存储里，由数据维护的存储对账与孤儿清理回收。删除记审计。
+
+### `POST /solder/boards/{id}/embed-token`：签嵌入令牌 {#solder-embed-token}
+
+给一块板子签一枚短期的嵌入令牌，把查看器（只有查看器、没有工作台外壳的一页）嵌进别的系统。请求体可选 `{ "hours": 24 }`（1 到 168，不给时默认 12 小时，超过 168 按 7 天夹住）；回 `{ "token": "…", "url": "…", "expiresAt": "…" }`：`token` 是绑定这块板子 ID 与签发账号的签名串（HMAC，不落库、不放回读）；`url` 是嵌入页地址 `/embed/solder/{id}?token=…`（配了 `PAYLOAD_SERVER_URL` 时是绝对地址）；`expiresAt` 是到期时刻。令牌签出后没有单独的撤销手段：让它失效只有等它过期、停用签发账号或拿掉它的查看权限，或轮换应用的密钥（全部令牌一起失效），所以拿不准就取短一点的 `hours`。
+
+别的系统用 iframe 嵌 `url`：嵌入页带 `noindex`、不发 referrer，允许被别的源嵌。没有登录态的浏览器凭有效令牌打开嵌入页；令牌无效或过期、板子已经删了、签发账号停用或失去了查看权限，都按 404 回（不透露板子在不在）。嵌入页里写进度（`/api/solder/boards/{id}/progress?token=…`）照令牌绑定的账号记，与登录账号写进度同一条口径。签发前按板子的可见范围核对：看不见的板子按 404 回。
+
+对嵌入方还有一点要知道：查看器与父页面之间的高亮联动消息只在本源之间收发——把嵌入页嵌到别的域名下时，父页面收不到查看器的点击、也驱动不了查看器的高亮（查看器的数据也因此不会外发给别的源）。
 
 ## 物料 {#materials}
 
@@ -576,6 +689,9 @@ const verify = (signatureHeader, rawBody, secret, toleranceSec = 300) => {
 | `create_jira_issue`、`publish_to_confluence` | `createJiraIssue`、`publishToConfluence` | Jira 与 Confluence |
 | `get_usage`、`export_usage` | `getUsage`、`exportUsage` | 用量 |
 | `compare_bom_versions`、`carry_over_reviews`、`list_compare_sessions`、`create_compare_session`、`get_compare_session`、`decide_compare_row`、`revert_compare_decision`、`finalize_compare_session` | `compareBomVersions`、`carryOverReviews`、`listCompareSessions`、`createCompareSession`、`getCompareSession`、`decideCompareRow`、`revertCompareDecision`、`finalizeCompareSession` | [换版对比与取舍](#compare)（v2.21.0 起） |
+| `compare_files`、`export_compare_session`、`revoke_compare_decision_batch` | `compareBomFiles`、`exportCompareSession`、`revokeCompareDecisionBatch` | 两个文件的直接对比与[对比记录的导出、按批撤销](#compare) |
+| `list_files`、`get_file`、`download_file`、`delete_file` | `listFiles`、`getStoredFile`、`downloadStoredFile`、`deleteStoredFile` | [文件库](#files) |
+| `create_solder_board`、`list_solder_boards`、`get_solder_board`、`get_solder_board_pcbdata`、`get_solder_progress`、`put_solder_progress`、`delete_solder_board`、`create_solder_embed_token` | `createSolderBoard`、`listSolderBoards`、`getSolderBoard`、`getSolderBoardPcbdata`、`getSolderProgress`、`putSolderProgress`、`deleteSolderBoard`、`createSolderEmbedToken` | [BOM 焊接](#solder)（v2.28.0 起） |
 | `openapi` | `openapi` | `GET /openapi.json` |
 
 SDK 的行为约定：

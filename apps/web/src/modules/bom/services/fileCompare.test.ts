@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { translate } from '@/i18n/dictionaries'
 import { PublicError } from '@/lib/utils/errors'
 
-import { COMPARE_FILE_MESSAGES, CompareFileError, compareFileResponse, createCompareFilesWorkbook, diffCompareFiles, parseCompareFile } from './fileCompare'
+import { COMPARE_FILE_MESSAGES, CompareFileError, compareFileResponse, createCompareFilesWorkbook, diffCompareFiles, parseCompareChoices, parseCompareFile } from './fileCompare'
 
 // 两个上传文件的对比（清单第 188 节）：先校验是不是 BOM，再对比；每一处差异定了取舍之后导出合并结果。
 // 工作簿在运行时用 ExcelJS 现写；解析走的是导入器自己的实现
@@ -180,5 +180,27 @@ describe('两个上传文件的对比：差异、取舍与导出', () => {
     const workbook = new ExcelJS.Workbook()
     await workbook.xlsx.load(output.buffer as unknown as ExcelJS.Buffer)
     expect(workbook.worksheets[0].getRow(7).getCell(4).value).toBe("'=1+1")
+  })
+})
+
+// 开放接口的取舍参数（清单第 194 节）：与应用里 /api/bom/compare/files/export 的 readChoices 同一个口径，纯函数直接单测
+describe('parseCompareChoices：取舍数据只认 base / target', () => {
+  it('JSON 对象原样收下；空串按没有取舍回空对象', () => {
+    expect(parseCompareChoices('{"L0":"base","R1":"target"}')).toEqual({ L0: 'base', R1: 'target' })
+    expect(parseCompareChoices('')).toEqual({})
+    expect(parseCompareChoices('{}')).toEqual({})
+  })
+
+  it('不是 JSON、不是对象、值不是 base / target 时按 422 拒绝', () => {
+    for (const bad of ['not json', '[]', '{"L0":"left"}', '{"L0":null}', '{"L0":"base","R1":"top"}']) {
+      try {
+        parseCompareChoices(bad)
+        throw new Error(`应当拒绝：${bad}`)
+      } catch (error) {
+        expect(error).toBeInstanceOf(PublicError)
+        expect((error as PublicError).status).toBe(422)
+        expect((error as PublicError).message).toBe('取舍数据不合法，请刷新页面重新选择。')
+      }
+    }
   })
 })

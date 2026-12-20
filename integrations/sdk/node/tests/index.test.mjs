@@ -654,3 +654,235 @@ test('物料使用记录：汇总与日志一起回；分页参数进了地址',
     { call: 'GET /api/v1/materials/m-1/usage', body: null },
   ])
 })
+// ------------------------------------------------------------------ 文件管理与对比的两个缺口（v2.28.0）
+
+test('文件管理：清单带筛选、元数据拆 data、删除与被引用的 422', async () => {
+  let seen
+  const calls = []
+  await withFetch(
+    async (url, init) => {
+      calls.push({ url: String(url), method: init.method })
+      seen = { url, method: init.method }
+      if (init.method === 'DELETE' && seen.url.endsWith('/files/f-2')) {
+        return jsonResponse({ success: false, message: '该记录仍被 1 条「BOM」引用，为保证追溯不可删除；请先处理这些关联记录。' }, 422)
+      }
+      if (init.method === 'DELETE') return jsonResponse({ success: true, data: { id: 'f-1', filename: 'raw.xlsx' } })
+      if (seen.url.includes('/files/f-1')) return jsonResponse({ success: true, data: { id: 'f-1', kind: 'bom', filename: 'raw.xlsx', status: 'referenced' } })
+      return jsonResponse({ success: true, data: [{ id: 'f-1', kind: 'bom' }, { id: 'f-2', kind: 'compare' }], pagination: { page: 2, limit: 5 } })
+    },
+    async () => {
+      const client = makeClient()
+      const listed = await client.listFiles({ kind: 'bom', customerId: 'c-1', from: '2026-12-01T00:00:00Z', q: 'raw', page: 2, limit: 5 })
+      assert.equal(listed.data[1].kind, 'compare')
+      const got = await client.getStoredFile('f-1')
+      assert.equal(got.status, 'referenced')
+      const deleted = await client.deleteStoredFile('f-1')
+      assert.equal(deleted.id, 'f-1')
+      await assert.rejects(() => client.deleteStoredFile('f-2'), (error) => error instanceof AutoBOMError && error.status === 422 && /仍被 1 条/.test(error.message))
+    },
+  )
+  // 筛选条件要真的进查询串（判空用 toString()，不用 Node 19.6 才有的 URLSearchParams.size——Node 18 上会静默丢掉全部筛选）
+  assert.equal(
+    calls[0].url,
+    'https://autobom.test/api/v1/files?kind=bom&customerId=c-1&from=2026-12-01T00%3A00%3A00Z&q=raw&page=2&limit=5',
+  )
+  assert.equal(seen.method, 'DELETE')
+  assert.equal(seen.url, 'https://autobom.test/api/v1/files/f-2')
+})
+
+test('文件管理：清单的空筛选不进地址；删除要 files:write（403 报作用域名）', async () => {
+  const seen = []
+  await withFetch(
+    async (url, init) => {
+      seen.push({ url: String(url), method: init.method })
+      if (init.method === 'DELETE') return jsonResponse({ success: false, message: '该 API 密钥缺少「files:write」作用域。' }, 403)
+      return jsonResponse({ success: true, data: [], pagination: { page: 1 } })
+    },
+    async () => {
+      const client = makeClient()
+      assert.deepEqual((await client.listFiles()).data, [])
+      await assert.rejects(() => client.deleteStoredFile('f-1'), (error) => error instanceof AutoBOMAuthError && /files:write/.test(error.message))
+    },
+  )
+  assert.deepEqual(seen, [
+    { url: 'https://autobom.test/api/v1/files', method: 'GET' },
+    { url: 'https://autobom.test/api/v1/files/f-1', method: 'DELETE' },
+  ])
+})
+
+test('下载原件：按字节回，文件名与类型取自响应头', async () => {
+  await withFetch(
+    async () =>
+      new Response(new Uint8Array([1, 2, 3]), {
+        status: 200,
+        headers: {
+          'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent('导出结果.xlsx')}`,
+        },
+      }),
+    async () => {
+      const file = await makeClient().downloadStoredFile('f-1')
+      assert.deepEqual([...file.data], [1, 2, 3])
+      assert.equal(file.filename, '导出结果.xlsx')
+      assert.match(file.contentType, /spreadsheetml\.sheet/)
+    },
+  )
+})
+
+test('两份文件直接对比：multipart 带 left / right / save，xlsx 时按字节回', async () => {
+  const seen = []
+  await withFetch(
+    async (url, init) => {
+      seen.push({ url: String(url), method: init.method, form: init.body })
+      if (String(url).includes('format=xlsx')) {
+        return new Response(new Uint8Array([9, 9]), { status: 200, headers: { 'content-disposition': 'attachment; filename="merged.xlsx"' } })
+      }
+      return jsonResponse({ success: true, data: { left: { fileName: 'a.xlsx' }, right: { fileName: 'b.xlsx' }, diff: { summary: { added: 1 } }, sessionId: 's-9' } })
+    },
+    async () => {
+      const client = makeClient()
+      const result = await client.compareBomFiles({ name: 'a.xlsx', data: new Uint8Array([1]) }, { name: 'b.xlsx', data: new Uint8Array([2]) }, { save: true })
+      assert.equal(result.diff.summary.added, 1)
+      assert.equal(result.sessionId, 's-9')
+      const merged = await client.compareBomFiles({ name: 'a.xlsx', data: new Uint8Array([1]) }, { name: 'b.xlsx', data: new Uint8Array([2]) }, {
+        format: 'xlsx',
+        decisions: { L0: 'target' },
+      })
+      assert.deepEqual([...merged], [9, 9])
+    },
+  )
+  assert.equal(seen[0].url, 'https://autobom.test/api/v1/boms/compare/files')
+  assert.ok(seen[0].form instanceof FormData)
+  assert.ok(seen[0].form.get('left'))
+  assert.ok(seen[0].form.get('right'))
+  assert.equal(seen[0].form.get('save'), '1')
+  assert.equal(seen[1].url, 'https://autobom.test/api/v1/boms/compare/files?format=xlsx')
+  assert.equal(seen[1].form.get('decisions'), '{"L0":"target"}')
+})
+
+test('对比记录的 Excel 导出与按批撤销', async () => {
+  const seen = []
+  await withFetch(
+    async (url, init) => {
+      seen.push({ url: String(url), method: init.method, body: init.body })
+      if (init.method === 'GET') {
+        return new Response(new Uint8Array([4, 5]), { status: 200, headers: { 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent('对比-1.xlsx')}` } })
+      }
+      return jsonResponse({ success: true, data: { session: { id: 's-1', decided: 0 }, revokedCount: 2 } })
+    },
+    async () => {
+      const client = makeClient()
+      const file = await client.exportCompareSession('s-1')
+      assert.deepEqual([...file.data], [4, 5])
+      assert.equal(file.filename, '对比-1.xlsx')
+      const revoked = await client.revokeCompareDecisionBatch('s-1', 'batch-1')
+      assert.equal(revoked.revokedCount, 2)
+      assert.equal(revoked.session.id, 's-1')
+    },
+  )
+  assert.equal(seen[0].url, 'https://autobom.test/api/v1/boms/compare/sessions/s-1/export')
+  assert.equal(seen[1].url, 'https://autobom.test/api/v1/boms/compare/sessions/s-1/decisions/revoke-batch')
+  assert.deepEqual(JSON.parse(seen[1].body), { reviewBatchId: 'batch-1' })
+})
+
+test('BOM 焊接：建板（multipart 带 placements / bom / title / customerId）', async () => {
+  const seen = []
+  await withFetch(
+    async (url, init) => {
+      seen.push({ url: String(url), method: init.method, form: init.body })
+      return jsonResponse({ success: true, data: { id: 'b-1' } }, 201)
+    },
+    async () => {
+      const id = await makeClient().createSolderBoard({
+        placements: [
+          { name: 'top.txt', data: 'Designator,Mid X,Mid Y\nR1,10,0\n' },
+          { name: 'bot.txt', data: 'Designator,Mid X,Mid Y\nC1,20,5\n' },
+        ],
+        bom: { name: 'bom.csv', data: 'Designator,Value\nR1,10k\n' },
+        title: '演示板',
+        customerId: 'c-1',
+      })
+      assert.equal(id.id, 'b-1')
+    },
+  )
+  assert.equal(seen[0].url, 'https://autobom.test/api/v1/solder/boards')
+  assert.ok(seen[0].form instanceof FormData)
+  assert.equal(seen[0].form.getAll('placements').length, 2)
+  assert.ok(seen[0].form.get('bom'))
+  assert.equal(seen[0].form.get('title'), '演示板')
+  assert.equal(seen[0].form.get('customerId'), 'c-1')
+})
+
+test('BOM 焊接：没给 placements 也没有 ibomHtml 时本地就拒绝', async () => {
+  await assert.rejects(() => makeClient().createSolderBoard({ placements: [] }), /必须提供 placements/)
+})
+
+test('BOM 焊接：列表带 q / page / limit，空筛选不进地址', async () => {
+  const seen = []
+  await withFetch(
+    async (url, init) => {
+      seen.push(String(url))
+      return jsonResponse({ success: true, data: [{ id: 'b-1', title: '演示板', source: 'pick-place+bom' }], pagination: { page: 2, limit: 5, totalDocs: 1, totalPages: 1 } })
+    },
+    async () => {
+      const client = makeClient()
+      const listed = await client.listSolderBoards({ q: '演示', page: 2, limit: 5 })
+      assert.equal(listed.data[0].id, 'b-1')
+      const all = await client.listSolderBoards()
+      assert.deepEqual(all.data, [{ id: 'b-1', title: '演示板', source: 'pick-place+bom' }])
+    },
+  )
+  assert.equal(seen[0], 'https://autobom.test/api/v1/solder/boards?q=%E6%BC%94%E7%A4%BA&page=2&limit=5')
+  assert.equal(seen[1], 'https://autobom.test/api/v1/solder/boards')
+})
+
+test('BOM 焊接：详情拆 board，pcbdata 拆 data，进度读写拆 done，删除与令牌', async () => {
+  const seen = []
+  const board = { board: { id: 'b-1', title: '演示板', stats: { components: 2, top: 1, bottom: 1, groups: 2, withPads: 2 }, refs: ['R1', 'C1'], doneRefs: ['R1'], rows: [], warnings: [] } }
+  await withFetch(
+    async (url, init) => {
+      seen.push({ url: String(url), method: init.method, body: init.body })
+      const path = new URL(String(url)).pathname
+      if (init.method === 'PUT') return jsonResponse({ success: true, data: { done: ['R1'] } })
+      if (init.method === 'POST') return jsonResponse({ success: true, data: { token: 'tok-1', url: '/embed/solder/b-1?token=tok-1', expiresAt: '2026-12-20T00:00:00.000Z' } })
+      if (init.method === 'DELETE') return jsonResponse({ success: true, data: { id: 'b-1' } })
+      if (path.endsWith('/progress')) return jsonResponse({ success: true, data: { done: ['R1'] } })
+      if (path.endsWith('/pcbdata')) return jsonResponse({ success: true, data: { footprints: [{ ref: 'R1' }], bom: { both: [], skipped: [], fields: {} } } })
+      return jsonResponse({ success: true, data: board })
+    },
+    async () => {
+      const client = makeClient()
+      const detail = await client.getSolderBoard('b-1')
+      assert.equal(detail.stats.components, 2)
+      assert.deepEqual(detail.doneRefs, ['R1'])
+      const pcbdata = await client.getSolderBoardPcbdata('b-1')
+      assert.equal(pcbdata.footprints[0].ref, 'R1')
+      assert.deepEqual(await client.getSolderProgress('b-1'), ['R1'])
+      assert.deepEqual(await client.putSolderProgress('b-1', ['R1', 'C1']), ['R1'])
+      const token = await client.createSolderEmbedToken('b-1', { hours: 24 })
+      assert.equal(token.token, 'tok-1')
+      assert.match(token.url, /\/embed\/solder\/b-1\?token=tok-1/)
+      const removed = await client.deleteSolderBoard('b-1')
+      assert.equal(removed.id, 'b-1')
+    },
+  )
+  assert.equal(seen[3].method, 'PUT')
+  assert.deepEqual(JSON.parse(seen[3].body), { done: ['R1', 'C1'] })
+  assert.equal(seen[4].url, 'https://autobom.test/api/v1/solder/boards/b-1/embed-token')
+  assert.deepEqual(JSON.parse(seen[4].body), { hours: 24 })
+  assert.equal(seen[5].method, 'DELETE')
+})
+
+test('BOM 焊接：缺作用域的 403 报作用域名；看不见的板子 404', async () => {
+  await withFetch(
+    async (_url, init) => {
+      if (init.method === 'DELETE') return jsonResponse({ success: false, message: '该 API 密钥缺少「solder:write」作用域。' }, 403)
+      return jsonResponse({ success: false, message: '焊接板不存在或无权访问。' }, 404)
+    },
+    async () => {
+      const client = makeClient()
+      await assert.rejects(() => client.deleteSolderBoard('b-1'), (error) => error instanceof AutoBOMAuthError && error.status === 403 && /solder:write/.test(error.message))
+      await assert.rejects(() => client.getSolderBoard('nope'), (error) => error instanceof AutoBOMError && !(error instanceof AutoBOMAuthError) && error.status === 404)
+    },
+  )
+})

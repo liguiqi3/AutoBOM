@@ -91,7 +91,7 @@ sidebar_position: 5.8
 
 ## 安全响应头 {#headers}
 
-应用对所有响应设置四个头（`next.config.ts`）：`X-Content-Type-Options: nosniff`、`X-Frame-Options: SAMEORIGIN`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy: camera=(), microphone=(), geolocation=()`。HSTS 与内容安全策略交给反向代理（见[生产部署 · 反向代理](/deploy/production#reverse-proxy)）。
+应用对所有响应设置四个头（`next.config.ts`）：`X-Content-Type-Options: nosniff`、`X-Frame-Options: SAMEORIGIN`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy: camera=(), microphone=(), geolocation=()`。HSTS 与内容安全策略交给反向代理（见[生产部署 · 反向代理](/deploy/production#reverse-proxy)）。唯一的路径级例外是焊接的可嵌入查看器页 `/embed/solder/…`：它要被别的系统跨源 iframe，这一条路径上改设 `Referrer-Policy: no-referrer`、`X-Robots-Tag: noindex` 与 `Content-Security-Policy: frame-ancestors *`（支持 CSP 的浏览器按 frame-ancestors 判，压过 `X-Frame-Options`；`X-Frame-Options` 本身撤不掉）——路径级规则写在全站规则之后，同名的头以它为准。
 
 ## 怎么验证 {#verification}
 

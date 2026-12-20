@@ -1,6 +1,6 @@
 ---
 title: "Backend architecture"
-description: "The overall shape of the backend and the path of one request, the 13 business modules and the dependency rules, the platform layer lib, the three API tiers, the error contract, authentication and permissions, workers and queues, transactions and locks, audit and storage, startup configuration and known limitations"
+description: "The overall shape of the backend and the path of one request, the 14 business modules and the dependency rules, the platform layer lib, the three API tiers, the error contract, authentication and permissions, workers and queues, transactions and locks, audit and storage, startup configuration and known limitations"
 sidebar_position: 1.6
 ---
 
@@ -57,7 +57,7 @@ The dependency rules are enforced by the architecture guard test `src/lib/archit
 - Module entries must not form cycles; the guard also evaluates every module entry and the config in seven different orders.
 - **`platform` and `notify` are leaf modules** and import no business module: audit, media and in-app notifications are referenced by all modules, and notification content is supplied by the caller — one back-reference and the graph would close a cycle.
 
-Overview of the 13 modules:
+Overview of the 14 modules:
 
 | Module | Responsibility | Collections | Key services | Pages and endpoints | Used by |
 | --- | --- | --- | --- | --- | --- |
@@ -108,7 +108,7 @@ Loose files: `env.ts` (startup validation), `settings.ts` (system settings reade
 
 ## The three API tiers {#api-tiers}
 
-`src/app` contains 167 route handler files (`route.ts`) in three tiers:
+`src/app` contains 179 route handler files (`route.ts`) in three tiers:
 
 | Tier | Count | Auth | Notes |
 | --- | --- | --- | --- |
@@ -238,7 +238,7 @@ The board view is the upstream InteractiveHtmlBom viewer: the files under `apps/
 ## Configuration and startup {#config}
 
 - **Only two variables are required**: `PAYLOAD_SECRET` and `DATABASE_URL` (`assertRequiredEnv` in `lib/env.ts`, called while building the config in `payload.config.ts`) — a missing one fails startup instead of running with an empty configuration. Missing optional values and suspicious values downgrade to warnings: `REDIS_URL` (queues unavailable), `S3_ENDPOINT` (local storage fallback), `PAYLOAD_SECRET` shorter than 16 characters, `PAYLOAD_SERVER_URL` unset in production, email/SMS provider still mock in production, an invalid usage time zone (falls back to UTC). All variables are listed in [Configuration](/dev/configuration).
-- The schema is created and upgraded only through migrations (61 migrations, `pnpm migrate`); config push applies only when `PAYLOAD_DB_PUSH=true` and the database name ends in `_push`. The database must exist beforehand: Payload's default create-a-database-when-missing behavior is disabled, so a typo in `DATABASE_URL` fails startup instead of silently creating an empty database.
+- The schema is created and upgraded only through migrations (63 migrations, `pnpm migrate`); config push applies only when `PAYLOAD_DB_PUSH=true` and the database name ends in `_push`. The database must exist beforehand: Payload's default create-a-database-when-missing behavior is disabled, so a typo in `DATABASE_URL` fails startup instead of silently creating an empty database.
 - The providers for email, SMS, IM group bots and verification codes are selected in `apps/web/config/messaging.json`, all mock in the repository (messages go to an in-process outbox, no network); secrets live only in environment variables.
 - **`payload.config` is lazy-loaded** (`lib/payload.ts`): the config imports every module's collections, so any module or platform file importing it at the top level creates a `module -> config -> module` initialization cycle; `getPayloadClient` imports the config on first use and caches it, at which point every module has finished loading.
 - On web startup `src/instrumentation.ts` installs only the HTTP metrics collection (dynamic import, so the startup path pulls in neither Payload nor BullMQ).

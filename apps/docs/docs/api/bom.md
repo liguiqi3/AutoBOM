@@ -292,6 +292,16 @@ BOM 的行可以引用同一客户的另一份 BOM 作子装配（`bom-rows` 的
 ```
 
 复用率的口径与 [物料检索](/user-guide/materials#reuse) 页上的说明一致：分子是已确认物料的行里、用到「在这份 BOM 首次导入之前、别的（客户, 项目名）组合里已经用过」的物料的行数（按使用日志的 add 事件判断，演示数据也算），分母是已确认物料的行数，百分数保留一位小数。没有已确认物料的行时 `reuseRate` 是 `null`，调用方据此不显示。BOM 不存在回 `404`；未登录 `401`。这个数字与 BOM 详情页指标条上的「复用率」同源。
+## BOM 焊接 {#solder-api}
+
+工作台「BOM焊接」的页面走的是自己的一组接口（与[开放 API](/api/open-api#solder) 的 `/api/v1/solder/…` 同一套服务，字段一致）：
+
+- `POST /api/solder/boards`：建板。`multipart/form-data`：`placements`（贴装坐标，可多份：顶面一份、底面可选一份）、可选 `bom`（焊接 BOM）、`outline`（ASCII DXF 板框）、`ibomHtml`（别人用 InteractiveHtmlBom 导出的网页，给了它就不看贴装坐标）、`title`、`customerId`；单文件最大 10 MB，位号总数最多 20,000。解析在请求里做完，回 `{ id }`。要「BOM焊接：上传与删除」。
+- `GET /api/solder/boards`：板子列表（`page`），按角色的数据范围，新的在前。要「BOM焊接：查看」。
+- `GET /api/solder/boards/{id}`：板子详情（元数据、统计、左表的 BOM 行、自己已焊的位号、解析提示；不含 pcbdata 本体）。
+- `DELETE /api/solder/boards/{id}`：删自己的板子（数据范围「全部」的角色例外），板子名下的进度一起删。
+- `GET /api/solder/boards/{id}/pcbdata`：查看器的视图数据（pcbdata JSON），不缓存。
+- `GET /api/solder/boards/{id}/progress`、`PUT /api/solder/boards/{id}/progress`：当前账号自己的焊接进度；PUT 的 `done` 是位号数组，整行覆盖，服务端按板子的位号清单取交集。进度是「自己的工作记录」，看与写都只要「BOM焊接：查看」。
 
 ## 权限小结 {#permissions}
 

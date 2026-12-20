@@ -91,7 +91,7 @@ The implementation is in [Open API gateway](/dev/open-api).
 
 ## Security headers {#headers}
 
-The application sets four headers on every response (`next.config.ts`): `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin` and `Permissions-Policy: camera=(), microphone=(), geolocation=()`. HSTS and a content security policy are left to the reverse proxy (see [Production · Reverse proxy](/deploy/production#reverse-proxy)).
+The application sets four headers on every response (`next.config.ts`): `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin` and `Permissions-Policy: camera=(), microphone=(), geolocation=()`. HSTS and a content security policy are left to the reverse proxy (see [Production · Reverse proxy](/deploy/production#reverse-proxy)). The only path-level exception is the embeddable solder viewer page `/embed/solder/…`: it must be iframe-able across origins, so this path sets `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex` and `Content-Security-Policy: frame-ancestors *` instead (browsers that support CSP judge by frame-ancestors, overriding `X-Frame-Options`, which itself cannot be removed) — the path-level rule sits after the site-wide one, and a header named by both takes the path-level value.
 
 ## How it is verified {#verification}
 

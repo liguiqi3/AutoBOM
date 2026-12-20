@@ -118,7 +118,9 @@ jobs:
     # 2026-12-01 持续集成修好之后第一次跑到这一步时抓到）。升 Playwright 时再评估要不要放开
     runs-on: ubuntu-24.04
     needs: quality
-    timeout-minutes: 30
+    # 45 分钟（原来 30）：v2.28.0 的快照上单元与集成 8 分 48 秒、端到端 19.7 分钟（326 条通过 7 条跳过），
+    # 加上准备步骤总和 30 分 11 秒，刚好越过 30 分钟的时限被取消——端到端在 Ubuntu 运行器上比开发机慢约四成
+    timeout-minutes: 45
     # 密钥不能直接写进 if，先落到环境变量里再判断
     env:
       HAS_CODECOV: ${{ secrets.CODECOV_TOKEN != '' }}

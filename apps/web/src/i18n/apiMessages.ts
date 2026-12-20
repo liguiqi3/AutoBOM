@@ -415,6 +415,9 @@ const exact: Record<string, string> = {
   '任务不存在或无权查看。': 'The job does not exist or cannot be viewed.',
   // 开放接口的大文件导入与请求体（POST /api/v1/boms/import、两个异步入口）：此前是自己拼的响应，没有按语言取词
   '缺少 file 字段（请使用 multipart/form-data 上传 Excel BOM）。': 'The file field is missing (upload the Excel BOM as multipart/form-data).',
+  // 两个文件的直接对比经开放接口（POST /api/v1/boms/compare/files）：字段是 left 与 right，不用导入路由那句旧的
+  '缺少 left / right 字段（请使用 multipart/form-data 上传两个 Excel BOM）。':
+    'The left / right fields are missing (upload the two Excel BOMs as multipart/form-data).',
   '请提供 customerId 或 customerCode。': 'Provide customerId or customerCode.',
   '指定的客户不存在。': 'The specified customer does not exist.',
   'versionLabel 不能超过 200 个字符。': 'versionLabel cannot exceed 200 characters.',
@@ -563,6 +566,8 @@ const exact: Record<string, string> = {
   // BOM焊接（清单第 194 节）：上传与删除的读得懂的原因（解析侧的结构化错误按中文原文登记，
   // 带参数的几条在下面的 patterns 里）
   '请先登录后再使用 BOM焊接。': 'Sign in before using the solder view.',
+  // 开放接口建板子的请求体不是表单
+  '请使用 multipart/form-data 上传焊接板的文件。': 'Upload the solder board files as multipart/form-data.',
   '焊接板不存在或无权访问。': 'The solder board does not exist or is not accessible.',
   '只能删除自己建立的焊接板。': 'You can only delete solder boards you created yourself.',
   '贴装坐标里没有读到任何位号。': 'No reference designators were found in the pick-and-place files.',
@@ -587,6 +592,11 @@ const exact: Record<string, string> = {
   '第一个工作表里找不到贴片坐标表头（需要同时有位号与 X、Y 列）': 'The pick-and-place header row was not found on the first worksheet (it needs a designator column plus X and Y columns).',
   '找不到贴片坐标表头（需要同时有位号与 X、Y 列）': 'The pick-and-place header row was not found (it needs a designator column plus X and Y columns).',
   '文件读不出来：内容不是有效的表格': 'The file cannot be read: its content is not a valid table.',
+    // 开放接口的两个缺口与文件库（清单第 194 节）：按批撤销时一批里没有可撤销的取舍；转换对比的记录没有 Excel 导出；
+    // 文件库查不到或看不到的一律按不存在回（对象已经不在存储里的那一句与 /api/stored-files/[id]/download 共用，上文已收录）
+    "这一批里没有可撤销的取舍：批次号不存在，或这一批已经撤销过。": "Nothing in this batch can be undone: the batch id does not exist, or the batch has already been undone.",
+    "转换对比的记录没有 Excel 导出。": "A conversion-compare record has no Excel export.",
+    "文件不存在或无权访问。": "The file does not exist or cannot be accessed.",
 }
 
 // 客户偏好的两项字段（modules/customers/collections/Customers.ts 的 checks）：原因里点名的是它们，按语言换成后台字段叫法表里的写法

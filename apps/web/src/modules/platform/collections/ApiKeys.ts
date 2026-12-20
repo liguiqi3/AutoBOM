@@ -17,6 +17,13 @@ export const API_KEY_SCOPE_OPTIONS = [
   { label: L('交付包：生成', 'Deliveries: write'), value: 'deliveries:write' },
   { label: L('统计报表：读取', 'Reports: read'), value: 'reports:read' },
   { label: L('Webhook：管理', 'Webhooks: manage'), value: 'webhooks:manage' },
+  // 文件管理经开放接口删除文件库里的记录（清单第 194 节）：对应「数据：维护」权限点，与应用里删文件库的权限一致；
+  // 查看与下载走 boms:read（文件按 BOM 的客户范围与对比记录的可见范围算）
+  { label: L('文件：管理', 'Files: manage'), value: 'files:write' },
+  // BOM焊接经开放接口开放（清单第 194 节）：读对应「BOM焊接：查看」，写（建板与删除）对应「BOM焊接：上传与删除」；
+  // 进度的读与写、取嵌入令牌都算读（进度本来就是「查看」权限点里的工作记录）
+  { label: L('焊接：读取', 'Soldering: read'), value: 'solder:read' },
+  { label: L('焊接：写入', 'Soldering: write'), value: 'solder:write' },
 ] as const
 
 export type ApiKeyScope = (typeof API_KEY_SCOPE_OPTIONS)[number]['value']

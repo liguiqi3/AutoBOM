@@ -141,6 +141,18 @@ describe('接口名的路由表与磁盘上的路由一致', () => {
     expect(stale).toEqual([])
   })
 
+  // 请求计数不受重复条目影响（按顺序匹配取第一个命中的），但用量导出 CSV 的列按这张表生成，
+  // 重复条目会把同一个接口排成两列。前两条守护用的是 some 与 Set，查不出重复，这里单独守
+  it('路由表里没有重复的条目', () => {
+    const seen = new Set<string>()
+    const duplicates = V1_USAGE_ROUTES.map(([method, routePath]) => `${method} ${routePath}`).filter((label) => {
+      if (seen.has(label)) return true
+      seen.add(label)
+      return false
+    })
+    expect(duplicates).toEqual([])
+  })
+
   // 名额由转化逻辑在确认「不是重放」之后调用 reserve 来占。路由要是漏接了，包装只能在受理之后按不限额补记——
   // 计数不丢，但有限额的密钥拦不住超限。新增转化路由时这里会提醒
   it('每个套了额度包装的转化路由都把 reserve 交给了转化逻辑', () => {

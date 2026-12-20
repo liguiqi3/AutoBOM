@@ -15,6 +15,8 @@ export * from './services/conversionExport'
 export * from './services/compareExport'
 export * from './services/compareSessions'
 export * from './services/conversionDiff'
+// 文件库的开放接口服务（清单第 194 节）：列表、查看、下载与删除，可见范围与删除规矩的口径都在这里
+export * from './services/apiFileLibrary'
 export * from './services/detail'
 export * from './services/exportLabels'
 export * from './services/exportTemplateEngine'

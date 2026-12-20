@@ -33,8 +33,10 @@ test.describe('v0.31.0：企业集成全链路（Headless 转化 → 外部系�
     bomFileIds: [] as string[],
     storedFileIds: [] as string[],
     jobIds: [] as string[],
-    // 换版对比的对比记录（Node SDK 契约那一条用例建的）
+    // 换版对比与两个上传文件的对比记录（Node SDK 契约那一条用例建的）
     sessionIds: [] as string[],
+    // Node SDK 契约那一条用例经开放接口建的焊接板
+    boardIds: [] as string[],
   }
   let apiKeyPlain = ''
   // 只带 boms:read 的密钥：看得了对比与记录，调不了取舍类的接口
@@ -148,7 +150,7 @@ test.describe('v0.31.0：企业集成全链路（Headless 转化 → 外部系�
     const adminActor = await payload.findByID({ collection: 'users', id: String(user.id), depth: 1, overrideAccess: true })
     const key = await createApiKey(payload, {
       name: `e2e-ent-key-${marker}`,
-      scopes: ['boms:read', 'boms:write', 'materials:read', 'deliveries:write', 'reviews:write'],
+      scopes: ['boms:read', 'boms:write', 'materials:read', 'deliveries:write', 'reviews:write', 'files:write', 'solder:read', 'solder:write'],
       ownerId: String(user.id),
       allowedCustomers: [String(customer.id)],
       rateLimitPerMinute: 300,
@@ -170,10 +172,42 @@ test.describe('v0.31.0：企业集成全链路（Headless 转化 → 外部系�
 
   test.afterAll(async () => {
     const pool = getDbPool()
+    // Python 契约脚本也会经开放接口建对比记录（save）与焊接板：它建的记录没记在 created.sessionIds 里——
+    // 按本次用例的账号把残留的对比记录（连同左右文件）收进来一起清，文件库里的记录在删账号之前按上传人一并收
+    if (created.userIds.length > 0) {
+      const extraSessions = await pool.query<{ id: string; left_file_id: string | null; right_file_id: string | null }>(
+        'SELECT id, left_file_id, right_file_id FROM compare_sessions WHERE created_by_id = ANY($1::uuid[])',
+        [created.userIds],
+      )
+      for (const row of extraSessions.rows) {
+        if (!created.sessionIds.includes(row.id)) created.sessionIds.push(row.id)
+        if (row.left_file_id && !created.storedFileIds.includes(row.left_file_id)) created.storedFileIds.push(row.left_file_id)
+        if (row.right_file_id && !created.storedFileIds.includes(row.right_file_id)) created.storedFileIds.push(row.right_file_id)
+      }
+    }
     if (created.sessionIds.length > 0) {
+      // 两个上传文件存成的对比记录（Node SDK 契约那一条）：左右文件也在文件库里，记下来一起清
+      const sessionFiles = await pool.query<{ left_file_id: string | null; right_file_id: string | null }>(
+        'SELECT left_file_id, right_file_id FROM compare_sessions WHERE id = ANY($1::uuid[])',
+        [created.sessionIds],
+      )
+      for (const row of sessionFiles.rows) {
+        if (row.left_file_id) created.storedFileIds.push(row.left_file_id)
+        if (row.right_file_id) created.storedFileIds.push(row.right_file_id)
+      }
       await pool.query('DELETE FROM compare_decisions WHERE session_id = ANY($1::uuid[])', [created.sessionIds])
       await pool.query('DELETE FROM compare_sessions WHERE id = ANY($1::uuid[])', [created.sessionIds])
       await pool.query('DELETE FROM audit_logs WHERE target_id = ANY($1::text[])', [created.sessionIds])
+    }
+    if (created.boardIds.length > 0) {
+      // Node SDK 契约那一条的焊接板：用例里已经经接口删掉的这里查不到；没删成的兜底删掉，板子的 stored-files 记录一并清
+      const boardRows = await pool.query<{ pcbdata_file_id: string | null }>('SELECT pcbdata_file_id FROM solder_boards WHERE id = ANY($1::uuid[])', [created.boardIds])
+      for (const row of boardRows.rows) if (row.pcbdata_file_id) created.storedFileIds.push(row.pcbdata_file_id)
+      const relRows = await pool.query<{ stored_files_id: string | null }>('SELECT stored_files_id FROM solder_boards_rels WHERE parent_id = ANY($1::uuid[])', [created.boardIds])
+      for (const row of relRows.rows) if (row.stored_files_id) created.storedFileIds.push(row.stored_files_id)
+      await pool.query('DELETE FROM audit_logs WHERE target_id = ANY($1::text[])', [created.boardIds])
+      await pool.query('DELETE FROM solder_progress WHERE board_id = ANY($1::uuid[])', [created.boardIds])
+      await pool.query('DELETE FROM solder_boards WHERE id = ANY($1::uuid[])', [created.boardIds])
     }
     if (created.bomFileIds.length > 0) {
       // 导入完成会给上传人与复核人发站内通知：按目标 ID 清掉本次用例 BOM 对应的通知，再删业务记录
@@ -198,6 +232,10 @@ test.describe('v0.31.0：企业集成全链路（Headless 转化 → 外部系�
       const outboxIds = outboxRows.rows.map((r) => r.id)
       if (outboxIds.length > 0) await pool.query('DELETE FROM job_outbox WHERE id = ANY($1::uuid[])', [outboxIds])
       await pool.query('DELETE FROM import_jobs WHERE id = ANY($1::uuid[])', [created.jobIds])
+    }
+    if (created.userIds.length > 0) {
+      const leftoverFiles = await pool.query<{ id: string }>('SELECT id FROM stored_files WHERE uploaded_by_id = ANY($1::uuid[])', [created.userIds])
+      for (const row of leftoverFiles.rows) if (!created.storedFileIds.includes(row.id)) created.storedFileIds.push(row.id)
     }
     if (created.storedFileIds.length > 0) {
       await pool.query('DELETE FROM stored_files WHERE id = ANY($1::uuid[])', [created.storedFileIds])
@@ -312,10 +350,10 @@ test.describe('v0.31.0：企业集成全链路（Headless 转化 → 外部系�
     expect(confluence.detail.pageVersion).toBe(2)
   })
 
-  test('官方 Node SDK 对运行中的应用逐方法验证契约（认证、转化、批量匹配、Excel 异步导入、导出、外部同步、ECO 差异）', async () => {
+  test('官方 Node SDK 对运行中的应用逐方法验证契约（认证、转化、批量匹配、Excel 异步导入、导出、外部同步、ECO 差异、对比取舍、文件库、直接对比与 BOM 焊接）', async () => {
     test.skip(!bomFileId, '前序步骤没有生成 BOM')
     // 含一次真实的 Excel 导入（排队 → Worker 导入并匹配 → 完成），给足时间
-    test.setTimeout(240_000)
+    test.setTimeout(300_000)
 
     // SDK 源码在仓库根的 integrations/sdk/node（与 apps/web 互不依赖）；动态导入把解析问题限制在这一条用例里
     const sdk = await import('../../../../integrations/sdk/node/index')
@@ -438,6 +476,94 @@ test.describe('v0.31.0：企业集成全链路（Headless 转化 → 外部系�
     // 7. 服务端真实的 401 映射为 AutoBOMAuthError
     const invalid = new sdk.AutoBOMClient(serverURL, { apiKey: 'abk_live_invalid_key_for_e2e' })
     await expect(invalid.getJob(String(job.jobId))).rejects.toBeInstanceOf(sdk.AutoBOMAuthError)
+
+    // 8. 文件库与两个上传文件的直接对比（v2.28.0+）：清单筛选 → 元数据 → 下载原件 → 仍被 BOM 引用的删不掉（422）；
+    //    直接对比（JSON / xlsx）、save=1 存成对比记录、记录的 Excel 导出与按批撤销（这一批没有可撤销的取舍时 422）
+    const listedFiles = await client.listFiles({ kind: 'bom', q: `e2e-sdk-${marker}` })
+    expect(asArr(listedFiles.data).length).toBeGreaterThan(0)
+    expect(Number(asObj(listedFiles.pagination).totalDocs)).toBeGreaterThan(0)
+    const importedFile = asArr(listedFiles.data)
+      .map(asObj)
+      .find((item) => asArr(asObj(item.references).boms).some((bom) => asObj(bom).id === sdkBomIds.target))
+    expect(importedFile, '文件库清单里应有导入的那份 BOM 的原始文件').toBeTruthy()
+    const fileMeta = await client.getStoredFile(String(importedFile!.id))
+    expect(fileMeta.filename).toBe(importedFile!.filename)
+    expect(fileMeta.status).toBe('referenced')
+    const fileBytes = await client.downloadStoredFile(String(importedFile!.id))
+    expect(fileBytes.data.byteLength).toBeGreaterThan(0)
+    expect(fileBytes.filename).toContain(`e2e-sdk-${marker}`)
+    await expect(client.deleteStoredFile(String(importedFile!.id))).rejects.toMatchObject({ status: 422 })
+    const compareInputs = [
+      { name: `left-${marker}.xlsx`, data },
+      { name: `right-${marker}.xlsx`, data },
+    ] as const
+    const comparedFiles = asObj(await client.compareBomFiles(compareInputs[0], compareInputs[1]))
+    expect(comparedFiles.left).toBeTruthy()
+    expect(comparedFiles.right).toBeTruthy()
+    expect(asObj(comparedFiles.diff).summary).toBeTruthy()
+    expect(comparedFiles.sessionId).toBeUndefined()
+    const comparedXlsx = (await client.compareBomFiles(compareInputs[0], compareInputs[1], { format: 'xlsx' })) as Uint8Array
+    expect(comparedXlsx.byteLength).toBeGreaterThan(0)
+    const savedCompare = asObj(await client.compareBomFiles(compareInputs[0], compareInputs[1], { save: true }))
+    const filesSessionId = String(savedCompare.sessionId ?? '')
+    expect(filesSessionId).toMatch(/^[0-9a-f-]{36}$/)
+    created.sessionIds.push(filesSessionId)
+    expect(asObj(savedCompare.session).kind).toBe('files')
+    const sessionExport = await client.exportCompareSession(filesSessionId)
+    expect(sessionExport.data.byteLength).toBeGreaterThan(0)
+    expect(sessionExport.filename.length).toBeGreaterThan(0)
+    // 按批撤销：挂在一个复核批次上的取舍逐条追加「撤销」；这一条取舍直接建在记录上（页面与接口写出的批次取舍带的是同一个字段）
+    const payloadForSdk = await getPayload({ config })
+    await payloadForSdk.create({
+      collection: 'compare-decisions',
+      data: {
+        session: filesSessionId,
+        rowKey: `${filesSessionId}-extra`,
+        rowKind: 'changed',
+        choice: 'accept',
+        origin: 'batch',
+        reviewBatchId: `e2e-sdk-batch-${marker}`,
+        customer: customerId,
+        createdBy: created.userIds[0],
+      },
+      overrideAccess: true,
+    })
+    const revoked = asObj(await client.revokeCompareDecisionBatch(filesSessionId, `e2e-sdk-batch-${marker}`))
+    expect(revoked.revokedCount).toBe(1)
+    expect(asObj(revoked.session).id).toBe(filesSessionId)
+    await expect(client.revokeCompareDecisionBatch(filesSessionId, `e2e-sdk-batch-${marker}`)).rejects.toMatchObject({ status: 422 })
+
+    // 9. BOM 焊接（v2.28.0+）：建板（multipart 贴装坐标真解析）→ 列表搜标题 → 详情 → 视图数据 → 进度整行覆盖 →
+    //    嵌入令牌 → 删板（自己建的，回 id）→ 再取按 404 回
+    const placements = 'Designator,Mid X,Mid Y,Layer,Rotation,Comment\nR1,10,0,Top,0,10k\nC1,20,5,Bottom,90,100n\n'
+    const boardTitle = `e2e-sdk-board-${marker}`
+    const board = asObj(await client.createSolderBoard({ placements: [{ name: 'pnp.csv', data: placements }], title: boardTitle, customerId }))
+    const boardId = String(board.id ?? '')
+    expect(boardId).toMatch(/^[0-9a-f-]{36}$/)
+    created.boardIds.push(boardId)
+    // 板子的原始文件与 pcbdata 都是 stored-files 的记录（接口删板只删板子与进度、不删对象）：删板之前记下编号，afterAll 按 ID 清记录
+    const pool = getDbPool()
+    const boardRows = await pool.query<{ pcbdata_file_id: string | null }>('SELECT pcbdata_file_id FROM solder_boards WHERE id = $1', [boardId])
+    for (const row of boardRows.rows) if (row.pcbdata_file_id) created.storedFileIds.push(row.pcbdata_file_id)
+    const relRows = await pool.query<{ stored_files_id: string | null }>('SELECT stored_files_id FROM solder_boards_rels WHERE parent_id = $1', [boardId])
+    for (const row of relRows.rows) if (row.stored_files_id) created.storedFileIds.push(row.stored_files_id)
+    const listedBoards = await client.listSolderBoards({ q: boardTitle })
+    expect(asArr(listedBoards.data).map((item) => asObj(item).id)).toContain(boardId)
+    const boardDetail = await client.getSolderBoard(boardId)
+    expect(boardDetail.id).toBe(boardId)
+    expect(boardDetail.stats.components).toBe(2)
+    expect(boardDetail.refs).toEqual(expect.arrayContaining(['R1', 'C1']))
+    const pcbdata = asObj(await client.getSolderBoardPcbdata(boardId))
+    expect(asArr(pcbdata.footprints)).toHaveLength(2)
+    expect(await client.getSolderProgress(boardId)).toEqual([])
+    expect(await client.putSolderProgress(boardId, ['R1', 'NOPE'])).toEqual(['R1'])
+    expect(await client.getSolderProgress(boardId)).toEqual(['R1'])
+    const embedToken = await client.createSolderEmbedToken(boardId, { hours: 24 })
+    expect(embedToken.token.length).toBeGreaterThan(0)
+    expect(embedToken.url).toContain(`/embed/solder/${boardId}`)
+    expect(new Date(embedToken.expiresAt).getTime()).toBeGreaterThan(Date.now())
+    expect(asObj(await client.deleteSolderBoard(boardId)).id).toBe(boardId)
+    await expect(client.getSolderBoard(boardId)).rejects.toMatchObject({ status: 404 })
   })
 
   test('官方 Python SDK 对运行中的应用验证契约（本机没有 Python 时跳过）', async () => {
@@ -453,6 +579,7 @@ test.describe('v0.31.0：企业集成全链路（Headless 转化 → 外部系�
         AUTOBOM_BASE_URL: serverURL,
         AUTOBOM_API_KEY: apiKeyPlain,
         AUTOBOM_CUSTOMER_CODE: customerCode,
+        AUTOBOM_CUSTOMER_ID: customerId,
         AUTOBOM_BASE_BOM_ID: sdkBomIds.base,
         AUTOBOM_TARGET_BOM_ID: sdkBomIds.target,
       },

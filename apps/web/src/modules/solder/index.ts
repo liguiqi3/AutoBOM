@@ -11,6 +11,9 @@ export * from './services/boards'
 export * from './services/progress'
 export * from './services/viewerTemplate'
 export * from './services/demoBoard'
+// 嵌入令牌：纯函数（embedToken）与签发服务（embed）；查看器、嵌入页与进度接口的令牌校验也从这里取
+export * from './services/embedToken'
+export * from './services/embed'
 // 解析适配：导入器包「BOM焊接」解析函数的调用点；viewerTemplate.ts 也直接引了它的
 // pcbdata 结构版本常量（PCBDATA_IBOM_VERSION），此外模块不再依赖导入器包
 export * from './services/parse'

@@ -76,8 +76,12 @@ Pick at least one scope when issuing a key. A scope corresponds to a permission 
 | `deliveries:read` | BOM: view | Read the delivery ledger |
 | `deliveries:write` | BOM: export | Create delivery packages; every call that writes BOM content out of AutoBOM: sync-all, Odoo push, `pushBack`, Jira issues, Confluence pages, retry of the automatic sync |
 | `reports:read` | BOM: view | The operations report |
-| `reviews:write` | BOM: manual review | Carrying the baseline's review decisions over in the version compare, creating compare records, deciding, reverting and finalizing (since v2.21.0) |
+| `reviews:write` | BOM: manual review | Carrying the baseline's review decisions over in the version compare, creating compare records, deciding, reverting and finalizing (since v2.21.0); revoking a whole review batch of compare decisions |
+| `files:write` | Data: maintain | Deleting records from the file library (listing, viewing and downloading go with `boms:read`) |
 | `webhooks:manage` | Roles: manage | (Reserved) no endpoint requires only this today |
+| `files:write` | Data: maintenance | Deleting records of the file library (since v2.28.0); viewing and downloading the file library goes with `boms:read` |
+| `solder:read` | BOM soldering: view | Solder board list, details and view data; reading and writing one's own soldering progress; issuing embed tokens (since v2.28.0) |
+| `solder:write` | BOM soldering: upload and delete | Creating solder boards (multipart upload); deleting solder boards (since v2.28.0) |
 | any scope | — | `GET /api/v1/usage`, `GET /api/v1/usage/export` |
 
 ## Rate limit, quota and usage {#limits}
@@ -133,9 +137,12 @@ A few points to keep in mind:
 | Rows of the asynchronous `POST /convert/async` and the Odoo `convert-bom/async` | 10,000 rows (environment variable `ASYNC_CONVERT_MAX_ROWS`) | `413` |
 | Request body of the asynchronous endpoints | 50 MB (environment variable `BOM_UPLOAD_MAX_BYTES`) | `413` |
 | File of the Excel upload `POST /boms/import` | 50 MB (same variable); `.xlsx` and `.xlsm` only | `413` / `422` |
+| Each file of the two-file compare `POST /boms/compare/files` | 50 MB (same variable); `.xlsx` and `.xlsm` only | `413` / `422` |
 | Batch matching `POST /materials/match` | 100 items per call | `413` |
-| Request body of the three version-compare endpoints that take one (create a compare record, decide, carry over) | 64 KB | `413` |
-| `limit` of list endpoints | 100 for `/boms` and `/materials`; 200 for `/boms/{id}` and `/deliveries`; 100 for `/boms/compare/sessions` | Clamped to the maximum, no error; above 100 on `/boms/compare/sessions` answers `422` |
+| Single file of the solder board upload `POST /solder/boards` (pick-and-place, BOM, outline and ibom page each counted on its own) | 10 MB | `413` |
+| Reference designators of a solder board (pick-and-place boards; boards built from an ibom page are not checked against this) | 20,000 | `413` |
+| Request body of the four version-compare and decision endpoints that take one (create a compare record, decide, carry over, revoke a batch) and of the embed-token issue | 64 KB | `413` |
+| `limit` of list endpoints | 100 for `/boms` and `/materials`; 200 for `/boms/{id}` and `/deliveries`; 100 for `/boms/compare/sessions`, `/files` and `/solder/boards` | Clamped to the maximum, no error; above 100 on `/boms/compare/sessions` and `/files` answers `422` |
 
 The synchronous conversion endpoint has no separate body limit, but the 500-row ceiling bounds it.
 
@@ -164,13 +171,13 @@ Every endpoint returns errors in the same shape:
 
 | Status | When | What to do |
 | --- | --- | --- |
-| 400 | The body of an asynchronous endpoint, of "retry the automatic sync" or of the three version-compare endpoints that take a body is not valid JSON; a business precondition is not met | Fix the request; do not retry. When a synchronous endpoint cannot read the body as JSON it answers 422 "invalid parameters" |
+| 400 | The body of an asynchronous endpoint, of "retry the automatic sync", of the three version-compare endpoints that take a body or of the embed-token issue is not valid JSON; a business precondition is not met | Fix the request; do not retry. When a synchronous endpoint cannot read the body as JSON it answers 422 "invalid parameters" |
 | 401 | Authentication failed, see [above](#auth-errors); when pushing or writing back to Odoo it can also mean Odoo refused the connection's credentials | Check the key; revoke it if it leaked |
 | 403 | A scope is missing, the account lacks a permission point, or the customer is out of scope; when creating a delivery package, the customer requires four-eyes approval before delivery and the BOM has not passed it | Add the scope or permission as the message says; do not retry |
 | 404 | The customer, BOM, job or connection does not exist; **also 404 when you may not access it** (it does not reveal whether the resource exists) | Check the ID and the customer scope |
 | 409 | Another background job is running on this BOM (only when retrying the automatic sync, after a 15-second wait for the lock) | Retry later |
 | 413 | Rows, items or size over the limit | Split the request or use an asynchronous endpoint |
-| 422 | Validation failed (`details` has the per-field errors); a referenced conversion profile, matching profile, export template or project does not exist or is unavailable; the connection is disabled or of the wrong type; the Excel import's body is not a form, lacks a field or has the wrong file extension; the `status` of the BOM list is not a parse status; the synchronous Odoo conversion sets `pushBack` without a `connectionId`; a precondition of the version compare or of a decision is not met (the two BOMs are not of the same customer, the row needs no decision, the record is finalized, a record with undecided rows cannot be finalized, the baseline row has no decision when keeping the baseline) | Fix the request; `details` has the per-field errors |
+| 422 | Validation failed (`details` has the per-field errors); a referenced conversion profile, matching profile, export template or project does not exist or is unavailable; the connection is disabled or of the wrong type; the Excel import's body is not a form, lacks a field or has the wrong file extension; the `status` of the BOM list is not a parse status; the synchronous Odoo conversion sets `pushBack` without a `connectionId`; a precondition of the version compare or of a decision is not met (the two BOMs are not of the same customer, the row needs no decision, the record is finalized, a record with undecided rows cannot be finalized, the baseline row has no decision when keeping the baseline, the batch to revoke holds no revocable decision); deleting a file-library record that is still referenced by a BOM or a compare record | Fix the request; `details` has the per-field errors |
 | 429 | Per-minute rate limit (`code: rate_limited`) or the daily quota is exhausted (`code: quota_exceeded`) | Rate limit: wait for `Retry-After`, then retry. Quota: wait for the next day or ask an administrator to raise it |
 | 502 | The external system (Odoo / Jira / Confluence) call failed, or the system did not answer (name not resolvable, connection refused, timeout); `code: upstream_error` | The reason is in `message`: check that system and the connection settings; safe to retry later (these endpoints are idempotent) |
 | 500 | Any other unexpected failure; `code: internal_error` | `message` is a generic text carrying the tracking ID `requestId` (the `x-request-id` response header holds the same value); the internal server-side reason is not returned. Contact the administrator with the tracking ID; on the ops dashboard the administrator finds which API failed, when and why from it; retrying a creating endpoint with an idempotency key is safe |
@@ -218,6 +225,13 @@ The `502` and `500` bodies also carry a `code` (`upstream_error`, `internal_erro
 | `DELETE /boms/compare/sessions/{id}/decisions/{decisionId}` | `reviews:write` | 200 | 401, 403, 404, 422, 429, 500 | Revert one decision |
 | `POST /boms/compare/sessions/{id}/finalize` | `reviews:write` | 200 | 401, 403, 404, 422, 429, 500 | Finalize a compare record |
 | `POST /boms/{id}/carry-over` | `reviews:write` | 200 | 400, 401, 403, 404, 413, 422, 429, 500 | Carry the baseline's review decisions over in bulk |
+| `POST /boms/compare/files` | `boms:write`; plus `deliveries:write` for the Excel | 200 | 401, 403, 413, 422, 429, 500 | Direct compare of two uploaded files (JSON or merged Excel) |
+| `GET /boms/compare/sessions/{id}/export` | `boms:read` plus `deliveries:write` | 200 | 401, 403, 404, 422, 429, 500 | Excel export of a compare record |
+| `POST /boms/compare/sessions/{id}/decisions/revoke-batch` | `reviews:write` | 200 | 400, 401, 403, 404, 413, 422, 429, 500 | Revoke a whole review batch of decisions |
+| `GET /files` | `boms:read` | 200 | 401, 403, 422, 429, 500 | File library list (within the caller's visibility) |
+| `GET /files/{id}` | `boms:read` | 200 | 401, 403, 404, 429, 500 | Metadata of one file |
+| `GET /files/{id}/download` | `boms:read` | 200 | 401, 403, 404, 429, 500 | Download the original file |
+| `DELETE /files/{id}` | `files:write` | 200 | 401, 403, 404, 422, 429, 500 | Delete a file-library record (refused while referenced) |
 | `GET /materials` | `materials:read` | 200 | 401, 403, 429, 500 | Search materials |
 | `GET /materials/{id}/usage` | `materials:read` | 200 | 401, 403, 404, 429, 500 | Usage records of one material (reuse statistics) |
 | `POST /materials/match` | `materials:read` | 200 | 401, 403, 413, 422, 429, 500 | Batch matching |
@@ -233,6 +247,21 @@ The `502` and `500` bodies also carry a `code` (`upstream_error`, `internal_erro
 | `POST /integrations/jira/webhook` | none (signed) | 200 | 400, 401, 500 | Receive status changes from Jira |
 | `POST /integrations/confluence/publish` | `deliveries:write` | 201 created / 200 updated | 401, 403, 404, 422, 429, 500, 502 | Publish the conversion report to Confluence |
 | `POST /integrations/sync-all` | `deliveries:write` | 200 | 401, 403, 404, 422, 429, 500 | Sync to every connection of the customer |
+| `GET /files` | `boms:read` | 200 | 401, 403, 422, 429, 500 | File library list (since v2.28.0) |
+| `GET /files/{id}` | `boms:read` | 200 | 401, 403, 404, 429, 500 | One file's metadata and reference status |
+| `GET /files/{id}/download` | `boms:read` | 200 | 401, 403, 404, 429, 500 | Download the original file |
+| `DELETE /files/{id}` | `files:write` | 200 | 401, 403, 404, 422, 429, 500 | Delete an unreferenced file library record |
+| `POST /boms/compare/files` | `boms:write`; the Excel also needs `deliveries:write` | 200 | 401, 403, 413, 422, 429, 500 | Direct compare of two uploaded files |
+| `GET /boms/compare/sessions/{id}/export` | `boms:read` + `deliveries:write` | 200 | 401, 403, 404, 422, 429, 500 | Excel export of a compare record |
+| `POST /boms/compare/sessions/{id}/decisions/revoke-batch` | `reviews:write` | 200 | 400, 401, 403, 404, 413, 422, 429, 500 | Revert a whole review batch |
+| `GET /solder/boards` | `solder:read` | 200 | 401, 403, 422, 429, 500 | Solder board list (since v2.28.0) |
+| `POST /solder/boards` | `solder:write` | 201 | 401, 403, 404, 413, 422, 429, 500 | Create a solder board (multipart upload) |
+| `GET /solder/boards/{id}` | `solder:read` | 200 | 401, 403, 404, 429, 500 | Solder board details |
+| `DELETE /solder/boards/{id}` | `solder:write` | 200 | 401, 403, 404, 429, 500 | Delete a solder board (only one's own) |
+| `GET /solder/boards/{id}/pcbdata` | `solder:read` | 200 | 401, 403, 404, 429, 500 | View data (pcbdata) |
+| `GET /solder/boards/{id}/progress` | `solder:read` | 200 | 401, 403, 404, 429, 500 | One's own soldering progress |
+| `PUT /solder/boards/{id}/progress` | `solder:read` | 200 | 401, 403, 404, 422, 429, 500 | Overwrite one's own soldering progress |
+| `POST /solder/boards/{id}/embed-token` | `solder:read` | 200 | 400, 401, 403, 404, 413, 422, 429, 500 | Issue an embed token (embed the viewer elsewhere) |
 
 The failure column lists every failure status the endpoint can answer with; it matches the responses declared for each operation in `openapi.json`. 401, 429 and 500 are possible on every endpoint that needs authentication, and 403 on every endpoint that requires a scope; when each of them happens is in [Error format](#errors) and in the description of each operation in `openapi.json`.
 
@@ -357,7 +386,7 @@ Each `json` line: the input fields, `externalLineId` (only when it was given), `
 
 ## Version compare and decisions {#compare}
 
-Compare two revisions of a BOM of the same customer (baseline and target), then bring the baseline's manual review decisions over to the target: carry the unchanged rows over in bulk, decide the remaining differing rows one by one, and keep the decisions as a compare record. The workbench's [version compare](/api/bom#version-compare) and [compare records](/api/bom#compare-sessions) pages run on the same services; this is the entry point for scripts and integrating systems (since v2.21.0). Reading needs `boms:read`; carrying over, creating records, deciding, reverting and finalizing need `reviews:write`. Comparing two uploaded files, the Excel export of a compare and reverting a whole review batch have no open API.
+Compare two revisions of a BOM of the same customer (baseline and target), then bring the baseline's manual review decisions over to the target: carry the unchanged rows over in bulk, decide the remaining differing rows one by one, and keep the decisions as a compare record. The workbench's [version compare](/api/bom#version-compare) and [compare records](/api/bom#compare-sessions) pages run on the same services; this is the entry point for scripts and integrating systems (since v2.21.0). Reading needs `boms:read`; carrying over, creating records, deciding, reverting and finalizing need `reviews:write`. The direct compare of two uploaded files, the Excel export of a compare record and revoking a whole review batch have open endpoints too (three sections below).
 
 The usual order of calls:
 
@@ -419,6 +448,90 @@ This does not delete anything: a "revert" entry is appended that points at the r
 ### `POST /boms/compare/sessions/{id}/finalize`: finalize {#compare-finalize}
 
 No request body. Succeeds only once every row that needs a decision is decided; otherwise 422 (the message says how many are left). A finalized record is never changed again, and the same pair of versions can be recorded again.
+
+### `POST /boms/compare/files`: direct compare of two uploaded files {#compare-files}
+
+`multipart/form-data` with `left` (old / original) and `right` (new / converted), two Excel files (`.xlsx` / `.xlsm`, 50 MB each, 413 over the limit). By default the response is the row-by-row result as JSON, the same structure the application endpoint returns: the `left` / `right` metadata plus `diff`, statistics in `diff.summary`, and each difference keyed by `target.rowId` or `base.rowId` (use it when deciding). When one side does not look like a BOM, has no comparable data rows or cannot be opened, the answer is 422 and `details.side` says which side. With `save=1` a compare record is created as well (both files go into object storage and are registered in the [file library](#files); the result and later decisions are kept), and the response carries `sessionId` and `session`; keep working on it through the record endpoints in the sections above.
+
+For the Excel result pass `format=xlsx` as a query parameter (or send an Accept header with a spreadsheet MIME; this additionally needs `deliveries:write`) and include `decisions` in the body — a JSON string holding an object keyed by the row identifier of a difference, with only `base` (keep the left side) / `target` (take the right side) as values; 422 while differences are still undecided. A body that is not a form, missing `left` / `right`, a wrong file extension or an empty file all answer 422.
+
+### `GET /boms/compare/sessions/{id}/export`: Excel export of a compare record {#compare-export}
+
+Needs `boms:read` and `deliveries:write` (the same two permission points as starting a compare export in the workbench); the export is audited. A version compare returns the "difference summary / material summary / row-by-row differences" workbook (computed on the current data, the same service as the workbench export); a record of two uploaded files returns the result merged from the saved decisions — 422 while differences are still undecided or a referenced file is no longer in object storage; a conversion compare record has no Excel export (422).
+
+### `POST /boms/compare/sessions/{id}/decisions/revoke-batch`: revoke a whole review batch {#compare-revoke-batch}
+
+Body `{ "reviewBatchId": "…" }`. The batch ID is the `reviewBatchId` on the decisions: decisions written by a bulk carry-over (`carry`) or by batch handling (`batch`) share one batch ID; row-by-row decisions get one batch each — to revert a single one, use the [revert one decision](#compare-revert) endpoint. The semantics are the same as the workbench's "revoke this batch": a "revert" entry is appended for each decision of the batch — append-only, history untouched, decisions untouched — the review decisions that batch wrote are reopened by the caller through the review module first. 422 when the batch holds no revocable decision (the batch ID does not exist, or the batch was already revoked). Response `data`: the record after the revoke and `revokedCount` (how many entries were revoked).
+
+The scope is `reviews:write`; note that the permission point the session authentication requires depends on the kind of record: version and conversion compare records need "BOM: manual review", records of two uploaded files need "BOM: upload and convert" — a key with only `reviews:write` whose bound account lacks "BOM: upload and convert" gets a 403 naming "BOM: upload and convert" when it revokes a batch on a record of two uploaded files.
+
+## File library {#files}
+
+The file library (`stored-files`) is the registry of BOM originals and uploaded compare files in object storage. The four endpoints here cover two kinds of files only: the original files of BOMs (including ones uploaded without a BOM referencing them yet) and the left and right files of compare records over two uploaded files; conversion results and export files are not here (they are fetched through the [job](#jobs) and [export](#export) endpoints). Three visibility paths, any one of which is enough: the file was uploaded by the account this key belongs to, it is the original file of a BOM visible within the data scope, or it is a file of a visible compare record; anything invisible answers 404 (existence is not revealed). `kind` is `bom` / `compare`, judged by the references the caller can see.
+
+### `GET /files`: file library list {#list-files}
+
+Query parameters: `kind` (`bom` / `compare`), `customerId` (only BOM files of this customer; uploaded compare files carry no customer and cannot be filtered this way), `from` / `to` (storage time, inclusive), `q` (substring match on the file name, at most 200 characters), `page` (default 1), `limit` (default 20, at most 100; above that answers 422). Newest first; each item carries: the ID, the `kind`, the file name, the MIME type, the size, the SHA-256, the customer (empty for uploaded compare files), the upload time, `uploadedBySelf` (whether the caller uploaded it), the records referencing it (which BOMs, which compare records) and the reference `status` (`referenced` still referenced — deleting will be refused; `unreferenced` deletable).
+
+### `GET /files/{id}`: metadata of one file {#get-file}
+
+The path parameter is the ID of the file-library record; not existing and not visible both answer 404. Response `data` has the same shape as one item of the list, with the referencing BOMs and compare records carrying their IDs.
+
+### `GET /files/{id}/download`: download the original file {#download-file}
+
+The same visibility check runs first, then the content is read from object storage. The `Content-Disposition` header carries the original file name (UTF-8), `Content-Type` is the registered MIME, and the body holds the original bytes. When the object is gone (storage was cleaned up while the record remains) the answer is 404 with a readable message (suggesting a storage reconciliation). Downloads are audited.
+
+### `DELETE /files/{id}`: delete a file-library record {#delete-file}
+
+Needs the `files:write` scope (session authentication requires the "Data: maintain" permission point, the same as deleting from the file library in the workbench). The deletion rules match the workbench: a record still referenced by a BOM or a compare record is refused (422, the message says which kind of record and how many), preserving traceability; only unreferenced records can be deleted. What is deleted is the record; the object stays in storage and is reclaimed by the storage reconciliation and orphan cleanup of data maintenance. Success is audited; deleting the same ID again answers 404.
+## BOM soldering {#solder}
+
+The soldering aid (upload pick-and-place files with an optional BOM and outline, or an InteractiveHtmlBom export page, and get a board one can click through and mark progress on) is open over the API (since v2.28.0): create boards, read metadata and view data, read and write one's own soldering progress, delete boards, and issue short-lived tokens that embed the viewer into other systems. Reading, progress and tokens need `solder:read`, creating and deleting boards need `solder:write`; request and response field names match the workbench endpoints (success wrapped in `{ success: true, data }`).
+
+The usual order: `POST /solder/boards` creates the board → `GET /solder/boards/{id}` reads stats and the reference list → `PUT /solder/boards/{id}/progress` marks progress → `POST /solder/boards/{id}/embed-token` issues a token when the page should be embedded.
+
+### `POST /solder/boards`: create a solder board {#create-solder-board}
+
+`multipart/form-data`:
+
+| Field | Required | Description |
+| --- | --- | --- |
+| `placements` | yes (optional with `ibomHtml`) | Pick-and-place files, the field may repeat (one for the top side, optionally one for the bottom): CSV / TXT exports of KiCad / Altium etc.; the header must have a `Designator` column plus X and Y |
+| `bom` | no | The soldering BOM (`.csv` / `.txt` / `.xlsx`) with a reference designator column |
+| `outline` | no | The board outline (ASCII DXF) |
+| `ibomHtml` | no | A page exported by InteractiveHtmlBom (when given, the pick-and-place files are ignored; the export must not use compression) |
+| `title` | no | The title; defaults to the pick-and-place file name (the page title for the ibom source) |
+| `customerId` | no | The owning customer; 403 when outside the key's (account's) customer scope, 404 when the customer does not exist. Without it only the creator can see the board |
+
+The limits match the page: 10 MB per file (`413`); 20,000 reference designators in total for pick-and-place boards (`413` — boards built from an ibom page are not checked against this). Parsing happens within the request: an unrecognized pick-and-place file, one without any reference, or a board with neither components nor an outline answers 422 with a readable reason. The creator is the key's account; a created board answers `201` with `{ "id": "…" }`.
+
+### `GET /solder/boards`: solder board list {#list-solder-boards}
+
+Query parameters: `q` (substring match on the title, at most 200), `page` (default 1), `limit` (default 20, maximum 100), newest first. Only boards within the caller's data scope are listed. Each item: `id`, `title`, `source` (`pick-place+bom` / `pick-place` / `ibom`), `createdAt`, `customerId` / `customerName`, `components`, `top`, `bottom`, `groups`, `createdBy`. Plus `pagination`.
+
+### `GET /solder/boards/{id}`: solder board details {#get-solder-board}
+
+`data.board` carries `id`, `title`, `source`, `createdAt`, `customerId` / `customerName` plus `stats` (`components`, `top`, `bottom`, `groups`, `withPads` — the counts shown in the list summary live here), `bbox` (the outline in millimeters), `rows[]` (the left table's BOM rows: `key`, `value`, `footprint`, `refs[]`, `qty`, `layer` (`F` / `B`), `ids[]` (indices for viewer highlights) and a `virtual` row explaining BOM-only references), `refs[]` (all references), `doneRefs[]` (the caller's own done references) and `warnings[]` (notes from upload and parsing). The pcbdata itself is not included (use the [next endpoint](#get-solder-pcbdata)). Invisible boards answer 404.
+
+### `GET /solder/boards/{id}/pcbdata`: view data {#get-solder-pcbdata}
+
+The full JSON the viewer consumes (shaped like InteractiveHtmlBom's pcbdata, plus the fixed `bom.fields` column order): draw it yourself or feed another viewer. The response is not cached. 404 with `code` `solder_pcbdata_missing` when the pcbdata object is gone from storage (reclaimed).
+
+### `GET / PUT /solder/boards/{id}/progress`: soldering progress {#solder-progress}
+
+Progress is one row per account per board: `done` is the array of references the caller (the key's account) has soldered; nobody else's progress is visible. GET answers `{ "done": ["R1", …] }`; PUT has the same shape as the workbench endpoint — `done` replaces the whole array, un-marking a reference means removing it from the array (progress is not a business voucher; no history is appended). Submitted references are intersected with the board's reference list before saving: unknown and duplicate ones are dropped, and the saved list comes back. Reading and writing need `solder:read`.
+
+### `DELETE /solder/boards/{id}`: delete a solder board {#delete-solder-board}
+
+Only boards one created oneself can be deleted (roles with the "all" data scope are the exception, the same ownership rule as in the app); 403 otherwise. The board and all progress under it are deleted together; the original files and the pcbdata object stay in the storage for the storage reconciliation to reclaim. Deletion is audited.
+
+### `POST /solder/boards/{id}/embed-token`: issue an embed token {#solder-embed-token}
+
+Issues a short-lived token for one board, so the viewer (a page with nothing but the viewer, no workbench shell) can be embedded into other systems. The optional body `{ "hours": 24 }` (1 to 168; default 12 hours; above 168 clamped to 7 days) answers `{ "token": "…", "url": "…", "expiresAt": "…" }`: `token` is a signed string bound to this board's ID and the issuing account (HMAC, not stored, never returned again); `url` is the embed page address `/embed/solder/{id}?token=…` (an absolute URL when `PAYLOAD_SERVER_URL` is configured); `expiresAt` is the expiry moment. A token has no revocation of its own: the ways to invalidate one are letting it expire, disabling the issuing account or removing its view permission, or rotating the application secret (which invalidates every token at once) — so when in doubt, ask for a smaller `hours`.
+
+Other systems embed `url` in an iframe: the page is `noindex`, sends no referrer and allows other origins. A browser without a sign-in session opens the page with a valid token; an invalid or expired token, a deleted board, a disabled issuing account or one that lost the view permission all answer 404 (never revealing whether the board exists). Progress written in the embed page (`/api/solder/boards/{id}/progress?token=…`) is recorded under the token's account, the same rule as for a signed-in account. Issuing checks the board's visible scope first: an invisible board answers 404.
+
+Embedders should also know: the highlight messages between the parent page and the viewer only travel between same origins — when the embed page runs under another domain, the parent receives no clicks from the viewer and cannot drive the viewer's highlights (so viewer data never leaves to another origin either).
 
 ## Materials {#materials}
 
@@ -576,6 +689,9 @@ The repository ships two dependency-free SDKs that wrap every endpoint above: Py
 | `create_jira_issue`, `publish_to_confluence` | `createJiraIssue`, `publishToConfluence` | Jira and Confluence |
 | `get_usage`, `export_usage` | `getUsage`, `exportUsage` | usage |
 | `compare_bom_versions`, `carry_over_reviews`, `list_compare_sessions`, `create_compare_session`, `get_compare_session`, `decide_compare_row`, `revert_compare_decision`, `finalize_compare_session` | `compareBomVersions`, `carryOverReviews`, `listCompareSessions`, `createCompareSession`, `getCompareSession`, `decideCompareRow`, `revertCompareDecision`, `finalizeCompareSession` | the [version compare and decisions](#compare) (since v2.21.0) |
+| `compare_files`, `export_compare_session`, `revoke_compare_decision_batch` | `compareBomFiles`, `exportCompareSession`, `revokeCompareDecisionBatch` | the direct compare of two files and the [export and batch revoke of compare records](#compare) |
+| `list_files`, `get_file`, `download_file`, `delete_file` | `listFiles`, `getStoredFile`, `downloadStoredFile`, `deleteStoredFile` | the [file library](#files) |
+| `create_solder_board`, `list_solder_boards`, `get_solder_board`, `get_solder_board_pcbdata`, `get_solder_progress`, `put_solder_progress`, `delete_solder_board`, `create_solder_embed_token` | `createSolderBoard`, `listSolderBoards`, `getSolderBoard`, `getSolderBoardPcbdata`, `getSolderProgress`, `putSolderProgress`, `deleteSolderBoard`, `createSolderEmbedToken` | [BOM soldering](#solder) (since v2.28.0) |
 | `openapi` | `openapi` | `GET /openapi.json` |
 
 What the SDKs do for you:

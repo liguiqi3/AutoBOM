@@ -100,6 +100,38 @@ const ENDPOINT_SPECIFIC: Record<string, Array<[code: string, where: string]>> = 
     ['404', 'BOM 不存在或无权访问'],
     ['422', '查询参数 layer 给了却认不出：不是层号也不是 none（路由里自己回的）'],
   ],
+  // 文件管理与对比的两个缺口（清单第 194 节）：失败都在服务里，按状态码回
+  'get /files': [],
+  'get /files/{id}': [['404', '文件不存在或不在可见范围里（getStoredFileForApi，格式不对的 ID 也按不存在回）']],
+  'delete /files/{id}': [
+    ['404', '文件不存在或不在可见范围里（deleteStoredFileForApi，格式不对的 ID 也按不存在回）'],
+    ['422', '仍被 BOM 或对比记录引用（stored-files 集合的删除守卫 requireNoDependents）'],
+  ],
+  'get /files/{id}/download': [['404', '文件不存在或不在可见范围里；或对象已经不在存储里（downloadStoredFileForApi）']],
+  'post /boms/compare/files': [['413', '文件超过大小上限（路由里自己回的）']],
+  // BOM焊接经开放接口开放（清单第 194 节）：失败都在服务里，按状态码回
+  'get /solder/boards': [],
+  'post /solder/boards': [
+    ['404', 'customerId 对应的客户不存在（路由里自己回的）'],
+    ['413', '单个文件超过 10 MB（路由里自己回的）；位号总数超上限（createBoard，ibom 来源的板子不查这项）'],
+    ['422', '请求体不是表单、没有 placements、文件为空（路由里自己回的）；贴装文件认不出或里面没有位号（createBoard）'],
+  ],
+  'get /solder/boards/{id}': [['404', '焊接板不存在或无权访问（boardOf，格式不对的 ID 也按不存在回）']],
+  'delete /solder/boards/{id}': [['404', '焊接板不存在或无权访问（boardOf，格式不对的 ID 也按不存在回）']],
+  'get /solder/boards/{id}/pcbdata': [
+    ['404', '焊接板不存在或无权访问（boardOf）；或 pcbdata 文件已经不在存储里（loadPcbdataOfRecord，code = solder_pcbdata_missing）'],
+  ],
+  'get /solder/boards/{id}/progress': [['404', '焊接板不存在或无权访问（boardOf）']],
+  'put /solder/boards/{id}/progress': [
+    ['404', '焊接板不存在或无权访问（getBoardPcbdata → boardOf）'],
+    ['422', 'done 不是位号数组（路由里自己回的，不经参数校验）'],
+  ],
+  'post /solder/boards/{id}/embed-token': [['404', '焊接板不存在或无权访问（issueEmbedTokenForBoard → boardOf）']],
+  'get /boms/compare/sessions/{id}/export': [
+    ['404', '对比记录不存在或无权访问（loadSession）'],
+    ['422', '转换对比的记录没有 Excel 导出；或两个上传文件的记录还有没定的差异、引用的文件不在对象存储里（exportCompareSessionForApi）'],
+  ],
+  'post /boms/compare/sessions/{id}/decisions/revoke-batch': [['404', '对比记录不存在或无权访问（loadSession）']],
   'post /deliveries': [['404', 'BOM 或导出模板不存在']],
   'post /convert': [
     ['404', '客户不存在'],

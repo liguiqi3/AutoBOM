@@ -15,6 +15,7 @@ AutoBOMQuotaExceededError、明细对得上、并且没有自动重试。v0.42.0
 
 import os
 import sys
+import tempfile
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -121,6 +122,88 @@ def main() -> int:
     assert compared["rows"] and all(row.get("rowKey") for row in compared["rows"]), compared.get("summary")
     sessions = client.list_compare_sessions(base_bom_id=base_bom_id, target_bom_id=target_bom_id)
     assert isinstance(sessions["data"], list) and "pagination" in sessions, sessions
+
+    # 文件库与两个上传文件的直接对比（v2.28.0）：清单 → 元数据 → 下载原件 → 仍被引用的删不掉 → 直接对比（JSON / Excel / 存成记录）→ 导出记录
+    files = client.list_files(kind="bom", limit=100)
+    assert "pagination" in files and isinstance(files["data"], list), files
+    wanted = {base_bom_id, target_bom_id}
+    base_file = next(
+        (
+            item
+            for item in files["data"]
+            if any(ref.get("id") in wanted for ref in (item.get("references") or {}).get("boms", []))
+        ),
+        None,
+    )
+    assert base_file is not None, "文件库清单里找不到基准 BOM 的原始文件"
+    meta = client.get_file(base_file["id"])
+    assert meta["filename"] == base_file["filename"] and meta["status"] == "referenced", meta
+    content, filename, content_type = client.download_file(base_file["id"])
+    assert len(content) > 0 and filename == base_file["filename"], (len(content), filename, content_type)
+    try:
+        client.delete_file(base_file["id"])
+    except AutoBOMError as err:
+        assert err.status == 422, err.status
+    else:
+        raise AssertionError("仍被 BOM 引用的文件不应允许删除")
+    with tempfile.TemporaryDirectory() as tmpdir:
+        book = os.path.join(tmpdir, filename or "base.xlsx")
+        with open(book, "wb") as fh:
+            fh.write(content)
+        direct = client.compare_files(book, book)
+        assert "diff" in direct and "summary" in direct["diff"] and "left" in direct and "right" in direct, list(direct)
+        excel_bytes, excel_name, _ = client.compare_files(book, book, fmt="xlsx")
+        assert len(excel_bytes) > 0 and excel_name, (len(excel_bytes), excel_name)
+        saved = client.compare_files(book, book, save=True)
+        files_session_id = saved.get("sessionId")
+        assert files_session_id and saved["session"]["kind"] == "files", saved
+        exported, export_name, _ = client.export_compare_session(files_session_id)
+        assert len(exported) > 0 and export_name, (len(exported), export_name)
+        # 按批撤销：没有可撤销的批次按 422 回（有取舍时的撤销由 Node SDK 的契约用例覆盖）
+        try:
+            client.revoke_compare_decision_batch(files_session_id, "py-sdk-no-such-batch")
+        except AutoBOMError as err:
+            assert err.status == 422, err.status
+        else:
+            raise AssertionError("没有可撤销的批次应当回 422")
+
+    # BOM 焊接（v2.28.0）：建板（multipart 贴装坐标）→ 列表 → 详情 → 视图数据 → 进度 → 嵌入令牌 → 删板 → 再取 404
+    customer_id = os.environ.get("AUTOBOM_CUSTOMER_ID", "")
+    board_title = "py-sdk-board-%d" % int(time.time() * 1000)
+    with tempfile.TemporaryDirectory() as tmpdir:
+        pnp_name = "pnp-%s.csv" % board_title
+        pnp_path = os.path.join(tmpdir, pnp_name)
+        with open(pnp_path, "w", encoding="utf-8", newline="") as fh:
+            fh.write("Designator,Mid X,Mid Y,Layer,Rotation,Comment\nR1,10,0,Top,0,10k\nC1,20,5,Bottom,90,100n\n")
+        board = client.create_solder_board([pnp_path], title=board_title, customer_id=customer_id or None)
+        board_id = board["id"]
+        try:
+            listed = client.list_solder_boards(q=board_title)
+            assert any(item["id"] == board_id for item in listed["data"]), listed
+            detail = client.get_solder_board(board_id)
+            assert detail["id"] == board_id and detail["stats"]["components"] == 2, detail.get("stats")
+            assert sorted(detail["refs"]) == ["C1", "R1"], detail["refs"]
+            pcbdata = client.get_solder_board_pcbdata(board_id)
+            assert len(pcbdata["footprints"]) == 2, len(pcbdata["footprints"])
+            assert client.get_solder_progress(board_id) == [], "新板子的进度应当是空的"
+            assert client.put_solder_progress(board_id, ["R1", "NOPE"]) == ["R1"]
+            assert client.get_solder_progress(board_id) == ["R1"]
+            token = client.create_solder_embed_token(board_id, hours=24)
+            assert token["token"] and ("/embed/solder/" + board_id) in token["url"] and token["expiresAt"], token
+        finally:
+            client.delete_solder_board(board_id)
+        try:
+            client.get_solder_board(board_id)
+        except AutoBOMError as err:
+            assert err.status == 404, err.status
+        else:
+            raise AssertionError("删掉之后的焊接板应当按 404 回")
+        # 删板之后原始文件不再被引用：上传人自己的可以删，清掉这次建板留下的文件库记录
+        for item in client.list_files(q=pnp_name, limit=100)["data"]:
+            refs = item.get("references") or {}
+            if item.get("kind") == "bom" and not refs.get("boms") and not refs.get("compareSessions") and item.get("uploadedBySelf"):
+                client.delete_file(item["id"])
+
 
     # 服务端的 404 与 401 分别映射为 AutoBOMError 与 AutoBOMAuthError
     try:

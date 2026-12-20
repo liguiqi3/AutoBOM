@@ -1,9 +1,6 @@
-import { headers as getHeaders } from 'next/headers'
-
-import { canSeeBoard, getBoardPcbdata, renderViewerHtml, VIEWER_CSP } from '@/modules/solder'
-import { can } from '@/lib/access/policy'
+import { accountFromEmbedToken, boardOf, getBoardPcbdata, renderViewerHtml, VIEWER_CSP } from '@/modules/solder'
 import { getPayloadClient } from '@/lib/payload'
-import { handleRouteError, PublicError } from '@/lib/utils/http'
+import { handleRouteError } from '@/lib/utils/http'
 
 export const runtime = 'nodejs'
 
@@ -12,6 +9,10 @@ export const runtime = 'nodejs'
 // 页面永远是自己的模板加用户的数据；pcbdata 注入前先做两层处理——`<` 转成 `\u003c` 防 `</script>` 逃逸，
 // 会进上游 innerHTML 的字段（metadata、BOM 的值与位号）先做显示消毒（sanitizePcbdataForViewer）。
 // 主题跟随父页面：iframe 地址上带 ?theme=dark|light（模板里变成 config.dark_mode），主题切换时父页面重新加载 iframe。
+//
+// 多一条凭嵌入令牌的放行：没有登录态时带 ?token=…（POST /api/v1/solder/boards/{id}/embed-token 签的）
+// 也能打开——令牌无效或过期、板子不在或签发账号已不可用，一律按 404 回（不透露板子在不在）；
+// 没带令牌也没有登录态仍是 401（工作台 iframe 的原有行为不变）。
 //
 // Content-Security-Policy 作为消毒之外的第二道防线：政策常量 VIEWER_CSP 在
 // modules/solder/services/viewerTemplate.ts（与安全边界的完整说明放在一起），下面的响应必须带上它。
@@ -24,12 +25,18 @@ export const GET = async (request: Request, context: Context) => {
   try {
     const { id } = await context.params
     const payload = await getPayloadClient()
-    const auth = await payload.auth({ headers: await getHeaders() })
-    if (!auth.user) throw new PublicError('请先登录后再使用 BOM焊接。', 401)
-    if (!can(auth.user, 'solder.read')) throw new PublicError('当前账号没有「BOM焊接：查看」权限。', 403)
-    const record = await payload.findByID({ collection: 'solder-boards', id, depth: 0, overrideAccess: true }).catch(() => null)
-    if (!record || !canSeeBoard(auth.user, record)) throw new PublicError('焊接板不存在或无权访问。', 404)
-    const pcbdata = await getBoardPcbdata(payload, { user: auth.user, boardId: id })
+    // 直接用请求头做会话鉴权（与开放接口的会话回退同一个做法，集成用例也能直接调这个处理函数）
+    const auth = await payload.auth({ headers: request.headers })
+    const { record, user } = auth.user
+      ? await (async () => {
+          const found = await boardOf(payload, auth.user, id)
+          return { record: found.board, user: found.user }
+        })()
+      : await (async () => {
+          const found = await accountFromEmbedToken(payload, { request, boardId: id })
+          return { record: found.board, user: found.account }
+        })()
+    const pcbdata = await getBoardPcbdata(payload, { user, boardId: id })
     const theme = new URL(request.url).searchParams.get('theme') === 'dark' ? 'dark' : 'light'
     const html = renderViewerHtml({ pcbdata, dark: theme === 'dark', title: record.title })
     return new Response(html, {

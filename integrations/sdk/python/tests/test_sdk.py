@@ -637,6 +637,199 @@ class SdkTest(unittest.TestCase):
                 c.finalize_compare_session("s-1")
         self.assertIn("reviews:write", str(caught.exception))
 
+    def test_file_management_and_compare(self):
+        c = self.client()
+        seen = []
+
+        class _FileResp(io.BytesIO):
+            def __init__(self, body, status=200, headers=None):
+                super().__init__(body)
+                self.status = status
+                self.headers = headers or {}
+
+        def fake_urlopen(req, timeout=None):
+            path = req.full_url.replace("https://autobom.test", "")
+            seen.append((req.get_method(), path))
+            if req.get_method() == "DELETE" and path.endswith("/files/f-2"):
+                raise _http_error(422, {"success": False, "message": "该记录仍被 1 条「对比记录」引用，为保证追溯不可删除；请先处理这些关联记录。"})
+            if req.get_method() == "DELETE":
+                return _Resp({"success": True, "data": {"id": "f-1", "filename": "raw.xlsx"}})
+            if path.endswith("/files/f-1/download"):
+                return _FileResp(
+                    b"XLSX!",
+                    headers={
+                        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        "Content-Disposition": "attachment; filename*=UTF-8''" + urllib.parse.quote("原件.xlsx"),
+                    },
+                )
+            if path.endswith("/files/f-1"):
+                return _Resp({"success": True, "data": {"id": "f-1", "kind": "bom", "status": "referenced"}})
+            if path.endswith("/decisions/revoke-batch"):
+                body = json.loads(req.data.decode("utf-8"))
+                self.assertEqual(body, {"reviewBatchId": "batch-1"})
+                return _Resp({"success": True, "data": {"session": {"id": "s-1"}, "revokedCount": 2}})
+            if path.endswith("/compare/files?format=xlsx"):
+                self.assertTrue(req.get_header("Content-type").startswith("multipart/form-data"))
+                return _FileResp(b"MERGED", headers={"Content-Type": "application/octet-stream", "Content-Disposition": 'attachment; filename="merged.xlsx"'})
+            if "/compare/files" in path:
+                self.assertTrue(req.get_header("Content-type").startswith("multipart/form-data"))
+                body = req.data.decode("utf-8")
+                self.assertIn('name="left"', body)
+                self.assertIn('name="right"', body)
+                self.assertIn('name="save"', body)
+                return _Resp({"success": True, "data": {"left": {"fileName": "a.xlsx"}, "diff": {"summary": {"added": 1}}, "sessionId": "s-9"}})
+            # 文件清单：GET 不带请求体
+            return _Resp({"success": True, "data": [{"id": "f-1", "kind": "bom"}], "pagination": {"page": 2, "limit": 5}})
+
+        # compare_files 读真实文件：两个临时的假 Excel（SDK 只搬运字节，不解析内容）
+        tmp = tempfile.mkdtemp()
+        left_path = os.path.join(tmp, "a.xlsx")
+        right_path = os.path.join(tmp, "b.xlsx")
+        for p in (left_path, right_path):
+            with open(p, "wb") as fh:
+                fh.write(b"PK\x03\x04")
+
+        with mock.patch("urllib.request.urlopen", fake_urlopen):
+            listed = c.list_files(kind="bom", customer_id="c-1", q="raw", page=2, limit=5)
+            self.assertEqual(listed["data"][0]["id"], "f-1")
+            got = c.get_file("f-1")
+            self.assertEqual(got["status"], "referenced")
+            data, filename, content_type = c.download_file("f-1")
+            self.assertEqual(data, b"XLSX!")
+            self.assertEqual(filename, "原件.xlsx")
+            self.assertIn("spreadsheetml", content_type)
+            deleted = c.delete_file("f-1")
+            self.assertEqual(deleted["id"], "f-1")
+            with self.assertRaises(autobom.AutoBOMError) as caught:
+                c.delete_file("f-2")
+            self.assertEqual(caught.exception.status, 422)
+            result = c.compare_files(left_path, right_path, save=True)
+            self.assertEqual(result["sessionId"], "s-9")
+            merged = c.compare_files(left_path, right_path, fmt="xlsx", decisions={"L0": "target"})
+            self.assertEqual(merged, (b"MERGED", "merged.xlsx", "application/octet-stream"))
+            revoked = c.revoke_compare_decision_batch("s-1", "batch-1")
+            self.assertEqual(revoked["revokedCount"], 2)
+            # 没给筛选条件时地址里不带问号（替身照旧回清单）
+            c.list_files()
+        paths = [path for _, path in seen]
+        self.assertEqual(paths[0], "/api/v1/files?kind=bom&customerId=c-1&q=raw&page=2&limit=5")
+        self.assertEqual(paths[-1], "/api/v1/files")
+
+    def test_file_delete_requires_files_write_scope(self):
+        c = self.client()
+
+        def fake_urlopen(req, timeout=None):
+            raise _http_error(403, {"success": False, "message": "该 API 密钥缺少「files:write」作用域。"})
+
+        with mock.patch("urllib.request.urlopen", fake_urlopen):
+            with self.assertRaises(autobom.AutoBOMAuthError) as caught:
+                c.delete_file("f-1")
+        self.assertIn("files:write", str(caught.exception))
+
+
+
+class SolderSdkTest(unittest.TestCase):
+    """BOM 焊接的八个方法（AutoBOM v2.28.0+）：地址、multipart 字段、data 拆包与错误映射。"""
+
+    def client(self):
+        return autobom.AutoBOMClient("https://autobom.test/", api_key="abk_live_t", max_retries=2)
+
+    def test_create_board_sends_multipart(self):
+        c = self.client()
+        seen = {}
+
+        def fake_urlopen(req, timeout=None):
+            seen["path"] = req.full_url.replace("https://autobom.test", "")
+            seen["type"] = req.get_header("Content-type")
+            body = req.data
+            self.assertIsInstance(body, bytes)
+            text = body.decode("utf-8", errors="replace")
+            self.assertIn('name="placements"', text)
+            self.assertIn('name="title"', text)
+            return _Resp({"success": True, "data": {"id": "b-1"}}, 201)
+
+        tmp = tempfile.mkdtemp()
+        top = os.path.join(tmp, "top.txt")
+        with open(top, "wb") as fh:
+            fh.write(b"Designator,Mid X,Mid Y\nR1,10,0\n")
+
+        with mock.patch("urllib.request.urlopen", fake_urlopen):
+            board = c.create_solder_board([top], title="演示板", customer_id="c-1")
+        self.assertEqual(board["id"], "b-1")
+        self.assertEqual(seen["path"], "/api/v1/solder/boards")
+        self.assertIn("multipart/form-data; boundary=----AutoBOMSDK", seen["type"])
+
+    def test_list_get_pcbdata_unwrap(self):
+        c = self.client()
+        seen = []
+
+        def fake_urlopen(req, timeout=None):
+            seen.append(req.full_url.replace("https://autobom.test", ""))
+            if seen[-1].endswith("/pcbdata"):
+                return _Resp({"success": True, "data": {"footprints": [{"ref": "R1"}]}})
+            if seen[-1].endswith("/boards/b-1"):
+                return _Resp({"success": True, "data": {"board": {"id": "b-1", "refs": ["R1"], "doneRefs": []}}})
+            return _Resp({"success": True, "data": [{"id": "b-1"}], "pagination": {"page": 1, "limit": 20}})
+
+        with mock.patch("urllib.request.urlopen", fake_urlopen):
+            listed = c.list_solder_boards(q="演示", page=2, limit=5)
+            self.assertEqual(listed["data"][0]["id"], "b-1")
+            self.assertEqual(seen[-1], "/api/v1/solder/boards?q=%E6%BC%94%E7%A4%BA&page=2&limit=5")
+            board = c.get_solder_board("b-1")
+            self.assertEqual(board["refs"], ["R1"])
+            pcbdata = c.get_solder_board_pcbdata("b-1")
+            self.assertEqual(pcbdata["footprints"][0]["ref"], "R1")
+
+    def test_progress_get_put_and_delete_and_token(self):
+        c = self.client()
+        seen = []
+
+        def fake_urlopen(req, timeout=None):
+            path = req.full_url.replace("https://autobom.test", "")
+            seen.append((req.get_method(), path))
+            if req.get_method() == "PUT":
+                self.assertEqual(json.loads(req.data.decode("utf-8")), {"done": ["R1", "C1"]})
+                return _Resp({"success": True, "data": {"done": ["R1"]}})
+            if req.get_method() == "POST":
+                return _Resp({"success": True, "data": {"token": "tok-1", "url": "/embed/solder/b-1?token=tok-1", "expiresAt": "2026-12-20T00:00:00.000Z"}})
+            if req.get_method() == "DELETE":
+                return _Resp({"success": True, "data": {"id": "b-1"}})
+            return _Resp({"success": True, "data": {"done": ["R1"]}})
+
+        with mock.patch("urllib.request.urlopen", fake_urlopen):
+            self.assertEqual(c.get_solder_progress("b-1"), ["R1"])
+            self.assertEqual(c.put_solder_progress("b-1", ["R1", "C1"]), ["R1"])
+            token = c.create_solder_embed_token("b-1", hours=24)
+            self.assertEqual(token["token"], "tok-1")
+            removed = c.delete_solder_board("b-1")
+            self.assertEqual(removed["id"], "b-1")
+        self.assertEqual(
+            seen,
+            [
+                ("GET", "/api/v1/solder/boards/b-1/progress"),
+                ("PUT", "/api/v1/solder/boards/b-1/progress"),
+                ("POST", "/api/v1/solder/boards/b-1/embed-token"),
+                ("DELETE", "/api/v1/solder/boards/b-1"),
+            ],
+        )
+
+    def test_scope_and_visibility_errors(self):
+        c = self.client()
+
+        def fake_urlopen(req, timeout=None):
+            if req.get_method() == "DELETE":
+                raise _http_error(403, {"success": False, "message": "该 API 密钥缺少「solder:write」作用域。"})
+            raise _http_error(404, {"success": False, "message": "焊接板不存在或无权访问。"})
+
+        with mock.patch("urllib.request.urlopen", fake_urlopen):
+            with self.assertRaises(autobom.AutoBOMAuthError) as caught:
+                c.delete_solder_board("b-1")
+        self.assertIn("solder:write", str(caught.exception))
+        with mock.patch("urllib.request.urlopen", fake_urlopen):
+            with self.assertRaises(autobom.AutoBOMError) as caught:
+                c.get_solder_board("nope")
+        self.assertEqual(caught.exception.status, 404)
+
 
 if __name__ == "__main__":
     unittest.main()

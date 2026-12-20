@@ -3,7 +3,8 @@
 让第三方 ERP / PLM（含 Odoo PLM）/ MES / CI 脚本无需打开浏览器，即可调用 AutoBOM 的
 7.3 万+ 标准化元器件库完成后台 BOM 自动转化。与 AutoBOM v0.30.0+ 的公共 API v1 契约一致
 （:meth:`AutoBOMClient.convert_async` 需要 v0.34.0+，:meth:`AutoBOMClient.get_usage` 需要 v0.41.0+，
-:meth:`AutoBOMClient.export_usage` 需要 v0.42.0+，换版对比与取舍的那几个方法需要 v2.21.0+）。
+:meth:`AutoBOMClient.export_usage` 需要 v0.42.0+，换版对比与取舍的那几个方法需要 v2.21.0+，
+文件管理与对比的文件 / 导出 / 按批撤销需要 v2.28.0+）。
 
 快速开始::
 
@@ -36,12 +37,13 @@ from __future__ import annotations
 import json
 import mimetypes
 import os
+import re
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from typing import Any, Dict, Iterable, Iterator, List, Optional, Union
+from typing import Any, Dict, Iterable, Iterator, List, Optional, Tuple, Union
 
 __all__ = [
     "AutoBOMError",
@@ -165,10 +167,14 @@ class AutoBOMClient:
         headers: Optional[Dict[str, str]] = None,
         allow_statuses: Iterable[int] = (),
         raw: bool = False,
+        raw_bytes: bool = False,
+        headers_out: Optional[Dict[str, str]] = None,
     ) -> Any:
         """发一次请求并返回响应体。
 
         ``raw=True`` 时成功响应（2xx）按文本原样返回（用于 CSV 等非 JSON 响应，去掉开头的 BOM）；失败响应仍走统一的错误映射。
+        ``raw_bytes=True`` 时成功响应按原始字节返回（用于 Excel 等二进制响应）；``headers_out`` 是调用方给的字典，
+        成功时带回响应头里的 Content-Type 与 Content-Disposition（文件名与类型照服务端登记）。
         """
         url = self.base_url + path
         req_headers = {
@@ -198,6 +204,11 @@ class AutoBOMClient:
                     body = resp.read()
                     if raw and 200 <= resp.status < 300:
                         return body.decode("utf-8-sig", errors="replace")
+                    if raw_bytes and 200 <= resp.status < 300:
+                        if headers_out is not None:
+                            headers_out["Content-Type"] = resp.headers.get("Content-Type") or "application/octet-stream"
+                            headers_out["Content-Disposition"] = resp.headers.get("Content-Disposition") or ""
+                        return body
                     return self._parse(resp.status, body, allow_statuses)
             except urllib.error.HTTPError as err:
                 payload = err.read()
@@ -808,3 +819,290 @@ class AutoBOMClient:
         if isinstance(payload, dict) and isinstance(data, dict):
             return {**data, "items": payload.get("items"), "pagination": payload.get("pagination")}
         return data
+
+    def revoke_compare_decision_batch(self, session_id: str, review_batch_id: str) -> Dict[str, Any]:
+        """按批次整批撤销（``POST /api/v1/boms/compare/sessions/{id}/decisions/revoke-batch``，AutoBOM v2.28.0+，需要 ``reviews:write``）。
+
+        会话鉴权要求的权限点按记录的种类算：换版对比与转换对比的记录要「BOM：人工确认」（``bom.review``），
+        两个上传文件的记录要「BOM：上传转化」（``bom.import``）——绑定账号缺对应权限点时抛 :class:`AutoBOMError`（403），原因点名缺的那个。
+        批次号是取舍上的 ``reviewBatchId``（整批沿用与批量处理写出的取舍一批共用一个；逐行的取舍一处一个批次号，
+        撤单处请用 :meth:`revert_compare_decision`）。只追加撤销记录、不改历史、不动结论——那一批写出的结论要先经复核模块重新打开。
+        一批里没有可撤销的取舍时抛 :class:`AutoBOMError`（422）。返回 ``{"session": {...}, "revokedCount": n}``。
+        """
+        return self._data(
+            self._request(
+                "POST",
+                "/api/v1/boms/compare/sessions/%s/decisions/revoke-batch" % urllib.parse.quote(session_id, safe=""),
+                json_body={"reviewBatchId": review_batch_id},
+            )
+        )
+
+    def export_compare_session(self, session_id: str) -> Tuple[bytes, str, str]:
+        """一份对比记录的 Excel 导出（``GET /api/v1/boms/compare/sessions/{id}/export``，AutoBOM v2.28.0+）。
+
+        需要 ``boms:read`` 与 ``deliveries:write``。换版对比回「差异汇总 / 物料汇总 / 逐行差异」的工作簿，
+        两个上传文件的记录回按保存的取舍合并的结果；转换对比的记录没有 Excel 导出（422）。
+        返回 ``(字节, 文件名, Content-Type)``，文件名与类型照服务端登记。
+        """
+        return self._request_binary("GET", "/api/v1/boms/compare/sessions/%s/export" % urllib.parse.quote(session_id, safe=""))
+
+    # ------------------------------------------------------------------ 文件管理（AutoBOM v2.28.0+）
+
+    def list_files(
+        self,
+        *,
+        kind: Optional[str] = None,
+        customer_id: Optional[str] = None,
+        from_: Optional[str] = None,
+        to: Optional[str] = None,
+        q: Optional[str] = None,
+        page: Optional[int] = None,
+        limit: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """文件库清单（``GET /api/v1/files``，需要 ``boms:read``）：这个密钥所属账号上传的、或按其数据范围有权看的文件。
+
+        ``kind`` 取 ``bom``（BOM 的原始文件）或 ``compare``（对比记录里的上传文件）；``from_`` / ``to`` 是入库时间的
+        ISO 8601 边界；``q`` 按文件名包含匹配。返回 ``{"data": [...], "pagination": {...}}``，
+        每一项带 ``id``、``kind``、``filename``、``size``、``sha256``、``customerId``、``uploadedAt``、
+        ``references``（哪份 BOM、哪条对比记录）与 ``status``（``referenced`` 被引用着、删除会被拒绝 / ``unreferenced`` 可以删）。
+        """
+        params = {
+            "kind": kind,
+            "customerId": customer_id,
+            "from": from_,
+            "to": to,
+            "q": q,
+            "page": page,
+            "limit": limit,
+        }
+        query = urllib.parse.urlencode({key: value for key, value in params.items() if value is not None and value != ""})
+        return self._request("GET", "/api/v1/files" + ("?" + query if query else ""))
+
+    def get_file(self, file_id: str) -> Dict[str, Any]:
+        """一份文件的元数据（``GET /api/v1/files/{id}``，需要 ``boms:read``）。看不见的抛 :class:`AutoBOMError`（404）。"""
+        return self._data(self._request("GET", "/api/v1/files/" + urllib.parse.quote(file_id, safe="")))
+
+    def download_file(self, file_id: str) -> Tuple[bytes, str, str]:
+        """下载原件（``GET /api/v1/files/{id}/download``，需要 ``boms:read``）。
+
+        返回 ``(字节, 文件名, Content-Type)``，文件名与类型照文件库里的登记。
+        """
+        return self._request_binary("GET", "/api/v1/files/%s/download" % urllib.parse.quote(file_id, safe=""))
+
+    def delete_file(self, file_id: str) -> Dict[str, Any]:
+        """删除一条文件库记录（``DELETE /api/v1/files/{id}``，AutoBOM v2.28.0+，需要 ``files:write``）。
+
+        删除的规矩与应用一致：仍被 BOM 或对比记录引用的拒绝——抛 :class:`AutoBOMError`（422，原因里带引用条数）；
+        只有不再被引用的才能删。
+        """
+        return self._data(self._request("DELETE", "/api/v1/files/" + urllib.parse.quote(file_id, safe="")))
+
+    def compare_files(
+        self,
+        left_path: str,
+        right_path: str,
+        *,
+        save: bool = False,
+        fmt: str = "json",
+        decisions: Optional[Dict[str, str]] = None,
+    ) -> Any:
+        """两个上传文件的直接对比（``POST /api/v1/boms/compare/files``，AutoBOM v2.28.0+）。
+
+        需要 ``boms:write``；``fmt="xlsx"`` 时另需 ``deliveries:write``。``left_path`` 是左侧（旧 / 原始）Excel、
+        ``right_path`` 是右侧（新 / 转换后）。``fmt="json"``（默认）返回逐行结果的字典（``left`` / ``right`` 的元信息加
+        ``diff``，统计在 ``diff.summary``；每条差异的键是 ``diff`` 里 ``target.rowId`` 或 ``base.rowId``）；
+        ``save=True`` 时另建一条对比记录，响应里带 ``sessionId`` 与 ``session``；``fmt="xlsx"`` 返回 ``(字节, 文件名, Content-Type)``：
+        合并结果的 Excel，``decisions`` 是行标识 → ``base``（保留左侧）/ ``target``（采用右侧）的字典，还有没定的差异时抛
+        :class:`AutoBOMError`（422）。
+        """
+        files = []
+        for side, path in (("left", left_path), ("right", right_path)):
+            with open(path, "rb") as fh:
+                files.append((side, os.path.basename(path), fh.read()))
+        boundary = "----AutoBOMSDK" + uuid.uuid4().hex
+        parts: List[bytes] = []
+        for name, filename, content in files:
+            content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+            parts.append(
+                (
+                    '--%s\r\nContent-Disposition: form-data; name="%s"; filename="%s"\r\n'
+                    "Content-Type: %s\r\n\r\n" % (boundary, name, filename, content_type)
+                ).encode("utf-8")
+            )
+            parts.append(content)
+            parts.append(b"\r\n")
+        if save:
+            parts.append(('--%s\r\nContent-Disposition: form-data; name="save"\r\n\r\n1\r\n' % boundary).encode("utf-8"))
+        if decisions:
+            parts.append(
+                (
+                    '--%s\r\nContent-Disposition: form-data; name="decisions"\r\n\r\n%s\r\n'
+                    % (boundary, json.dumps(decisions, ensure_ascii=False))
+                ).encode("utf-8")
+            )
+        parts.append(("--%s--\r\n" % boundary).encode("utf-8"))
+        body = b"".join(parts)
+        query = "?format=xlsx" if fmt == "xlsx" else ""
+        if fmt == "xlsx":
+            return self._request_binary(
+                "POST",
+                "/api/v1/boms/compare/files" + query,
+                data=body,
+                headers={"Content-Type": "multipart/form-data; boundary=" + boundary},
+            )
+        payload = self._request(
+            "POST",
+            "/api/v1/boms/compare/files" + query,
+            data=body,
+            headers={"Content-Type": "multipart/form-data; boundary=" + boundary},
+        )
+        return self._data(payload)
+
+    # ------------------------------------------------------------------ BOM 焊接（AutoBOM v2.28.0+）
+
+    def _solder_multipart(
+        self,
+        files: List[Tuple[str, str, bytes]],
+        fields: Dict[str, str],
+    ) -> Tuple[bytes, str]:
+        """把焊接上传的文件与文本字段拼成 multipart/form-data 的请求体（``placements`` 可以重复多个字段）。
+
+        回 ``(请求体, boundary)``：Content-Type 头里要带同一个 boundary。
+        """
+        boundary = "----AutoBOMSDK" + uuid.uuid4().hex
+        parts: List[bytes] = []
+        for name, filename, content in files:
+            content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+            parts.append(
+                (
+                    '--%s\r\nContent-Disposition: form-data; name="%s"; filename="%s"\r\n'
+                    "Content-Type: %s\r\n\r\n" % (boundary, name, filename, content_type)
+                ).encode("utf-8")
+            )
+            parts.append(content)
+            parts.append(b"\r\n")
+        for key, value in fields.items():
+            parts.append(
+                (
+                    '--%s\r\nContent-Disposition: form-data; name="%s"\r\n\r\n%s\r\n'
+                    % (boundary, key, value)
+                ).encode("utf-8")
+            )
+        parts.append(("--%s--\r\n" % boundary).encode("utf-8"))
+        return b"".join(parts), boundary
+
+    def create_solder_board(
+        self,
+        placements: List[str],
+        *,
+        bom_path: Optional[str] = None,
+        outline_path: Optional[str] = None,
+        ibom_html_path: Optional[str] = None,
+        title: Optional[str] = None,
+        customer_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """建焊接板（``POST /api/v1/solder/boards``，AutoBOM v2.28.0+，需要 ``solder:write``）。
+
+        ``placements`` 是贴装坐标文件的路径清单（顶面一份，底面可选再一份）；``bom_path`` / ``outline_path`` /
+        ``ibom_html_path`` 是可选的焊接 BOM、板框（ASCII DXF）与 InteractiveHtmlBom 导出网页（给了网页就不看贴装坐标，
+        网页导出时不能开压缩）。返回 ``{"id": "…"}``，元数据与视图数据用 :meth:`get_solder_board` /
+        :meth:`get_solder_board_pcbdata` 取。限制与页面相同：单个文件 10 MB、位号总数 20,000；解析失败抛
+        :class:`AutoBOMError`（422，原因读得懂）。
+        """
+        files: List[Tuple[str, str, bytes]] = []
+        for path in placements:
+            with open(path, "rb") as fh:
+                files.append(("placements", os.path.basename(path), fh.read()))
+        for name, path in (("bom", bom_path), ("outline", outline_path), ("ibomHtml", ibom_html_path)):
+            if not path:
+                continue
+            with open(path, "rb") as fh:
+                files.append((name, os.path.basename(path), fh.read()))
+        fields: Dict[str, str] = {}
+        if title:
+            fields["title"] = title
+        if customer_id:
+            fields["customerId"] = customer_id
+        body, boundary = self._solder_multipart(files, fields)
+        payload = self._request(
+            "POST",
+            "/api/v1/solder/boards",
+            data=body,
+            headers={"Content-Type": "multipart/form-data; boundary=" + boundary},
+        )
+        return self._data(payload)
+
+    def list_solder_boards(
+        self,
+        *,
+        q: Optional[str] = None,
+        page: Optional[int] = None,
+        limit: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """焊接板的分页列表（``GET /api/v1/solder/boards``，需要 ``solder:read``）。
+
+        ``q`` 按标题包含匹配。返回 ``{"data": [...], "pagination": {...}}``，每项带 ``id``、``title``、``source``
+        （``pick-place+bom`` / ``pick-place`` / ``ibom``）、``createdAt``、``customerId`` / ``customerName``、
+        ``components``、``top``、``bottom``、``groups`` 与 ``createdBy``，新的在前。
+        """
+        params = {"q": q, "page": page, "limit": limit}
+        query = urllib.parse.urlencode({key: value for key, value in params.items() if value is not None and value != ""})
+        return self._request("GET", "/api/v1/solder/boards" + ("?" + query if query else ""))
+
+    def get_solder_board(self, board_id: str) -> Dict[str, Any]:
+        """一块焊接板的详情（``GET /api/v1/solder/boards/{id}``，需要 ``solder:read``）。
+
+        回板子的字典：元数据、``stats``、``bbox``、左表的 ``rows``、全部位号 ``refs``、自己已焊的 ``doneRefs``
+        与 ``warnings``；不含 pcbdata 本体（走 :meth:`get_solder_board_pcbdata`）。看不见的抛
+        :class:`AutoBOMError`（404）。
+        """
+        return self._data(self._request("GET", "/api/v1/solder/boards/" + urllib.parse.quote(board_id, safe="")))["board"]
+
+    def get_solder_board_pcbdata(self, board_id: str) -> Dict[str, Any]:
+        """一块焊接板的视图数据（``GET /api/v1/solder/boards/{id}/pcbdata``，需要 ``solder:read``）。
+
+        回 pcbdata 字典（结构与 InteractiveHtmlBom 一致，另带固定列序的 ``bom.fields``）。
+        """
+        return self._data(self._request("GET", "/api/v1/solder/boards/%s/pcbdata" % urllib.parse.quote(board_id, safe="")))
+
+    def get_solder_progress(self, board_id: str) -> List[str]:
+        """自己在焊接板上的进度（``GET /api/v1/solder/boards/{id}/progress``，需要 ``solder:read``）。回已焊位号的清单。"""
+        return self._data(self._request("GET", "/api/v1/solder/boards/%s/progress" % urllib.parse.quote(board_id, safe="")))["done"]
+
+    def put_solder_progress(self, board_id: str, done: List[str]) -> List[str]:
+        """整行更新自己在焊接板上的进度（``PUT /api/v1/solder/boards/{id}/progress``，需要 ``solder:read``）。
+
+        ``done`` 整个数组覆盖（不认识的位号服务端丢掉），回保存后的清单。
+        """
+        payload = self._request("PUT", "/api/v1/solder/boards/%s/progress" % urllib.parse.quote(board_id, safe=""), json_body={"done": done})
+        return self._data(payload)["done"]
+
+    def delete_solder_board(self, board_id: str) -> Dict[str, Any]:
+        """删焊接板（``DELETE /api/v1/solder/boards/{id}``，需要 ``solder:write``）。
+
+        只能删自己建立的板子；不是自己建立的抛 :class:`AutoBOMAuthError`（403）。
+        """
+        return self._data(self._request("DELETE", "/api/v1/solder/boards/" + urllib.parse.quote(board_id, safe="")))
+
+    def create_solder_embed_token(self, board_id: str, *, hours: Optional[int] = None) -> Dict[str, Any]:
+        """给一块焊接板签嵌入令牌（``POST /api/v1/solder/boards/{id}/embed-token``，需要 ``solder:read``）。
+
+        回 ``{"token": "…", "url": "…", "expiresAt": "…"}``：``url`` 是嵌入页地址
+        ``/embed/solder/{id}?token=…``，别的系统用 iframe 嵌它。``hours`` 是有效期（小时），不给默认 12 小时，最长 7 天。
+        """
+        return self._data(self._request("POST", "/api/v1/solder/boards/%s/embed-token" % urllib.parse.quote(board_id, safe=""), json_body={"hours": hours}))
+
+    def _request_binary(self, method: str, path: str, *, data: Optional[bytes] = None, headers: Optional[Dict[str, str]] = None) -> Tuple[bytes, str, str]:
+        """二进制下载：成功时按字节回，文件名从 Content-Disposition 里取（RFC 5987 的 ``filename*=UTF-8''`` 优先）。"""
+        out: Dict[str, str] = {}
+        body = self._request(method, path, data=data, headers=headers, raw_bytes=True, headers_out=out)
+        disposition = out.get("Content-Disposition") or ""
+        filename = ""
+        utf8 = re.search(r"filename\*=UTF-8''([^;]+)", disposition, re.IGNORECASE)
+        if utf8:
+            filename = urllib.parse.unquote(utf8.group(1))
+        else:
+            plain = re.search(r'filename="?([^";]+)"?', disposition, re.IGNORECASE)
+            if plain:
+                filename = plain.group(1)
+        return body, filename, out.get("Content-Type") or "application/octet-stream"

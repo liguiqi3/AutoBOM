@@ -1,3 +1,327 @@
+# [2.28.0](https://github.com/liguiqi3/AutoBOM/compare/v2.27.0...v2.28.0) (2026-12-20)
+
+
+### 缺陷修复
+
+* 按批撤销的权限口径在规范与两套 SDK 里补全
+
+按批撤销的会话鉴权走 assertCanDecide（与建记录、取舍、撤销同一入口），要求的权限点按记录的
+种类算：换版对比与转换对比的记录要 bom.review（BOM：人工确认），两个上传文件的记录要
+bom.import（BOM：上传转化）。规范与两套 SDK 原来只写了 bom.review：一把只有 reviews:write、
+绑定账号没有 bom.import 的密钥去撤两个上传文件记录的批次，拿到的是点名「BOM：上传转化」的
+403——文档没提这个分支。规范的操作描述与 403 文案、两侧 SDK 的 docstring 都补上按种类算的
+说法（文档站的对应小节在前一笔已经写全）。
+
+* 补焊接的后台叫法四语与 api 页的焊接接口一节
+
+labelTranslations 的守护缺 92 条四语译文：焊接板与焊接进度两个集合、
+来源枚举、权限点叫法与两条说明都只有中英。按字母序补 23 条四语译文，其中
+「Solder view: view」的四种写法照词典 solder.noPermission 已有的句子回填
+（守护要求点名权限点与叫法表同一个写法）。
+
+routeDocs 的守护同样有缺口：焊接页面用的七个接口（POST / GET
+/api/solder/boards、GET / DELETE …/{id}、GET …/pcbdata、GET / PUT
+…/{id}/progress）没在文档站 api/ 页点名。api/bom.md 中英两页各补
+「BOM 焊接」一节（字段、限制、权限点，与开放接口那一节互相指引）。
+
+* 补文件管理作用域的枚举迁移
+
+上一笔给 API 密钥加了 files:write 作用域，但没带对应的数据库迁移：作用域在库里是枚举类型
+enum_api_keys_scopes，凡是按迁移建的库，签发或更新带这个作用域的密钥都会以
+invalid input value for enum 失败。补一条手写迁移
+20261219_010400_api_key_files_scope.ts（字母序排在既有迁移之后），照 reviews:write
+那条（20261218_010000_api_key_reviews_scope）的写法：up 里 ALTER TYPE ... ADD VALUE
+IF NOT EXISTS；down 是空操作并写明原因——PostgreSQL 删不掉枚举的单个取值，回退之后取值
+留在类型里，旧版本配置里选不上它、带着它的密钥按推断不受影响。没有存量数据要回填。
+index.ts 里同步登记（实际执行序按目录里文件名的字母序，清单只是给人看的）。
+
+* 焊接建板路由的限流头照新签名带上
+
+建板路由的三处 jsonError 与文件对比路由同款，把 headers 记录直接当第五个
+参数传，运行时取不到 init.headers、限流头被丢掉；改成 { headers }。
+
+* 焊接建板位号总数超上限按 413 回——规范与文档对齐实现
+
+贴装坐标建焊接板、位号总数超过 20,000 时实现回的是 413（载荷过大），规范与
+开放 API 文档写的却是 422，调用方照文档写不对状态的处理。三处描述改成 413：
+规范里 POST /api/v1/solder/boards 的 413 与 422 说明、契约守护的失败登记表、
+开放 API 文档中英两页的限制表与建板一节。
+
+顺带把「位号总数 20,000」的适用范围写准：这项校验只在贴装坐标建的板子上做，
+InteractiveHtmlBom 导出网页建的板子不做——页面与开放接口本来就是同一条口径，
+文档此前写成通用上限。
+
+* 焊接进度接口的 422 限流头放进 jsonError 的参数对象
+
+按批保存进度接口的 done 参数不合法分支把限流头记录直接当 jsonError 的第五个实参传——
+类型检查放行，运行时却取不到 init.headers，422 的响应不带限流头。改成与同文件其余
+分支一致的对象字面量写法（{ headers: rateLimitHeaders(...) }），routeCalls 的守护
+用例对开放接口路由的逐条检查恢复全绿。
+
+* 焊接开放接口的三处类型对齐
+
+embed.ts 里按 BoardRecordRef 读板子记录（canSeeBoard 的入参类型）；
+v1 进度接口的位号清单显式按「有 ref 的元件」读（类型经导入器包级联，
+在导入器包没有焊接导出的环境下按 unknown 进来；与页面进度接口同一处形状）；
+openApiContract 的请求助手加 PUT（嵌入令牌那一组匿名用例要发 PUT）。
+
+* 两个文件对比的 422 文案点名 left / right
+
+POST /api/v1/boms/compare/files 在请求体不是表单时回的 422 沿用了导入路由的旧句子
+「缺少 file 字段」，这个接口的字段其实是 left 与 right，文案点了名才好照着改。
+改成「缺少 left / right 字段（请使用 multipart/form-data 上传两个 Excel BOM）。」，
+英文与日、法、德、韩的译文一起进接口报错词典；导入路由自己的那句话不动。
+
+* 两个文件对比的大小上限补行为用例
+
+POST /api/v1/boms/compare/files 的 413（超过 BOM_UPLOAD_MAX_BYTES）此前只有规范声明、
+没有行为用例，改坏大小判断（把比较写反、漏查某一侧）不会红；50 MB 的真实夹具不现实。
+新增路由级单测：库客户端与密钥鉴权换成替身，经环境变量把上限压到 1024 字节再进路由——
+任一侧超限都按 413 拒绝且带限流头（左超限与右超限各一条），两侧都在上限之内时不被
+大小判断拦下、走到解析按 422 回并带 side。测试文件的计数从 165 变 166。
+
+* 契约用例的操作数注释与 Python SDK 的异常说明对齐
+
+合并后的开放接口规范共 49 个操作（此前 34 个、文件管理与对比七个、焊接八个），
+契约用例的注释从 40 改成 49。Python SDK 的 get_file docstring 写「看不见的抛
+AutoBOMAuthError（404）」，实现只在 401 与 403 时抛 AutoBOMAuthError、404 抛
+基类 AutoBOMError，说明照 get_solder_board 同款改成 AutoBOMError。
+
+* 签嵌入令牌的 hours 超过 168 按 7 天夹住，不再回 422
+
+开放接口 POST /api/v1/solder/boards/{id}/embed-token 的 hours 此前在路由校验
+里直接拒绝超过 168 的值，规范与文档写的却是「超过 168 按 7 天夹住」，两头不一
+致。现在按文字口径办：hours 只要是不小于 1 的整数就接受，超过 168 的在签发时
+按 7 天的上限夹住，签出的令牌最长 7 天；0、负数、小数与非数字仍然回 422。规
+范里这条操作的 422 说明同步改成「hours 不是 1 起的整数」，路由里不再用的
+hours 上限常量一并删除。
+
+集成用例补了一条 hours 为 200 的断言：回 200，expiresAt 落在 7 天上下。顺带
+把签发服务里「不足 1 小时按默认算」的注释对齐代码（实际按 60 秒即 1 分钟算）。
+
+* 签嵌入令牌的请求体按开放接口的同一上限读
+
+POST /api/v1/solder/boards/{id}/embed-token 此前直接读请求体、不限体积；开放
+接口里带 JSON 请求体的其它接口都走统一的读取（超过 64 KB 回 413、不是合法
+JSON 回 400）。现在改成同一条路。顺带的收益：此前坏 JSON 会被当成空请求体、
+照默认 12 小时签出一枚令牌，现在回 400。hours 的字段校验不变。
+
+规范、接口一览表、错误格式与限制表（中英）同步补上 400 与 413；集成用例补了
+坏 JSON 回 400 与请求体超限回 413 两条反例。
+
+* 嵌入令牌的 hours 规范去掉 maximum，写明超过 168 也接受
+
+签嵌入令牌接口的实现在 hours 超过 168 时不回 422、按 7 天夹住，而 OpenAPI 规范的
+schema 还写着 maximum: 168，照规范写客户端会把「超过就拒绝」当成接口行为。去掉
+maximum、保留 minimum: 1（与路由校验的整数、1 起一致），description 写明超过
+168 也接受、按 7 天夹住。文档站的嵌入令牌一节此前已经按夹取的口径写，不用动。
+
+* 嵌入页的三个响应头写成路径级规则，安全文档同步
+
+/embed/solder/… 在 next.config.ts 的全站安全头之后加一条路径级规则：
+Referrer-Policy: no-referrer、X-Robots-Tag: noindex、Content-Security-Policy:
+frame-ancestors *（与路由处理函数里带的相同）。写成规则是为了让头有一个
+确定的出处，不依赖响应合并的先后；X-Frame-Options 本身撤不掉（headers 只能
+覆盖不能删除），支持 CSP 的浏览器按 frame-ancestors 判。dev/security.md
+中英两页补上这个唯一的路径级例外。
+
+* 去掉用量路由表里文件接口的三条重复登记
+
+V1_USAGE_ROUTES 里 GET /api/v1/files、GET /api/v1/files/:id、GET /api/v1/files/:id/download
+各登记了两次（文件管理一笔加过一次，对比导出与按批撤销那一笔又加了一次）。
+请求计数不受影响（按顺序匹配取第一个命中的），但用量导出 CSV 的列按这张表生成，
+一把密钥真用过文件接口之后，导出的表头与数据列会把同一个接口排两次。
+每条只留一次，DELETE /api/v1/files/:id 保留。
+
+现有两条守护查不出重复（一条用 some、一条用 Set），补一条「路由表里没有重复的条目」的
+用例守住：再登记重复时会红。
+
+* 删除文件库记录的审计动作补上六种语言的叫法
+
+开放接口的 DELETE /api/v1/files/{id} 写出的审计动作 `delete_stored_file` 在词典里没有叫法，
+审计日志里会把英文代码原样显示出来（`auditNames` 守护报的）。六种语言的词典各补一条，插在
+`audit.action.delete` 后面。
+
+界面词典多了一个键（3,919 → 3,920）：文档站里写着词典规模的四处（路线图中英、前端文档中英）跟着改。
+
+* 删掉签嵌入令牌服务里不再使用的导入
+
+上一笔删掉 hours 上限常量后，签发服务里留下的上限导入没有了用处；把这条导入
+一并清掉，lint 不再报未用变量。
+
+* 文件对比集成用例的 sourceType 字面量按 const 收窄
+
+stored-files 的 sourceType 在生成的集合类型里是枚举联合，用例里无类型的对象把
+'bom' 拓宽成 string 再传给 payload.create，类型检查报 TS2322。字面量按 const
+收窄，类型检查恢复全绿。
+
+* 文件对比路由的限流头真的带上，413 用例跑通
+
+jsonError 的第五个参数是 { headers, extra }：路由里五处直接把 headers 记录
+传进去，类型检查不报、运行时取不到 init.headers，413/422 的限流头被静默
+丢掉。改成 { headers }；带 side 的 422 照同一形状把限流头一起带上
+（headers 提到 try 外声明，catch 里取得到——CompareFileError 只在鉴权之后
+抛出，那时 headers 已有值）。
+
+路由级 413 用例补两件事才能真跑：文件头声明 @vitest-environment node
+（multipart 的 File / FormData / Request 要 undici 的实现，jsdom 的
+FormData 进不了 undici 的解析）；平台模块的替身补审计钩子两个名字
+（导入链上的集合配置引用它们，模块图的命名导入校验需要替身给出这些名字）。
+
+* 修正文件管理集成用例的可见范围前置条件
+
+集成用例 apiFilesCompare.int.spec.ts 的四处断言与实现的可见范围相矛盾，按现状必红：
+
+1. 「限定客户 A 的密钥看不到客户 B 的文件」这一组（清单不含客户 B、详情/下载/删除客户 B 的文件按 404）
+   全部落空——可见范围有第三条路「自己上传的放行」，而四把测试密钥与两份存档文件同属一个账号，
+   限定密钥凭这条路照样看得到客户 B 的文件。改为另一个账号上传客户 B 的文件
+   （用例里补建一个用户），三条路都对不上时才按 404。
+2. 下载断言回 200 且正文非空，但用例只建了文件库记录、从未把对象放进对象存储，
+   下载必然回 404「对象已经不在对象存储里」。改为用例先把字节 putObject 进存储
+   （本地回退或 S3 按环境），记录里存返回的键与哈希，收尾按记录里的键删对象。
+   存储对账与孤儿清理不受影响。
+
+「自己上传的放行」不受客户范围收窄是实现的口径（服务注释写明），用例按实现改，
+正反两面都有：全量密钥看得到两份文件（正），限定密钥看不到范围外的（反）。
+
+* 页面进度接口的 footprints 显式收窄类型
+
+写焊接进度前的位号交集要读板子的 pcbdata；footprints 的类型经导入器包进来，
+在导入器包没有焊接导出的环境下按 unknown 级联、类型检查报错。按开放接
+口同一段的写法显式收窄成「有 ref 的元件」，两个进度接口保持一致；运行行为
+不变。
+
+* Node SDK 的两处列表查询串在 Node 18 上会丢掉筛选条件
+
+物料用量（`getMaterialUsage`）与焊接板列表（`listSolderBoards`）判空用的是
+`URLSearchParams.size`——这个属性 Node 19.6 才有，README 宣称的 Node 18 上是
+undefined：调用方给了 page / limit / q，查询串也不拼，接口按默认分页回，而且不报错。
+改成 `toString()` 判空（Node 10 起就有），与 `listFiles` / `listCompareSessions` 的
+修法一致；两处的离线用例本来就有查询串断言，Node 18 上真跑才会红。
+
+* Node SDK 列表接口的查询串在 Node 18 上会被整个丢掉
+
+listFiles 与 listCompareSessions 判空用的是 URLSearchParams.size——这个属性 Node 19.6 才有，
+README 宣称的 Node 18+ 上是 undefined：调用方给了 kind、customerId、时间范围、q 或分页，
+查询串也不拼，请求照发、结果不对，而且不报错。改用 toString() 判空（Node 10 起就有），
+两处同款；注释里写明原因，免得改回去。
+
+带筛选的清单调用补一条 URL 断言（筛选条件要真的进查询串）；空筛选不进地址的反例
+原本就有。listCompareSessions 是早先版本就有的问题，这次一起修掉。
+
+* Python SDK 的 multipart 拼装回元组，Node SDK 与文档的详情字段对齐实现
+
+自查修的两处不一致：_solder_multipart 改回 (请求体, boundary) 元组——
+create_solder_board 按元组解包，此前单值返回会在运行时解包失败；
+SolderBoardDetail 不再 extends 列表概要（详情接口不回 components /
+top / bottom / groups / createdBy，它们在 stats 里），Node 的接口与
+open-api.md 中英两页的说法改成与 getBoardDetail 一致。
+
+* Python SDK 焊接板详情的异常说明对齐实现
+
+get_solder_board 的 docstring 写「看不见的板子抛 AutoBOMAuthError（404）」，
+客户端实际只在 401 与 403 时抛 AutoBOMAuthError，404 抛的是基类
+AutoBOMError；离线单测也按 AutoBOMError 断言。把这句说明改成 AutoBOMError，
+调用方按文档写的 except 才接得住。
+
+
+
+### 新功能
+
+* 焊接开放接口的规范、文档与两套 SDK 跟上
+
+OpenAPI 规范补八个操作（40 → 48）：焊接板的列表与建板、详情与删除、pcbdata、
+进度的读与写、嵌入令牌，各带自己的 schema（SolderBoardItem / SolderBoardRow /
+SolderBoardDetail / SolderEmbedToken）；spec.test.ts 的 ENDPOINT_SPECIFIC
+跟着登记（建板的 404/413/422 在路由与服务里，删除与视图数据的 404 在 boardOf
+与 pcbdata 缺失，进度 PUT 的 422 是 done 不是数组）。规范里补一句：建板给
+customerId 时按客户存在性与密钥的客户范围核对（实现同口径）。
+
+文档站的开放 API 页中英两页跟上：作用域表补 solder:read / solder:write 两行
+（files:write 已随文件管理的文档补上），大小与行数上限补焊接的两条，接口一览表
+补焊接的八行（文件管理四条与对比三条已在表里），新增「BOM 焊接」一章（「文件库」
+一章与对比一节已随文件管理的文档补上），SDK 方法表同步。开放 API 页与接口一览表
+至此与规范对齐，规范的对账守护转绿。
+
+两套 SDK 各补八个方法：Node 的 createSolderBoard / listSolderBoards /
+getSolderBoard / getSolderBoardPcbdata / getSolderProgress /
+putSolderProgress / deleteSolderBoard / createSolderEmbedToken，Python 的
+create_solder_board（multipart 拼装，placements 可多份）等下划线写法；离线
+替身测试两套各补四条（Node 41 → 46、Python 38 → 42），README 的作用域表、
+焊接一节与用例数同步。
+
+契约用例：openApiContract.int.spec.ts 的不带凭据的操作清单补上八个新操作；新增
+solderApi.int.spec.ts——造四把不同作用域的密钥，核对不带凭据的 401、缺作用域
+的 403 点名、列表与按标题搜、详情、pcbdata、进度整行更新与取交集、嵌入令牌
+的签发与 hours 校验、嵌入页与查看器路由凭令牌放行（含 noindex /
+no-referrer / frame-ancestors 三个响应头）、令牌过期与板子不配按 404、嵌入页
+里写进度照令牌绑定的账号记、客户存在性 404 与客户范围 403、删除的归属判断
+与连带进度。建板走真实解析的用例依赖 @autobom/importers 的焊接导出。
+
+集成可测性：嵌入页、查看器路由与应用的进度接口把会话鉴权换成直接用请求头
+（与开放接口的会话回退同一个做法，行为不变），集成用例才能直接调这些处理函数。
+
+* 开放接口的 OpenAPI 规范与两套 SDK 跟上文件管理与对比的新操作
+
+spec.ts 补七个操作（33 → 40）：文件管理四个（GET /files、GET /files/{id}、GET /files/{id}/download、DELETE /files/{id}），对比三个（POST /boms/compare/files、GET /boms/compare/sessions/{id}/export、POST /boms/compare/sessions/{id}/decisions/revoke-batch），各自声明的失败码与实现对得上（spec.test.ts 的 ENDPOINT_SPECIFIC 跟着登记）；文件清单的条目形状收进 ApiFileItem 等三个 schema。文档站的开放 API 页与接口一览表随下一笔补齐。
+
+两套 SDK 各加七个方法：Node 的 listFiles / getStoredFile / downloadStoredFile / deleteStoredFile / compareBomFiles / exportCompareSession / revokeCompareDecisionBatch（request 支持 bytes 响应与响应头回调，Content-Disposition 里取文件名），Python 的 list_files / get_file / download_file / delete_file / compare_files / export_compare_session / revoke_compare_decision_batch（_request 支持 raw_bytes 与响应头带回）；README 的作用域表、版本说明与运行测试一节同步。离线替身测试两套都跑通（Python 38 条、Node 41 条）。
+
+契约用例：openApiContract.int.spec.ts 的不带凭据的操作清单补上七个新操作（清单对账直接取自规范）；新增 apiFilesCompare.int.spec.ts，每个操作至少一条成功加一条拒绝（不带密钥、缺作用域并点名缺的那一个、客户范围之外按 404、被引用的删除 422、还有没定的差异导出 422、按批撤销第二批 422）。
+
+* 开放接口加焊接的两把作用域与嵌入令牌的签发服务
+
+API 密钥的作用域多两个值：solder:read（看板子、读视图数据、读写自己的进度、取嵌入令牌，
+对应「BOM焊接：查看」权限点）与 solder:write（建板子、删除，对应「BOM焊接：上传与删除」）。
+枚举加值单写一条迁移（与其它作用域枚举迁移同一写法），
+密钥集合的作用域清单与后台叫法表（四种语言）跟上，payload-types 手工补齐。
+
+嵌入令牌（modules/solder/services/embedToken.ts）：自签名、不落库，
+签名密钥由应用 secret 按用途派生（写法与 pending2fa 同一套，恒定时间比较），
+令牌绑定板子 ID 与签发账号，默认 12 小时、最长 7 天（签发时给多了夹到上限，
+不成规矩的值按默认算）。离线单测覆盖签发、绑定、到期、上限、篡改与用途隔离。
+
+* 两个文件的直接对比、对比记录导出与按批撤销经开放接口开放
+
+POST /api/v1/boms/compare/files（multipart，left 与 right 加应用里「两个文件对比」的选项）：逐行结果的 JSON（结构与应用接口一致，统计在 diff.summary）；save=1 时另建对比记录、两个文件存进对象存储并登记进文件库；format=xlsx（或 Accept 头要表格 MIME）时按 decisions 合并出 Excel，还有没定的差异按 422 拒绝——都是应用里现成的口径。JSON 要 boms:write（与页面同一口径：先判权限再看内容），Excel 另需 deliveries:write。
+
+GET /api/v1/boms/compare/sessions/{id}/export：换版对比回「差异汇总 / 物料汇总 / 逐行差异」那份工作簿（createBomCompareWorkbook，按现在的数据现算，应用发导出队列走的是同一份），两个上传文件的记录回按保存的取舍合并的结果，转换对比的记录没有 Excel 导出（422）；要 boms:read 与 deliveries:write，与应用里发起对比导出的两个权限点一致，导出记审计。
+
+POST /api/v1/boms/compare/sessions/{id}/decisions/revoke-batch { reviewBatchId }：按复核批次整批撤销——批次号是取舍上的 reviewBatchId（整批沿用与批量处理写出的取舍一批共用一个；逐行的取舍一处一个批次号，撤单处用既有的 DELETE …/decisions/{decisionId}）。与应用「撤销这一批」同一个语义：只追加撤销记录、不改历史、不动结论（那批的结论由调用方先在复核页重新打开）；一批里没有可撤销的取舍回 422，不让调用方拿到空转的 200。
+
+compareSessions 里把「一个批次里还能撤销的取舍」抽成纯函数 revocableBatchTargetsOf，页面与接口用同一个判断；取舍参数的解析抽成 parseCompareChoices（与应用导出接口的 readChoices 同一个口径）。新增报错文字六种语言一起加。
+
+* 文件库经开放接口开放
+
+GET /api/v1/files 列出这个密钥所属账号上传的、或按数据范围有权看的文件（BOM 的原始文件与对比记录里的两个上传文件，kind 是枚举、留好焊接文件的扩展位），支持按种类、客户、时间范围、文件名与分页筛；GET /api/v1/files/{id} 看元数据（带引用它的 BOM 与对比记录、引用状态）；GET /api/v1/files/{id}/download 下载原件（文件名与类型照登记，下载记审计）；DELETE /api/v1/files/{id} 删不再被引用的记录——仍被 BOM 或对比记录引用的拒绝（422，与应用里文件库的删除守卫同一个口径），删除记审计。
+
+可见范围与应用一致：自己上传的、按角色的数据范围有权看的 BOM 原始文件、按同一条范围看得见的对比记录里的文件；范围之外一律按 404 回。
+
+新增 files:write 作用域（对应应用里删文件库的「数据：维护」权限点），查看与下载走 boms:read；用量按接口记（V1_USAGE_ROUTES）；接口报错六种语言一起加。
+
+* BOM焊接经 /api/v1 开放——八条操作与可嵌入的页面
+
+/api/v1/solder 下的八条操作（字段名与页面用的接口一致，成功包在 { success, data } 里）：
+POST /solder/boards（multipart 建板：placements 顶面必传、底面可选多份，bom、outline、
+ibomHtml 可选；限制与页面相同——单文件 10 MB、位号 20,000；建立人 = 密钥所属账号，
+给 customerId 时按密钥（账号）的客户范围核对，201 回编号）、GET /solder/boards
+（分页、q 按标题包含匹配；listBoards 加 q 与 limit 两个可选参数，页面不给就是原口径）、
+GET /solder/boards/{id}（元数据、统计、BOM 行与提示，不含 pcbdata 本体）、
+GET /solder/boards/{id}/pcbdata（视图数据，不缓存）、GET 与 PUT /solder/boards/{id}/progress
+（调用方自己的进度，PUT 形状与页面相同）、DELETE /solder/boards/{id}（只能删自己建的）、
+POST /solder/boards/{id}/embed-token（给一块板子签短期嵌入令牌，hours 可选 1 到 168，
+默认 12 小时；url 配了 PAYLOAD_SERVER_URL 时是绝对地址）。读类与进度、取令牌要 solder:read，
+建板与删除要 solder:write；看不见的板子一律 404（不透露存在性）。
+
+可嵌入的页面 /embed/solder/{id}?token=…：只有查看器的一页（与工作台的查看器同一份模板），
+别的系统用 iframe 嵌。有登录态按登录账号，没有登录态凭有效令牌放行（accountFromEmbedToken），
+令牌无效或过期、板子不在或签发账号已不可用一律 404；带 X-Robots-Tag: noindex、
+Referrer-Policy: no-referrer 与 CSP frame-ancestors *（SAMEORIGIN 对支持 CSP 的浏览器让位）。
+工作台的查看器路由与进度接口也收 ?token=…：嵌入页里写进度照令牌绑定的账号记，
+没带令牌的匿名访问维持原状（401）。
+
+用量按接口记（V1_USAGE_ROUTES 加八条）；建板子「请求体不是表单」的新原因六种语言一起加。
+
 # [2.27.0](https://github.com/liguiqi3/AutoBOM/compare/v2.26.0...v2.27.0) (2026-12-20)
 
 

@@ -9,7 +9,14 @@ import { PERMISSIONS, permissionCatalog } from '@/lib/access/permissions'
 import { SECOND_FACTOR_MESSAGES } from '@/lib/auth/secondFactor'
 import { L, labelText } from '@/lib/payload/labels'
 import { AUTH_LIMIT_MESSAGES } from '@/lib/security/rateLimit'
-import { BOM_LOCK_MESSAGES, COMPARE_FILE_MESSAGES, COMPARE_SESSION_MESSAGES, LIFECYCLE_MESSAGES, LIFECYCLE_NOTE_MAX } from '@/modules/bom'
+import {
+  BOM_LOCK_MESSAGES,
+  COMPARE_FILE_MESSAGES,
+  COMPARE_SESSION_MESSAGES,
+  FILE_LIBRARY_MESSAGES,
+  LIFECYCLE_MESSAGES,
+  LIFECYCLE_NOTE_MAX,
+} from '@/modules/bom'
 
 import { localizeApiMessage } from './apiMessages'
 import { API_MESSAGES_FOUR, API_PATTERN_FOUR } from './apiMessagesFour'
@@ -831,6 +838,9 @@ describe('接口报错本地化', () => {
       NOT_CURRENT: 'A newer decision has been made on this difference since; this one can no longer be undone.',
       NOT_FILES: 'Only a compare record of two uploaded files can export a merged result.',
       FILE_MISSING: 'The files this compare record refers to are no longer in the object storage; export is not possible.',
+      // 开放接口的两个缺口（清单第 194 节）：按批撤销时一批里没有可撤销的取舍；转换对比的记录没有 Excel 导出
+      NOTHING_TO_REVOKE: 'Nothing in this batch can be undone: the batch id does not exist, or the batch has already been undone.',
+      CONVERSION_NOT_EXPORTABLE: 'A conversion-compare record has no Excel export.',
     }
     // 常量里的每一种原因都在上面的表里（新增一种原因时这里先报出来）
     expect(Object.keys(COMPARE_SESSION_MESSAGES).sort()).toEqual(Object.keys(english).sort())
@@ -873,6 +883,33 @@ describe('接口报错本地化', () => {
       }
     }
     expect(problems, 'COMPARE_SESSION_MESSAGES').toEqual([])
+  })
+
+  // 文件管理经开放接口（清单第 194 节）：modules/bom/services/apiFileLibrary.ts 的 FILE_LIBRARY_MESSAGES
+  // 经 /api/v1/files 下的四个接口回给调用方（不存在或不在可见范围；对象已不在对象存储）。OBJECT_MISSING
+  // 复用已收录的既有句；守护按字面量扫源码时看不到常量里的句子，这里对账
+  it('文件管理的原因：五种语言都取得到', () => {
+    const english: Record<keyof typeof FILE_LIBRARY_MESSAGES, string> = {
+      NOT_FOUND: 'The file does not exist or cannot be accessed.',
+      OBJECT_MISSING:
+        'The file content is no longer in object storage (its file library record still exists). Ask an administrator to run a storage reconciliation.',
+    }
+    // 常量里的每一种原因都在上面的表里（新增一种原因时这里先报出来）
+    expect(Object.keys(FILE_LIBRARY_MESSAGES).sort()).toEqual(Object.keys(english).sort())
+    const problems: string[] = []
+    for (const [code, message] of Object.entries(FILE_LIBRARY_MESSAGES) as Array<[keyof typeof FILE_LIBRARY_MESSAGES, string]>) {
+      if (localizeApiMessage(message, 'zh').text !== message) problems.push(`zh 原文变了  ${message}`)
+      const en = localizeApiMessage(message, 'en')
+      if (!en.localized || en.text !== english[code]) problems.push(`en  ${message}
+      得到 ${en.text}`)
+      for (const locale of ['ja', 'fr', 'de', 'ko'] as const) {
+        const result = localizeApiMessage(message, locale)
+        if (!result.localized || result.text === message) problems.push(`${locale} 没有取到  ${message}`)
+        if (locale !== 'ja' && /[\u3400-\u9fff]/.test(result.text)) problems.push(`${locale} 译文里有汉字  ${message}
+      ${result.text}`)
+      }
+    }
+    expect(problems, 'FILE_LIBRARY_MESSAGES').toEqual([])
   })
 
   // 多级 BOM（清单第 164 节）：设置子 BOM 的入口、子 BOM 还不能报价的四种原因，与取自常量的 BOM 写锁三句

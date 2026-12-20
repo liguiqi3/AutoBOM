@@ -294,6 +294,16 @@ A row of a BOM can reference another BOM of the same customer as a sub-assembly 
 ```
 
 The definition matches the one described under [Material Search](/user-guide/materials#reuse): the numerator counts the rows with a confirmed material that use a material "already used in another (customer, project name) combination before this BOM was first imported" (judged from the add events of the usage log, mock data included), the denominator is the number of rows with a confirmed material, and the percentage keeps one decimal place. When no row has a confirmed material, `reuseRate` is `null` and callers hide it. A missing BOM answers `404`, unauthenticated `401`. The number is the same one the "Reuse rate" metric on the BOM detail page shows.
+## BOM soldering {#solder-api}
+
+The workbench's BOM soldering pages run on their own group of endpoints (the same services and field names as the [open API](/api/open-api#solder) `/api/v1/solder/…`):
+
+- `POST /api/solder/boards`: create a board. `multipart/form-data` with `placements` (pick-and-place files; one for the top side, optionally one for the bottom), optional `bom` (soldering BOM), `outline` (ASCII DXF outline), `ibomHtml` (an InteractiveHtmlBom export page — when given, the pick-and-place files are ignored), `title` and `customerId`; 10 MB per file and 20,000 reference designators in total. Parsing happens within the request and the response is `{ id }`. Requires "BOM soldering: upload & delete".
+- `GET /api/solder/boards`: the board list (`page`), scoped by the role's data scope, newest first. Requires "BOM soldering: view".
+- `GET /api/solder/boards/{id}`: board details (metadata, stats, the left table's BOM rows, one's own done references, parse warnings; the pcbdata itself is not included).
+- `DELETE /api/solder/boards/{id}`: delete one's own board (roles with the "all" data scope are the exception); the progress under the board is deleted with it.
+- `GET /api/solder/boards/{id}/pcbdata`: the viewer's view data (pcbdata JSON), not cached.
+- `GET /api/solder/boards/{id}/progress` and `PUT /api/solder/boards/{id}/progress`: the current account's own soldering progress; PUT's `done` is an array of references that replaces the whole row, intersected with the board's reference list server-side. Progress is one's own work log — reading and writing both only need "BOM soldering: view".
 
 ## Permissions at a glance {#permissions}
 

@@ -31,6 +31,12 @@ export const SCOPE_TO_PERMISSION: Record<ApiKeyScope, Permission> = {
   'deliveries:write': 'bom.export',
   'reports:read': 'bom.read',
   'webhooks:manage': 'roles.manage',
+  // 文件管理（清单第 194 节）：删除文件库里的记录，与应用里删除文件库的「数据：维护」权限点一致
+  'files:write': 'data.maintain',
+  // BOM焊接经开放接口开放（清单第 194 节）：读对应「BOM焊接：查看」（板子、视图数据、进度、嵌入令牌），
+  // 写对应「BOM焊接：上传与删除」（建板、删板）
+  'solder:read': 'solder.read',
+  'solder:write': 'solder.upload',
 }
 
 export const hashApiKey = (rawKey: string): string => createHash('sha256').update(rawKey, 'utf8').digest('hex')

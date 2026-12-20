@@ -21,6 +21,7 @@ import { recordAudit } from '@/modules/platform'
 import { decideRow, undoBatch } from '@/modules/review'
 
 import { canSeeCompareRecord } from '../collections/CompareSessions'
+import { createBomCompareWorkbook } from './compareExport'
 import { compareFileMeta, createCompareFilesWorkbook, parseCompareFile, type CompareFileMeta, type CompareFileParse } from './fileCompare'
 import { compareBomVersions, type BomCompareReport, type VersionReviewSnapshot } from './versionDiff'
 import { carryOverVersionReviews, hasCarryReferences, type CarryOverWithReferencesResult, type VersionCarryReferences } from './versionCarry'
@@ -51,6 +52,9 @@ const TIED = '这一行的首选是并列的，请先在复核页挑一只。'
 const NOT_CURRENT = '这一处之后已经有了新的取舍，不能撤销这一条。'
 const NOT_FILES = '只有两个上传文件的对比记录能导出合并结果。'
 const FILE_MISSING = '这份对比记录引用的文件已经不在对象存储里，导出不了。'
+// 开放接口的两个缺口（清单第 194 节）：按批撤销时一批里已经没有可撤销的取舍；转换对比的记录没有 Excel 导出
+const NOTHING_TO_REVOKE = '这一批里没有可撤销的取舍：批次号不存在，或这一批已经撤销过。'
+const CONVERSION_NOT_EXPORTABLE = '转换对比的记录没有 Excel 导出。'
 export const COMPARE_SESSION_MESSAGES = {
   SIGN_IN_REQUIRED,
   READ_DENIED,
@@ -70,6 +74,8 @@ export const COMPARE_SESSION_MESSAGES = {
   NOT_CURRENT,
   NOT_FILES,
   FILE_MISSING,
+  NOTHING_TO_REVOKE,
+  CONVERSION_NOT_EXPORTABLE,
 } as const
 
 const DECISION_PAGE = 500
@@ -859,6 +865,11 @@ export const revertCompareDecision = async (payload: Payload, input: { sessionId
   return settle(payload, session, input.user, live)
 }
 
+// 纯函数：一个复核批次里此刻还能撤销的取舍——挂在那个批次上、仍是各自一行最新的取舍、本身不是撤销。
+// 页面的「撤销这一批」与开放接口的按批撤销用的是同一个判断
+export const revocableBatchTargetsOf = (current: CompareDecisionView[], reviewBatchId: string): CompareDecisionView[] =>
+  current.filter((item) => item.reviewBatchId === reviewBatchId && item.choice !== 'revert')
+
 // 撤销一批只记录的取舍（转换页「撤销这一批」之后）：给记录里挂在这一个复核批次上、仍是各自一行最新的取舍各追加一条「撤销」。
 // 不动结论——调用方已经把那一批重新打开了
 export const revertCompareBatch = async (payload: Payload, input: { sessionId: string; reviewBatchId: string; user: Actor }): Promise<CompareSessionView> => {
@@ -869,7 +880,7 @@ export const revertCompareBatch = async (payload: Payload, input: { sessionId: s
   if (!reviewBatchId) throw new PublicError(BAD_INPUT, 422)
   const live = await liveOf(payload, session, input.user)
   const view = await buildView(payload, session, input.user, live)
-  const targets = Object.values(view.decisions).filter((item) => item.reviewBatchId === reviewBatchId && item.choice !== 'revert')
+  const targets = revocableBatchTargetsOf(Object.values(view.decisions), reviewBatchId)
   for (const target of targets) {
     await appendDecision(
       payload,
@@ -889,6 +900,74 @@ export const revertCompareBatch = async (payload: Payload, input: { sessionId: s
     })
   }
   return settle(payload, session, input.user, live)
+}
+
+// 开放接口的按批撤销（清单第 194 节）：与 revertCompareBatch 同一个语义——只追加撤销记录、不改历史、不动结论
+// （整批沿用与批量处理写出的结论由调用方先在复核页重新打开）。另回撤销了几处；一批里没有可撤销的取舍时回 422，
+// 不让调用方拿到一个什么都没发生的 200
+export const revokeCompareBatchForApi = async (
+  payload: Payload,
+  input: { sessionId: string; reviewBatchId: string; user: Actor },
+): Promise<{ session: CompareSessionView; revokedCount: number }> => {
+  const session = await loadSession(payload, input.sessionId, input.user)
+  assertCanDecide(session.kind, input.user)
+  assertOpen(session)
+  const reviewBatchId = String(input.reviewBatchId || '').trim()
+  if (!reviewBatchId) throw new PublicError(BAD_INPUT, 422)
+  const live = await liveOf(payload, session, input.user)
+  const view = await buildView(payload, session, input.user, live)
+  const targets = revocableBatchTargetsOf(Object.values(view.decisions), reviewBatchId)
+  if (targets.length === 0) throw new PublicError(NOTHING_TO_REVOKE, 422)
+  for (const target of targets) {
+    await appendDecision(
+      payload,
+      session,
+      { rowKey: target.rowKey, rowKind: target.rowKind, baseRowId: '', targetRowId: '', reviewBatchId: '', reviewAction: '', choice: 'revert', origin: 'manual', reverts: target.id },
+      input.user,
+    )
+  }
+  await recordAudit(payload, {
+    actor: String(input.user?.id ?? ''),
+    module: 'review',
+    action: 'compare_revert',
+    targetType: 'compare-sessions',
+    targetId: String(session.id),
+    afterData: { reviewBatchId, rows: targets.length, via: 'api' },
+  })
+  return { session: await settle(payload, session, input.user, live), revokedCount: targets.length }
+}
+
+// 开放接口的对比记录 Excel 导出（清单第 194 节），照应用里已有的导出服务、不另造口径：
+//   换版对比    「差异汇总 / 物料汇总 / 逐行差异」那份工作簿（createBomCompareWorkbook，按现在的数据现算）；
+//   两个文件    保存下来的左右文件按保存的取舍合并（exportFilesSession，还有没定的差异时 422）；
+//   转换对比    没有 Excel 导出（逐行结果在记录里；转化结果文件走 GET /api/v1/boms/{id}/export），回 422。
+// 页面的换版导出走导出队列由 Worker 生成文件；开放接口在请求里现算现回（数据范围照调用者算）
+export const exportCompareSessionForApi = async (
+  payload: Payload,
+  input: { sessionId: string; user: Actor; locale: Locale },
+): Promise<
+  | { kind: 'version'; buffer: Buffer; filename: string; baseBomId: string; targetBomId: string; customerName: string }
+  | { kind: 'files'; buffer: Buffer; filename: string; sessionId: string; leftName: string; rightName: string; leftRows: number; rightRows: number; differences: number }
+> => {
+  const session = await loadSession(payload, input.sessionId, input.user)
+  if (session.kind === 'conversion') throw new PublicError(CONVERSION_NOT_EXPORTABLE, 422)
+  if (session.kind === 'files') {
+    const exported = await exportFilesSession(payload, { sessionId: String(session.id), user: input.user, locale: input.locale })
+    return {
+      kind: 'files',
+      buffer: exported.buffer,
+      filename: exported.filename,
+      sessionId: String(session.id),
+      leftName: exported.leftName,
+      rightName: exported.rightName,
+      leftRows: exported.leftRows,
+      rightRows: exported.rightRows,
+      differences: exported.differences,
+    }
+  }
+  const report = await compareBomVersions(payload, { baseBomId: relationId(session.baseBom), targetBomId: relationId(session.targetBom), user: input.user })
+  const workbook = await createBomCompareWorkbook({ report, customerName: report.base.customerName, locale: input.locale })
+  return { kind: 'version', buffer: workbook.buffer, filename: workbook.filename, baseBomId: report.base.id, targetBomId: report.target.id, customerName: report.base.customerName }
 }
 
 // 定稿：应定的都定了（转换对比看这份 BOM 此刻还有没有待定的行）才成；定稿之后这份记录不再改动

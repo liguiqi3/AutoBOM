@@ -103,6 +103,150 @@ export interface CompareSessionListOptions {
   targetBomId?: string
 }
 
+/** 文件库清单的筛选条件（AutoBOM v2.28.0+）。 */
+export interface FileListOptions {
+  /** 按种类筛：bom BOM 的原始文件，compare 对比记录里的两个上传文件。 */
+  kind?: 'bom' | 'compare'
+  /** 只看这个客户的文件。 */
+  customerId?: string
+  /** 入库时间从这里起（含边界，ISO 8601）。 */
+  from?: string
+  /** 入库时间到这里止（含边界，ISO 8601）。 */
+  to?: string
+  /** 按文件名搜（包含匹配）。 */
+  q?: string
+  /** 页码，从 1 开始。 */
+  page?: number
+  /** 每页条数，1 到 100，默认 20。 */
+  limit?: number
+}
+
+/** 文件库的一项（AutoBOM v2.28.0+）。 */
+export interface StoredFileItem {
+  /** 文件库（stored-files）记录的编号；下载与删除都用它。 */
+  id: string
+  /** 种类：bom BOM 的原始文件；compare 对比记录里的上传文件（焊接板子的文件以后会有新的取值）。 */
+  kind: 'bom' | 'compare'
+  /** 原始文件名。 */
+  filename: string
+  mimeType?: string
+  /** 字节数。 */
+  size?: number
+  sha256?: string
+  /** 客户编号：取第一份引用它的 BOM 的客户；对比记录的左右文件与还没有引用的文件为空串。 */
+  customerId?: string
+  customerName?: string
+  /** 入库时间（ISO 8601）。 */
+  uploadedAt?: string
+  /** 是不是这个调用者自己上传的。 */
+  uploadedBySelf?: boolean
+  /** 引用状态：还有记录引用着（删除会被拒绝）或已经没有（可以删）。 */
+  status?: 'referenced' | 'unreferenced'
+  references?: {
+    boms: Array<{ id: string; versionLabel?: string; customerId?: string; customerName?: string }>
+    compareSessions: Array<{ id: string; title?: string; side?: 'left' | 'right'; kind?: string; status?: string }>
+  }
+}
+
+/** 二进制下载的结果（AutoBOM v2.28.0+）：字节与照服务端登记的文件名 / 类型。 */
+export interface DownloadedFile {
+  data: Uint8Array
+  filename: string
+  contentType: string
+}
+
+/** 上传的文件：Blob（浏览器 / Node）或 { name, data } 形式的原始字节。 */
+export type FileInput = Blob | { name: string; data: ArrayBuffer | Uint8Array | string }
+
+/** 两个上传文件直接对比的选项（AutoBOM v2.28.0+）。 */
+export interface FileCompareOptions {
+  /** true 时另建一条对比记录（两个文件存进对象存储、结果与之后的取舍都保存），响应里带 sessionId 与 session。需要 boms:write。 */
+  save?: boolean
+  /** 'xlsx' 时回合并结果的 Excel（另需 deliveries:write）；decisions 里带定好的取舍，还有没定的差异时抛 AutoBOMError（422）。 */
+  format?: 'json' | 'xlsx'
+  /** 要 Excel 时的取舍：差异的行标识（diff 里 target.rowId 或 base.rowId）→ base 保留左侧 / target 采用右侧。 */
+  decisions?: Record<string, 'base' | 'target'>
+}
+
+/** 焊接板的概要（AutoBOM v2.28.0+）。 */
+export interface SolderBoardItem {
+  id: string
+  title: string
+  /** 来源：pick-place+bom 贴装坐标带 BOM，pick-place 只有贴装坐标，ibom 别人导出的 InteractiveHtmlBom 网页。 */
+  source: 'pick-place+bom' | 'pick-place' | 'ibom'
+  createdAt: string
+  customerId: string
+  customerName: string
+  components: number
+  top: number
+  bottom: number
+  groups: number
+  createdBy: string
+}
+
+/** 焊接板左表的一行（同一「值 + 封装」分组的位号们，查看器高亮按 ids 发）。 */
+export interface SolderBoardRow {
+  key: string
+  value: string
+  footprint: string
+  refs: string[]
+  /** 各位号在 pcbdata.footprints 里的下标；BOM 独有的位号没有（ids 为空、virtual 为 true）。 */
+  ids: number[]
+  qty: number
+  layer: 'F' | 'B'
+  virtual?: boolean
+}
+
+/** 焊接板的详情（AutoBOM v2.28.0+）：元数据、统计、左表行、位号清单、自己的进度与提示
+ * （元器件数等统计在 stats 里，与列表概要分开）。 */
+export interface SolderBoardDetail {
+  id: string
+  title: string
+  /** 来源：pick-place+bom 贴装坐标带 BOM，pick-place 只有贴装坐标，ibom 别人导出的 InteractiveHtmlBom 网页。 */
+  source: 'pick-place+bom' | 'pick-place' | 'ibom'
+  createdAt: string
+  customerId: string
+  customerName: string
+  stats: { components: number; top: number; bottom: number; groups: number; withPads: number }
+  /** 板框（毫米）。 */
+  bbox: { minx: number; miny: number; maxx: number; maxy: number }
+  rows: SolderBoardRow[]
+  refs: string[]
+  doneRefs: string[]
+  warnings: string[]
+}
+
+/** 焊接板的嵌入令牌（AutoBOM v2.28.0+）：拿 url 在 iframe 里嵌查看器。 */
+export interface SolderEmbedToken {
+  token: string
+  /** 嵌入页地址 /embed/solder/{id}?token=…；配了 PAYLOAD_SERVER_URL 时是绝对地址。 */
+  url: string
+  expiresAt: string
+}
+
+/** 建焊接板的文件与选项（AutoBOM v2.28.0+）。 */
+export interface SolderBoardInput {
+  /** 贴装坐标（顶面一份；底面再传一份）——给了 ibomHtml 时可省。 */
+  placements: FileInput[]
+  /** 可选：焊接 BOM（.csv / .txt / .xlsx）。 */
+  bom?: FileInput
+  /** 可选：板框（ASCII DXF）。 */
+  outline?: FileInput
+  /** 可选：别人用 InteractiveHtmlBom 导出的网页（导出时不能开压缩）。 */
+  ibomHtml?: FileInput
+  title?: string
+  customerId?: string
+}
+
+/** 焊接板列表的筛选（AutoBOM v2.28.0+）。 */
+export interface SolderBoardListOptions {
+  /** 按标题关键词筛（包含匹配）。 */
+  q?: string
+  page?: number
+  /** 每页条数，1 到 100，默认 20。 */
+  limit?: number
+}
+
 export interface SyncAllResult {
   total: number
   succeeded: number
@@ -307,7 +451,14 @@ export class AutoBOMClient {
   private async request(
     method: string,
     path: string,
-    init: { json?: unknown; body?: BodyInit; headers?: Record<string, string>; responseType?: 'json' | 'text' } = {},
+    init: {
+      json?: unknown
+      body?: BodyInit
+      headers?: Record<string, string>
+      responseType?: 'json' | 'text' | 'bytes'
+      // 二进制响应的文件名与类型在响应头里（Content-Disposition / Content-Type）：要的人用一个回调带走
+      onHeaders?: (headers: Headers) => void
+    } = {},
   ): Promise<unknown> {
     const headers: Record<string, string> = {
       Authorization: `Bearer ${this.apiKey}`,
@@ -336,6 +487,9 @@ export class AutoBOMClient {
       } finally {
         clearTimeout(timer)
       }
+      if (init.onHeaders) init.onHeaders(res.headers)
+      // 二进制响应（Excel 下载）：成功时按字节回；失败时照下面的统一错误映射走（按文本读错误正文）
+      if (res.ok && init.responseType === 'bytes') return new Uint8Array(await res.arrayBuffer())
       const text = await res.text()
       let parsed: unknown = null
       if (text) {
@@ -689,7 +843,11 @@ export class AutoBOMClient {
   async listCompareSessions(options: CompareSessionListOptions = {}): Promise<{ data: Json[]; pagination: Json }> {
     const query = new URLSearchParams()
     for (const [key, value] of Object.entries(options)) if (value !== undefined && value !== '') query.set(key, String(value))
-    return (await this.request('GET', `/api/v1/boms/compare/sessions${query.size ? `?${query}` : ''}`)) as { data: Json[]; pagination: Json }
+    // 判空用 toString()，不用 URLSearchParams.size：那个属性 Node 19.6 才有，Node 18 上是 undefined，筛选条件会整个丢掉
+    return (await this.request('GET', `/api/v1/boms/compare/sessions${query.toString() ? `?${query}` : ''}`)) as {
+      data: Json[]
+      pagination: Json
+    }
   }
 
   /** 为一对版本建对比记录（已经有了就回那一条），连此刻的对比报告一起回（POST /api/v1/boms/compare/sessions）。需要 reviews:write。 */
@@ -740,11 +898,185 @@ export class AutoBOMClient {
   async getMaterialUsage(materialId: string, options: { page?: number; limit?: number } = {}): Promise<Json> {
     const query = new URLSearchParams()
     for (const [key, value] of Object.entries(options)) if (value !== undefined) query.set(key, String(value))
-    const payload = (await this.request('GET', `/api/v1/materials/${encodeURIComponent(materialId)}/usage${query.size ? `?${query}` : ''}`)) as Json
+    // 判空用 toString()，不用 URLSearchParams.size：那个属性 Node 19.6 才有，Node 18 上筛选条件会整个丢掉
+    const payload = (await this.request('GET', `/api/v1/materials/${encodeURIComponent(materialId)}/usage${query.toString() ? `?${query}` : ''}`)) as Json
     // 服务端把使用日志（items）与分页（pagination）放在统一响应包的顶层、不在 data 里：
     // unwrap 只取 data 会把它们丢掉，这里摊平成并列字段一起回。
     return { ...(AutoBOMClient.unwrap(payload) as Json), items: payload.items, pagination: payload.pagination }
   }
+  /** 按批次整批撤销（POST /api/v1/boms/compare/sessions/{id}/decisions/revoke-batch，AutoBOM v2.28.0+）。需要 reviews:write。
+   * 会话鉴权要求的权限点按记录的种类算：换版对比与转换对比的记录要「BOM：人工确认」（bom.review），
+   * 两个上传文件的记录要「BOM：上传转化」（bom.import）——绑定账号缺对应权限点时抛 AutoBOMError（403），原因点名缺的那个。
+   * 批次号是取舍上的 reviewBatchId（整批沿用与批量处理写出的取舍一批共用一个）；只追加撤销记录、不改历史、不动结论——
+   * 那一批写出的结论要先经复核模块重新打开。一批里没有可撤销的取舍时抛 AutoBOMError（422）。返回撤销之后的记录与撤销了几处。 */
+  async revokeCompareDecisionBatch(sessionId: string, reviewBatchId: string): Promise<{ session: Json; revokedCount: number }> {
+    return AutoBOMClient.unwrap(
+      await this.request('POST', `/api/v1/boms/compare/sessions/${encodeURIComponent(sessionId)}/decisions/revoke-batch`, {
+        json: { reviewBatchId },
+      }),
+    ) as { session: Json; revokedCount: number }
+  }
+
+  /** 一份对比记录的 Excel 导出（GET /api/v1/boms/compare/sessions/{id}/export，AutoBOM v2.28.0+）。
+   * 需要 boms:read 与 deliveries:write。换版对比回「差异汇总 / 物料汇总 / 逐行差异」的工作簿，
+   * 两个上传文件的记录回按保存的取舍合并的结果；转换对比的记录没有 Excel 导出（422）。 */
+  async exportCompareSession(sessionId: string): Promise<DownloadedFile> {
+    return this.requestBinary('GET', `/api/v1/boms/compare/sessions/${encodeURIComponent(sessionId)}/export`)
+  }
+
+  // ------------------------------------------------------------------ 文件管理（AutoBOM v2.28.0+）
+
+  /** 文件库清单（GET /api/v1/files）。需要 boms:read：列出这个密钥所属账号上传的、或按其数据范围有权看的文件
+   * （BOM 的原始文件与对比记录里的上传文件）。返回 { data, pagination }。 */
+  async listFiles(options: FileListOptions = {}): Promise<{ data: StoredFileItem[]; pagination: Json }> {
+    const query = new URLSearchParams()
+    for (const [key, value] of Object.entries(options)) if (value !== undefined && value !== '') query.set(key, String(value))
+    // 判空用 toString()，不用 URLSearchParams.size：那个属性 Node 19.6 才有，Node 18 上是 undefined，筛选条件会整个丢掉
+    return (await this.request('GET', `/api/v1/files${query.toString() ? `?${query}` : ''}`)) as {
+      data: StoredFileItem[]
+      pagination: Json
+    }
+  }
+
+  /** 一份文件的元数据（GET /api/v1/files/{id}）。需要 boms:read。看不见的按 AutoBOMError 404 抛出。 */
+  async getStoredFile(fileId: string): Promise<StoredFileItem> {
+    return AutoBOMClient.unwrap(await this.request('GET', `/api/v1/files/${encodeURIComponent(fileId)}`)) as StoredFileItem
+  }
+
+  /** 下载原件（GET /api/v1/files/{id}/download）。需要 boms:read。返回字节与照服务端登记的文件名 / 类型。 */
+  async downloadStoredFile(fileId: string): Promise<DownloadedFile> {
+    return this.requestBinary('GET', `/api/v1/files/${encodeURIComponent(fileId)}/download`)
+  }
+
+  /** 删除一条文件库记录（DELETE /api/v1/files/{id}）。需要 files:write。被 BOM 或对比记录引用的拒绝：
+   * AutoBOMError（422），原因里带引用条数；只有不再被引用的才能删。 */
+  async deleteStoredFile(fileId: string): Promise<Json> {
+    return AutoBOMClient.unwrap(await this.request('DELETE', `/api/v1/files/${encodeURIComponent(fileId)}`)) as Json
+  }
+
+  /** 两个上传文件的直接对比（POST /api/v1/boms/compare/files，AutoBOM v2.28.0+）。需要 boms:write；要 Excel 另需 deliveries:write。
+   * JSON 结果与应用接口回的结构一致（left / right 的元信息加 diff，统计在 diff.summary）；options.save 为 true 时
+   * 另建一条对比记录（响应里带 sessionId 与 session）；options.format 为 'xlsx' 时回合并结果的 Excel（decisions 带取舍）。 */
+  async compareBomFiles(left: FileInput, right: FileInput, options: FileCompareOptions = {}): Promise<Json | Uint8Array> {
+    const form = new FormData()
+    for (const file of [left, right]) {
+      const blob = file instanceof Blob ? file : new Blob([file.data as BlobPart])
+      const filename = file instanceof Blob ? (file as unknown as { name?: string }).name || 'bom.xlsx' : file.name
+      form.append(file === left ? 'left' : 'right', blob, filename)
+    }
+    if (options.save) form.append('save', '1')
+    if (options.decisions) form.append('decisions', JSON.stringify(options.decisions))
+    const query = options.format === 'xlsx' ? '?format=xlsx' : ''
+    if (options.format === 'xlsx') {
+      return (await this.request('POST', `/api/v1/boms/compare/files${query}`, { body: form as unknown as BodyInit, responseType: 'bytes' })) as Uint8Array
+    }
+    return AutoBOMClient.unwrap(await this.request('POST', `/api/v1/boms/compare/files${query}`, { body: form as unknown as BodyInit })) as Json
+  }
+
+  // ------------------------------------------------------------------ BOM 焊接（AutoBOM v2.28.0+）
+
+  /** 建焊接板（POST /api/v1/solder/boards）。需要 solder:write：multipart 传贴装坐标（顶面必传、底面可选多份）
+   * 与可选的 BOM、板框、ibom 网页，解析在请求里做完，限制与页面相同（单文件 10 MB、位号 20,000）。
+   * 建立人是密钥所属的账号；返回 { id }，元数据与视图数据用 getSolderBoard / getSolderBoardPcbdata 取。 */
+  async createSolderBoard(input: SolderBoardInput): Promise<{ id: string }> {
+    if (!input.ibomHtml && input.placements.length === 0) throw new Error('必须提供 placements（贴装坐标），或改传 ibomHtml。')
+    const form = new FormData()
+    const appendFile = (field: string, file: FileInput) => {
+      const blob = file instanceof Blob ? file : new Blob([file.data as BlobPart])
+      const filename = file instanceof Blob ? (file as unknown as { name?: string }).name || `${field}.txt` : file.name
+      form.append(field, blob, filename)
+    }
+    for (const placement of input.placements) appendFile('placements', placement)
+    if (input.bom) appendFile('bom', input.bom)
+    if (input.outline) appendFile('outline', input.outline)
+    if (input.ibomHtml) appendFile('ibomHtml', input.ibomHtml)
+    if (input.title) form.append('title', input.title)
+    if (input.customerId) form.append('customerId', input.customerId)
+    return AutoBOMClient.unwrap(
+      await this.request('POST', '/api/v1/solder/boards', { body: form as unknown as BodyInit }),
+    ) as { id: string }
+  }
+
+  /** 焊接板的分页列表（GET /api/v1/solder/boards）。需要 solder:read：按密钥（账号）的数据范围，新的在前。
+   * 返回 { data, pagination }。 */
+  async listSolderBoards(options: SolderBoardListOptions = {}): Promise<{ data: SolderBoardItem[]; pagination: Json }> {
+    const query = new URLSearchParams()
+    for (const [key, value] of Object.entries(options)) if (value !== undefined && value !== '') query.set(key, String(value))
+    // 判空用 toString()，不用 URLSearchParams.size：那个属性 Node 19.6 才有，Node 18 上筛选条件会整个丢掉
+    return (await this.request('GET', `/api/v1/solder/boards${query.toString() ? `?${query}` : ''}`)) as { data: SolderBoardItem[]; pagination: Json }
+  }
+
+  /** 一块焊接板的详情（GET /api/v1/solder/boards/{id}）。需要 solder:read：元数据、统计、左表行、位号清单、
+   * 自己的进度与提示；不含 pcbdata 本体（走 getSolderBoardPcbdata）。看不见的按 AutoBOMError 404 抛出。 */
+  async getSolderBoard(boardId: string): Promise<SolderBoardDetail> {
+    const payload = AutoBOMClient.unwrap(await this.request('GET', `/api/v1/solder/boards/${encodeURIComponent(boardId)}`)) as { board: SolderBoardDetail }
+    return payload.board
+  }
+
+  /** 一块焊接板的视图数据（GET /api/v1/solder/boards/{id}/pcbdata）。需要 solder:read：结构与
+   * InteractiveHtmlBom 的 pcbdata 一致（另带固定列序的 bom.fields），自己画图或接别的查看器用。 */
+  async getSolderBoardPcbdata(boardId: string): Promise<Json> {
+    return AutoBOMClient.unwrap(await this.request('GET', `/api/v1/solder/boards/${encodeURIComponent(boardId)}/pcbdata`)) as Json
+  }
+
+  /** 自己在一块焊接板上的焊接进度（GET /api/v1/solder/boards/{id}/progress）。需要 solder:read：done 是密钥
+   * 所属账号自己已焊的位号数组，别人的进度看不到。 */
+  async getSolderProgress(boardId: string): Promise<string[]> {
+    const payload = AutoBOMClient.unwrap(await this.request('GET', `/api/v1/solder/boards/${encodeURIComponent(boardId)}/progress`)) as { done: string[] }
+    return payload.done
+  }
+
+  /** 整行更新自己在一块焊接板上的进度（PUT /api/v1/solder/boards/{id}/progress）。需要 solder:read：
+   * done 整个数组覆盖（不认识的位号服务端丢掉），回保存后的清单。 */
+  async putSolderProgress(boardId: string, done: string[]): Promise<string[]> {
+    const payload = AutoBOMClient.unwrap(
+      await this.request('PUT', `/api/v1/solder/boards/${encodeURIComponent(boardId)}/progress`, { json: { done } }),
+    ) as { done: string[] }
+    return payload.done
+  }
+
+  /** 删焊接板（DELETE /api/v1/solder/boards/{id}）。需要 solder:write：只能删自己建立的板子
+   * （范围「全部」的角色例外）；不是自己建立的抛 AutoBOMAuthError（403）。板子名下的进度一起删。 */
+  async deleteSolderBoard(boardId: string): Promise<Json> {
+    return AutoBOMClient.unwrap(await this.request('DELETE', `/api/v1/solder/boards/${encodeURIComponent(boardId)}`)) as Json
+  }
+
+  /** 给一块焊接板签嵌入令牌（POST /api/v1/solder/boards/{id}/embed-token）。需要 solder:read：
+   * 回 { token, url, expiresAt }——url 是嵌入页地址 /embed/solder/{id}?token=…，别的系统用 iframe 嵌它；
+   * hours 是有效期（小时），不给默认 12 小时，最长 7 天（168）。 */
+  async createSolderEmbedToken(boardId: string, options: { hours?: number } = {}): Promise<SolderEmbedToken> {
+    return AutoBOMClient.unwrap(
+      await this.request('POST', `/api/v1/solder/boards/${encodeURIComponent(boardId)}/embed-token`, { json: { hours: options.hours } }),
+    ) as SolderEmbedToken
+  }
+
+  /** 二进制下载（Excel 与原件）：按字节回，文件名与类型取自响应头。失败时照统一的错误映射抛出。 */
+  private async requestBinary(method: string, path: string): Promise<DownloadedFile> {
+    const headers: Record<string, string> = {}
+    const data = (await this.request(method, path, {
+      responseType: 'bytes',
+      onHeaders: (res) => {
+        headers['content-type'] = res.get('content-type') || 'application/octet-stream'
+        headers['content-disposition'] = res.get('content-disposition') || ''
+      },
+    })) as Uint8Array
+    return { data, filename: filenameFromDisposition(headers['content-disposition']), contentType: headers['content-type'] }
+  }
+}
+
+// Content-Disposition 里的文件名：先认 RFC 5987 的 filename*=UTF-8''…，退回普通的 filename="…"
+const filenameFromDisposition = (disposition: string): string => {
+  if (!disposition) return ''
+  const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(disposition)
+  if (utf8) {
+    try {
+      return decodeURIComponent(utf8[1])
+    } catch {
+      return utf8[1]
+    }
+  }
+  const plain = /filename="?([^";]+)"?/i.exec(disposition)
+  return plain ? plain[1] : ''
 }
 
 export default AutoBOMClient

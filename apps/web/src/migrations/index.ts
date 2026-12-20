@@ -52,6 +52,8 @@ import * as migration_compareSessions from './20261217_010000_compare_sessions_a
 import * as migration_apiKeyReviewsScope from './20261218_010000_api_key_reviews_scope';
 import * as migration_materialLegacyCode from './20261219_010000_material_legacy_code';
 import * as migration_materialUsage from './20261220_010000_material_usage';
+import * as migration_solderApiScopes from './20261222_010200_solder_api_scopes';
+import * as migration_apiKeyFilesScope from './20261222_010300_api_key_files_scope';
 import * as migration_addTrgmIndexes from './add-trgm-indexes';
 import * as migration_sanitizeAuditSecrets from './sanitize-audit-secrets';
 import * as migration_materialCostFields from './20261221_010000_material_cost_fields';
@@ -370,5 +372,15 @@ export const migrations = [
     up: migration_solderRolesData.up,
     down: migration_solderRolesData.down,
     name: '20261222_010100_solder_roles_data',
+  },
+  {
+    up: migration_solderApiScopes.up,
+    down: migration_solderApiScopes.down,
+    name: '20261222_010200_solder_api_scopes',
+  },
+  {
+    up: migration_apiKeyFilesScope.up,
+    down: migration_apiKeyFilesScope.down,
+    name: '20261222_010300_api_key_files_scope',
   },
 ];

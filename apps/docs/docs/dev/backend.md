@@ -1,6 +1,6 @@
 ---
 title: 后端架构
-description: 后端的总体形态与一次请求的路径、13 个业务模块与依赖规则、平台层 lib 的分工、三层接口、错误契约、认证与权限、Worker 与队列、事务与锁、审计与存储、配置启动与已知限制
+description: 后端的总体形态与一次请求的路径、14 个业务模块与依赖规则、平台层 lib 的分工、三层接口、错误契约、认证与权限、Worker 与队列、事务与锁、审计与存储、配置启动与已知限制
 sidebar_position: 1.6
 ---
 
@@ -57,7 +57,7 @@ flowchart TB
 - 模块入口之间不得成环；守护还会按七种顺序把各模块入口与配置真的求值一遍。
 - **`platform` 与 `notify` 是叶子模块**，不引用任何业务模块：audit、媒体、站内通知被所有模块引用，通知的内容由调用方给，它们一旦反向引用很快成环。
 
-13 个模块的总览：
+14 个模块的总览：
 
 | 模块 | 职责 | 集合 | 主要服务 | 对应页面与接口 | 被谁依赖 |
 | --- | --- | --- | --- | --- | --- |
@@ -108,7 +108,7 @@ flowchart TB
 
 ## 三层接口 {#api-tiers}
 
-`src/app` 下共 167 个路由处理文件（`route.ts`），分三层：
+`src/app` 下共 179 个路由处理文件（`route.ts`），分三层：
 
 | 层 | 数量 | 鉴权 | 说明 |
 | --- | --- | --- | --- |
@@ -238,7 +238,7 @@ Worker 进程里还有几个不走队列的定时循环：任务外箱中继（�
 ## 配置与启动 {#config}
 
 - **必填项只有两个**：`PAYLOAD_SECRET` 与 `DATABASE_URL`（`lib/env.ts` 的 `assertRequiredEnv`，`payload.config.ts` 在构建配置时调用）——缺失时启动直接失败，不带空配置静默运行。可选项缺失与可疑值走降级告警：`REDIS_URL`（队列不可用）、`S3_ENDPOINT`（退本地存储）、`PAYLOAD_SECRET` 少于 16 位、生产环境没配 `PAYLOAD_SERVER_URL`、生产环境邮件/短信提供方还是 mock、用量时区不合法（回退 UTC）。全部变量见[配置项](/dev/configuration)。
-- 表结构只经迁移创建与升级（61 条迁移，`pnpm migrate`）；按配置推送结构只在 `PAYLOAD_DB_PUSH=true` 且库名以 `_push` 结尾时生效。数据库要事先建好：Payload 默认的「连不上就自己建空库」被关掉了，库名写错时启动直接失败。
+- 表结构只经迁移创建与升级（63 条迁移，`pnpm migrate`）；按配置推送结构只在 `PAYLOAD_DB_PUSH=true` 且库名以 `_push` 结尾时生效。数据库要事先建好：Payload 默认的「连不上就自己建空库」被关掉了，库名写错时启动直接失败。
 - 邮件、短信、IM 群机器人与验证码的提供方在 `apps/web/config/messaging.json` 里选，仓库默认全部 mock（消息记进程内发件箱，不联网）；口令与密钥只放环境变量。
 - **`payload.config` 懒加载**（`lib/payload.ts`）：配置引用全部模块的集合，任何模块或平台文件在顶层引入它都会形成「模块 → 配置 → 模块」的初始化环；`getPayloadClient` 在第一次真正用到 Payload 时才 `import()` 配置并缓存，此后所有模块都已加载完。
 - Web 进程启动时 `src/instrumentation.ts` 只挂 HTTP 指标采集（动态引入，不拖进 Payload 与 BullMQ）。

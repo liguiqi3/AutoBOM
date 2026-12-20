@@ -52,6 +52,18 @@ const nextConfig: NextConfig = {
           { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
         ],
       },
+      // 可嵌入的焊接查看器页（清单第 194 节）：这一页要被别的系统跨源 iframe（路由处理函数里也带同样的头，
+      // 这里写成路径级规则是让头有一个出处、不依赖响应合并的先后）。noindex 与不发 referrer；
+      // frame-ancestors * 对支持 CSP 的浏览器压过上面的 X-Frame-Options: SAMEORIGIN（CSP 2 起两者同时在按它判），
+      // 真要收窄来源时把 * 换成具体来源清单。X-Frame-Options 本身撤不掉（headers 只能覆盖不能删除）
+      {
+        source: '/embed/solder/:path*',
+        headers: [
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'X-Robots-Tag', value: 'noindex' },
+          { key: 'Content-Security-Policy', value: 'frame-ancestors *' },
+        ],
+      },
     ]
   },
   async redirects() {
