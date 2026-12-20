@@ -550,7 +550,7 @@ jobs:
       # 项目密钥在 sonar-project.properties 里；没有配置令牌时跳过
       - name: SonarCloud 扫描
         if: env.HAS_SONAR == 'true'
-        uses: SonarSource/sonarqube-scan-action@v8
+        uses: SonarSource/sonarqube-scan-action@v9
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
