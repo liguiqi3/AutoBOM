@@ -91,7 +91,7 @@ jobs:
           persist-credentials: false
 
       - name: 登录镜像仓库
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
