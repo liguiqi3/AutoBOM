@@ -36,6 +36,7 @@ for (const key of [
   'adm.users.reason.hasReviews',
   'adm.users.reason.hasComments',
   'adm.users.reason.hasJobs',
+  'adm.users.reason.hasSolderBoards',
   'ver.problem.not_persisted',
   'ver.problem.legacy_single_file',
   'adm.users.reason.superAdminAccount',
@@ -559,6 +560,33 @@ const exact: Record<string, string> = {
   '上调要写明原因。': 'State the reason for the uplift.',
   '加工费代码不能是空的。': 'The fee code cannot be empty.',
   '基线至少要有一条规则。': 'The base fees need at least one rule.',
+  // BOM焊接（清单第 194 节）：上传与删除的读得懂的原因（解析侧的结构化错误按中文原文登记，
+  // 带参数的几条在下面的 patterns 里）
+  '请先登录后再使用 BOM焊接。': 'Sign in before using the solder view.',
+  '焊接板不存在或无权访问。': 'The solder board does not exist or is not accessible.',
+  '只能删除自己建立的焊接板。': 'You can only delete solder boards you created yourself.',
+  '贴装坐标里没有读到任何位号。': 'No reference designators were found in the pick-and-place files.',
+  '请上传贴装坐标文件（顶面，可选底面），或直接上传 InteractiveHtmlBom 导出的网页。': 'Upload a pick-and-place file (top side; bottom optional), or an InteractiveHtmlBom export page.',
+  '位号总数超过上限（20,000 个），请拆分板子后再上传。': 'The total number of reference designators exceeds the limit of 20,000. Split the board before uploading.',
+  '这块板子的 pcbdata 文件已经不在存储里，请重新上传。': 'The pcbdata file of this board is no longer in storage; upload the board again.',
+  '请求参数不合法：done 应当是位号数组。': 'Invalid request parameter: "done" must be an array of reference designators.',
+  '从这个文件里取不出 InteractiveHtmlBom 的板子数据：它可能不是 ibom 导出的网页，或导出时开了压缩（压缩版不支持提取）；请用不勾压缩的导出再试。':
+    'No InteractiveHtmlBom board data could be taken from this file: it is either not an ibom export page, or the export used compression (compressed pages are not supported). Export again without compression and retry.',
+  '没有元器件坐标，也没有板框图元，生成不了 pcbdata': 'There are no component positions and no outline drawings, so the pcbdata cannot be built.',
+  '找不到贴片坐标表头：文件里需要同时有位号与 X、Y 列（表头列名认 Designator / RefDes / 位号 等，Mid X / Center-X / X 等）':
+    'The pick-and-place header row was not found: the file needs a reference designator column plus X and Y columns (headers like Designator / RefDes / 位号 and Mid X / Center-X / X are recognized).',
+  '贴片坐标表头不完整：位号列与中心 X、Y 列都要有': 'The pick-and-place header is incomplete: the designator column and the center X / Y columns are all required.',
+  '找不到焊接 BOM 表头：文件里需要有一列位号（表头列名认 Designator / RefDes / Ref / 位号 等）':
+    'The BOM header row was not found: the file needs a reference designator column (headers like Designator / RefDes / Ref / 位号 are recognized).',
+  'DXF 读不出来：组码 / 值不成对（文件可能不是有效的 DXF 文本）': 'The DXF cannot be read: group codes and values do not pair up (the file may not be valid DXF text).',
+  '暂不支持二进制 DXF：请从导出设置里选择 ASCII DXF': 'Binary DXF is not supported yet: choose ASCII DXF in the export settings.',
+  'DXF 读不出来：文件里没有 SECTION 段（文件可能不是有效的 DXF）': 'The DXF cannot be read: the file has no SECTION section (it may not be a valid DXF).',
+  'DXF 的 ENTITIES 段里没有可用的板框图元（认 LINE / CIRCLE / ARC / LWPOLYLINE / POLYLINE / ELLIPSE）':
+    'The ENTITIES section of the DXF has no usable outline entities (LINE / CIRCLE / ARC / LWPOLYLINE / POLYLINE / ELLIPSE are recognized).',
+  '工作簿里没有工作表': 'The workbook has no worksheets.',
+  '第一个工作表里找不到贴片坐标表头（需要同时有位号与 X、Y 列）': 'The pick-and-place header row was not found on the first worksheet (it needs a designator column plus X and Y columns).',
+  '找不到贴片坐标表头（需要同时有位号与 X、Y 列）': 'The pick-and-place header row was not found (it needs a designator column plus X and Y columns).',
+  '文件读不出来：内容不是有效的表格': 'The file cannot be read: its content is not a valid table.',
 }
 
 // 客户偏好的两项字段（modules/customers/collections/Customers.ts 的 checks）：原因里点名的是它们，按语言换成后台字段叫法表里的写法
@@ -747,6 +775,12 @@ const patterns: Array<{ pattern: RegExp; text: string | ((groups: string[], loca
   // 对比记录定稿时还有没定的（清单第 191 节）：处数与行数
   { pattern: /^还有 (\d+) 处没定，不能定稿。$/, text: '{0} difference{+s} left to decide; the record cannot be finalized yet.' },
   { pattern: /^这份 BOM 还有 (\d+) 行待定，不能定稿。$/, text: '{0} row{+s} of this BOM still open; the record cannot be finalized yet.' },
+  // BOM焊接（清单第 194 节）：上传与删除的读得懂的原因；文件名带在文案里的两条
+  { pattern: /^不支持的贴片坐标文件扩展名：(.+)（认 \.csv \/ \.txt \/ \.xlsx \/ \.xlsm）$/, text: 'Unsupported pick-and-place file extension "{0}" (.csv / .txt / .xlsx / .xlsm are recognized).' },
+  { pattern: /^不支持的焊接 BOM 文件扩展名：(.+)（认 \.csv \/ \.txt \/ \.xlsx \/ \.xlsm）$/, text: 'Unsupported solder BOM file extension "{0}" (.csv / .txt / .xlsx / .xlsm are recognized).' },
+  { pattern: /^文件超过大小限制（(\d+) MB）：(.+)。$/, text: 'The file exceeds the {0} MB size limit: {1}.' },
+  { pattern: /^已经有一块内容相同的焊接板「(.+)」，同一份文件不再重复建板：请打开已有的板子继续，或先删除它再重新上传。$/, text: 'A solder board with the same content already exists ("{0}"); the same files do not create a second board. Open the existing board to continue, or delete it first and upload again.' },
+  { pattern: /^请求参数不合法：(.+)$/, text: 'Invalid request parameter: {0}' },
 ]
 
 const isChinese = (message: string) => /[\u3400-\u9fff]/.test(message)

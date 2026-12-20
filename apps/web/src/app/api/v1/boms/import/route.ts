@@ -31,7 +31,7 @@ export async function POST(request: Request) {
     try {
       formData = await request.formData()
     } catch {
-      return jsonError('缺少 file 字段（请使用 multipart/form-data 上传 Excel BOM）。', 422, undefined, undefined, headers)
+      return jsonError('缺少 file 字段（请使用 multipart/form-data 上传 Excel BOM）。', 422, undefined, undefined, { headers })
     }
     const file = formData.get('file')
     const rawCustomerId = String(formData.get('customerId') || '').trim()
@@ -42,19 +42,19 @@ export async function POST(request: Request) {
     }
 
     if (!(file instanceof File)) {
-      return jsonError('缺少 file 字段（请使用 multipart/form-data 上传 Excel BOM）。', 422, undefined, undefined, headers)
+      return jsonError('缺少 file 字段（请使用 multipart/form-data 上传 Excel BOM）。', 422, undefined, undefined, { headers })
     }
     if (!rawCustomerId && !rawCustomerCode) {
-      return jsonError('请提供 customerId 或 customerCode。', 422, undefined, undefined, headers)
+      return jsonError('请提供 customerId 或 customerCode。', 422, undefined, undefined, { headers })
     }
     if (!isSupportedWorkbookExtension(file.name)) {
-      return jsonError(`仅支持 ${workbookExtensionLabel} 格式文件。`, 422, undefined, undefined, headers)
+      return jsonError(`仅支持 ${workbookExtensionLabel} 格式文件。`, 422, undefined, undefined, { headers })
     }
     if (file.size <= 0) {
-      return jsonError('上传文件为空。', 422, undefined, undefined, headers)
+      return jsonError('上传文件为空。', 422, undefined, undefined, { headers })
     }
     if (file.size > maxUploadBytes) {
-      return jsonError(`文件超过限制（${Math.round(maxUploadBytes / 1024 / 1024)} MB）。`, 413, undefined, undefined, headers)
+      return jsonError(`文件超过限制（${Math.round(maxUploadBytes / 1024 / 1024)} MB）。`, 413, undefined, undefined, { headers })
     }
 
     let customerId = rawCustomerId
@@ -69,10 +69,10 @@ export async function POST(request: Request) {
       customerId = found.docs[0]?.id ? String(found.docs[0].id) : ''
     }
     if (!customerId) {
-      return jsonError('指定的客户不存在。', 404, undefined, undefined, headers)
+      return jsonError('指定的客户不存在。', 404, undefined, undefined, { headers })
     }
     if (!seesEverything(auth.actor) && !canAccessCustomer(auth.actor, customerId)) {
-      return jsonError('当前账号或 API 密钥无权访问该客户。', 403, undefined, undefined, headers)
+      return jsonError('当前账号或 API 密钥无权访问该客户。', 403, undefined, undefined, { headers })
     }
 
     const conversionProfileId = formOpt('conversionProfileId')
@@ -88,7 +88,7 @@ export async function POST(request: Request) {
     // 在此之前这个字段没人读，调用方传了会被悄悄丢掉（补写 API 文档、对照 SDK 与路由时发现）
     const versionLabel = formOpt('versionLabel')
     if (versionLabel && versionLabel.length > 200) {
-      return jsonError('versionLabel 不能超过 200 个字符。', 422, undefined, undefined, headers)
+      return jsonError('versionLabel 不能超过 200 个字符。', 422, undefined, undefined, { headers })
     }
 
     const actorId = auth.actor.id ? String(auth.actor.id) : undefined

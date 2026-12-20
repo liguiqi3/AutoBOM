@@ -86,7 +86,7 @@ curl -s -H "X-API-Key: $AUTOBOM_API_KEY" "$BASE/api/v1/boms?limit=5"
 2. **权限点**：例如「有 `rules.publish` 才能发布规则」→ `403`。先判权限，再查记录
 3. **客户范围**：普通用户只能操作自己客户范围内的数据 → `403`，或对于按 ID 读取的记录直接返回 `404`（不暴露记录是否存在）
 
-权限点全集（40 个）在 `src/lib/access/permissions.ts`，判断只有 `src/lib/access/policy.ts` 这一个入口；四个预置角色与完整的权限矩阵见 [角色权限](/user-guide/admin#roles)，做法见[权限、访问控制与审计](/dev/access-control)。开放 API 的作用域与权限点是两回事：密钥的作用域决定它能调哪些接口，绑定账号的权限点与客户范围同时生效，两者取交集。
+权限点全集（42 个）在 `src/lib/access/permissions.ts`，判断只有 `src/lib/access/policy.ts` 这一个入口；四个预置角色与完整的权限矩阵见 [角色权限](/user-guide/admin#roles)，做法见[权限、访问控制与审计](/dev/access-control)。开放 API 的作用域与权限点是两回事：密钥的作用域决定它能调哪些接口，绑定账号的权限点与客户范围同时生效，两者取交集。
 
 ## 请求与返回 {#contract}
 
@@ -192,6 +192,18 @@ curl -s -H "X-API-Key: $AUTOBOM_API_KEY" "$BASE/api/v1/boms?limit=5"
 | `GET` / `PATCH` | `/api/import-jobs/{id}`、`/api/matching-runs/{id}` | 任务与匹配运行的详情（Payload REST） | 集合访问控制 |
 
 对比记录（清单第 191 节）的九个接口逐个点名：`POST /api/bom/compare/sessions`（建一份进行中的记录，请求体 `{ kind: version, baseBomId, targetBomId }` 或 `{ kind: conversion, bomFileId }`）、`GET /api/bom/compare/sessions`（带 `base` 与 `target` 或 `bomFile` 时读进行中的那一条、没有就回 `null`；不带参数或带 `page`、`kind`、`status` 时是列表）、`GET /api/bom/compare/sessions/{id}`（读点名的一条，定稿的也能读）、`POST /api/bom/compare/sessions/{id}/decisions`（一处取舍，`{ rowKey, choice }`，`choice` 是 `keep` 保留原始或 `accept` 确认更改）、`POST /api/bom/compare/sessions/{id}/decisions/batch`（整批补记，`{ rowKeys, choice, origin }`）、`POST /api/bom/compare/sessions/{id}/revert`（撤销一处，`{ decisionId }`）、`POST /api/bom/compare/sessions/{id}/revert/batch`（撤销挂在一个复核批次上的取舍）、`POST /api/bom/compare/sessions/{id}/finalize`（定稿）与 `POST /api/bom/compare/sessions/{id}/export`（两个上传文件的记录导出合并结果）。取舍只追加不改写；换版与转换两种的取舍经复核模块的入口写结论，两个上传的文件只记录。还有没定的不能定稿、定稿之后不能再改都是 422 并说明原因；记录不存在或不在自己的数据范围内一律 404。
+
+### BOM焊接 {#index-solder}
+
+详见 [BOM焊接接口](/api/solder)。
+
+| 方法 | 路径 | 用途 | 权限 |
+| --- | --- | --- | --- |
+| `POST` | `/api/solder/boards` | 建焊接板（multipart：贴装坐标可多份、可选 BOM 与板框；或直接传 ibom 导出网页；解析同步做） | `solder.upload` |
+| `GET` | `/api/solder/boards` | 焊接板列表（分页，按数据范围） | `solder.read` |
+| `GET` / `DELETE` | `/api/solder/boards/{id}` | 板子详情（BOM 行、导入提示与自己的进度）；删除板子与它名下所有人的进度（只能删自己建的） | 读 `solder.read`；删 `solder.upload` |
+| `GET` | `/api/solder/boards/{id}/pcbdata` | 查看器的板子数据（不缓存） | `solder.read` |
+| `GET` / `PUT` | `/api/solder/boards/{id}/progress` | 自己的焊接进度（整行更新，先按板子的位号清单取交集） | `solder.read` |
 
 ### 复核、评论与审批 {#index-review}
 

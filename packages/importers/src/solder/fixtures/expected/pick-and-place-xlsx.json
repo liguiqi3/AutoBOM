@@ -1,0 +1,61 @@
+{
+  "placements": [
+    {
+      "ref": "R1",
+      "footprint": "0603",
+      "x": 12.5,
+      "y": 8.2,
+      "layer": "top",
+      "rotation": 90,
+      "comment": "10k"
+    },
+    {
+      "ref": "R2",
+      "footprint": "0603",
+      "x": 14,
+      "y": 8.2,
+      "layer": "top",
+      "rotation": 0,
+      "comment": "10k"
+    },
+    {
+      "ref": "C1",
+      "footprint": "0603",
+      "x": 18,
+      "y": 6,
+      "layer": "bottom",
+      "rotation": 0,
+      "comment": "100nF"
+    },
+    {
+      "ref": "C2",
+      "footprint": "0603",
+      "x": 20,
+      "y": 10,
+      "layer": "bottom",
+      "rotation": 0,
+      "comment": "100nF"
+    },
+    {
+      "ref": "D1",
+      "footprint": "SOD-123",
+      "x": 10,
+      "y": 3,
+      "layer": "top",
+      "rotation": 0,
+      "comment": "EW-1001"
+    },
+    {
+      "ref": "U1",
+      "footprint": "SOT-23",
+      "x": 25,
+      "y": 12,
+      "layer": "top",
+      "rotation": 270,
+      "comment": "Example MCU"
+    }
+  ],
+  "units": "mm",
+  "sourceFormat": "xlsx",
+  "warnings": []
+}

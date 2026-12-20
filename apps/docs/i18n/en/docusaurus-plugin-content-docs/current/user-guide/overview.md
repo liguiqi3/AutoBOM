@@ -27,6 +27,7 @@ The sidebar is organized in four groups, and **the entries change with the permi
 | Workbench | Overview, BOM Conversion | All signed-in users |
 | Workbench | [BOM compare](/user-guide/bom-detail#version-compare), [Compare records](/user-guide/bom-detail#compare-records) | Users holding the **BOM: view** permission point (all four built-in roles) |
 | Workbench | [Review Queue](/user-guide/review-queue), [Matching Runs](/user-guide/matching-runs), [Reports and delivery ledger](/user-guide/deliveries-reports) | Users holding the **BOM: view** permission point (all four built-in roles) |
+| Workbench | [Solder view](/user-guide/solder) | Users holding the **Solder view: view** permission point (all four built-in roles) |
 | Workbench | [Material Search](/user-guide/materials) | Users holding the **Materials: view** permission point (all four built-in roles) |
 | Workbench | [Projects](/user-guide/projects) | Users holding the **Customers: view** permission point |
 | Workbench | [Quotations](/user-guide/quotations) | Users holding the **Quotations: view** permission point (by default System Administrator, Material Engineer, Read-only Auditor) |

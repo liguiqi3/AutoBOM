@@ -22,7 +22,7 @@ import { AppLink } from '@site/src/components/AppLink';
 
 错误兜底的惯例：查询包一层 `.catch(() => 空值)`，统计查不到就按 0 显示，不让整页报错；详情页查不到就 `notFound()`（返回真实的 HTTP 404，见下面的[路由组与布局](#route-groups)）。
 
-渲染模式：48 个页面里 44 个写了 `export const dynamic = 'force-dynamic'`；没写的三个认证页与 Payload 生成的后台页也读 Cookie 与请求参数，实际同样是动态渲染。语言、登录态都由 Cookie 驱动，没有静态生成的内容页。
+渲染模式：50 个页面里 46 个写了 `export const dynamic = 'force-dynamic'`；没写的三个认证页与 Payload 生成的后台页也读 Cookie 与请求参数，实际同样是动态渲染。语言、登录态都由 Cookie 驱动，没有静态生成的内容页。
 
 ```mermaid
 flowchart LR
@@ -66,7 +66,7 @@ flowchart LR
 
 ## 工作台导航与页面分区 {#navigation}
 
-侧栏导航在 `src/components/SidebarNav.tsx` 里定义：一个 `navGroups` 数组声明了四个分组与每个入口的**权限点要求**。侧栏点进去的页面（<AppLink to="/review">复核队列</AppLink>、<AppLink to="/bom-import">BOM 转化</AppLink> 这些）就是下面清单里的工作台页面。四个分组对应词典的 `nav.group.workbench`（工作台）、`nav.group.rules`（规则配置）、`nav.group.pricing`（成本与报价）、`nav.group.admin`（后台管理）。每个入口要么 `'any'`（所有登录人可见），要么列出一组权限点（**全部满足**才显示）——权限点与集合访问控制、路由守卫用的是同一份 `lib/access`（40 个权限点的清单见[权限、访问控制与审计](/dev/access-control)）。规则配置与后台管理两组里指向 Payload 后台的入口，地址统一取自 `lib/adminRoutes.ts` 的 `ADMIN_ROUTES`，不手写。同一个文件还导出 `Breadcrumb`（页头的「站点名 / 当前页」），它按路径反查词典键。
+侧栏导航在 `src/components/SidebarNav.tsx` 里定义：一个 `navGroups` 数组声明了四个分组与每个入口的**权限点要求**。侧栏点进去的页面（<AppLink to="/review">复核队列</AppLink>、<AppLink to="/bom-import">BOM 转化</AppLink> 这些）就是下面清单里的工作台页面。四个分组对应词典的 `nav.group.workbench`（工作台）、`nav.group.rules`（规则配置）、`nav.group.pricing`（成本与报价）、`nav.group.admin`（后台管理）。每个入口要么 `'any'`（所有登录人可见），要么列出一组权限点（**全部满足**才显示）——权限点与集合访问控制、路由守卫用的是同一份 `lib/access`（42 个权限点的清单见[权限、访问控制与审计](/dev/access-control)）。规则配置与后台管理两组里指向 Payload 后台的入口，地址统一取自 `lib/adminRoutes.ts` 的 `ADMIN_ROUTES`，不手写。同一个文件还导出 `Breadcrumb`（页头的「站点名 / 当前页」），它按路径反查词典键。
 
 按功能归类的页面清单（48 个 `page.tsx`）：
 
@@ -110,7 +110,7 @@ flowchart LR
 
 列表页是服务端组件：筛选条件放在一个 GET `<form>` 里（提交后变成地址栏查询参数），页面从 `searchParams` 读条件、经 `lib/utils/pagination.ts` 的 `parsePagination` 解析页码与页大小，再用拼好的 `Where` 查 Payload。翻页条用 `ListPager`（保留现有筛选，只换页码），页码窗口与链接的拼法都在同一个工具文件里。代表文件：物料检索 `app/(workbench)/materials/(list)/page.tsx`。
 
-表格的样式约定：`.table-wrap` 容器横向滚动，表头吸顶，单元格 `white-space: nowrap` 加溢出省略（长文本放 `title`），等宽数字列用 `mono-num`。工作台与后台自定义页面的表格（共 101 张：工作台 77 张，后台 24 张）把外层写成 `ResizableTable`（`src/components/ResizableTable.tsx`）：表格里面的写法不变，表头右缘可以拖动改这一列的宽、双击右缘这一张表恢复默认，拖过的宽度按页面上给的键记在本机浏览器里；外层原先带着的样式类、行内样式、测试标记与 `aria-busy` 由 `className`、`style`、`testId`、`busy` 四个属性传进去；算宽与存取的纯函数在 `src/components/columnWidths.ts`。拖拽自己的样式（表头右缘的热区、竖线、锁定期间不设单元格的最大宽度、表头单元格的定位）在组件自己的样式表 `src/components/ResizableTable.module.css` 里，这是全仓库唯一一份组件级的样式表：工作台与后台加载的全局样式表不同，样式跟着组件走，两边才都接得上；别的组件不要照这个写法新开一份，全局样式仍写在本区域的那一份里。外层自己负责横向滚动（工作台的 `.table-wrap`、后台的 `.ab__table-wrap` 等），后台的外层类名经 `className` 原样传给包装。一张表一个包装、一个 `storageKey`（全应用不重复；小写英文与数字，词之间用 `-` 连，组之间用 `.` 分）。窄屏下样式收起的列（`display: none`）不算在列里：看得见的照样能拖，记住的宽度按看得见的列数各记各的（有收起的列时，存储的键后面带上 `#` 与看得见的列数），窗口跨过收起列的那一档时先放回自动布局，再按新的一组列记住的宽度还原。还原时表格在自动布局下自己就铺满外层的（工作台的表都是）才把比外层窄的差补到最后一列；本来就比外层窄的表（后台有几张按内容的宽走）照记住的宽度还原，不撑满。开始拖的时候表格变成固定布局并带上 `is-col-locked` 类（样式在这一状态下放开单元格的最大宽度，列宽只认表头上写的宽）；双击恢复时放回自动布局，页面自己写在表头行内样式里的宽度照原值放回。天生比拖动下限（48 像素）还窄的列（勾选框、行号）不能再往窄里拖，往宽里拖不会先跳到 48，记下的就是它实际的宽。表头第一行看得见的单元格里有跨列的表格不做拖拽；手指的拖动留给滚动，只认鼠标与触控笔。新写一张表要把外层换成这个包装：守护用例 `src/components/resizableTables.test.ts` 在工作台与 `components/admin` 里逐个找 `<table>`，没接的必须登记在它的 `EXEMPT` 里并写明理由与张数（这一刻登记着五张：列数跟着数据变的三张、按簇各画的「重复物料」，与后台运维台没有表头行的「系统诊断」）。接管完成的标记是容器上的 `data-resizable-ready`，端到端用例等它出现再拖。
+表格的样式约定：`.table-wrap` 容器横向滚动，表头吸顶，单元格 `white-space: nowrap` 加溢出省略（长文本放 `title`），等宽数字列用 `mono-num`。工作台与后台自定义页面的表格（共 103 张：工作台 79 张，后台 24 张）把外层写成 `ResizableTable`（`src/components/ResizableTable.tsx`）：表格里面的写法不变，表头右缘可以拖动改这一列的宽、双击右缘这一张表恢复默认，拖过的宽度按页面上给的键记在本机浏览器里；外层原先带着的样式类、行内样式、测试标记与 `aria-busy` 由 `className`、`style`、`testId`、`busy` 四个属性传进去；算宽与存取的纯函数在 `src/components/columnWidths.ts`。拖拽自己的样式（表头右缘的热区、竖线、锁定期间不设单元格的最大宽度、表头单元格的定位）在组件自己的样式表 `src/components/ResizableTable.module.css` 里，这是全仓库唯一一份组件级的样式表：工作台与后台加载的全局样式表不同，样式跟着组件走，两边才都接得上；别的组件不要照这个写法新开一份，全局样式仍写在本区域的那一份里。外层自己负责横向滚动（工作台的 `.table-wrap`、后台的 `.ab__table-wrap` 等），后台的外层类名经 `className` 原样传给包装。一张表一个包装、一个 `storageKey`（全应用不重复；小写英文与数字，词之间用 `-` 连，组之间用 `.` 分）。窄屏下样式收起的列（`display: none`）不算在列里：看得见的照样能拖，记住的宽度按看得见的列数各记各的（有收起的列时，存储的键后面带上 `#` 与看得见的列数），窗口跨过收起列的那一档时先放回自动布局，再按新的一组列记住的宽度还原。还原时表格在自动布局下自己就铺满外层的（工作台的表都是）才把比外层窄的差补到最后一列；本来就比外层窄的表（后台有几张按内容的宽走）照记住的宽度还原，不撑满。开始拖的时候表格变成固定布局并带上 `is-col-locked` 类（样式在这一状态下放开单元格的最大宽度，列宽只认表头上写的宽）；双击恢复时放回自动布局，页面自己写在表头行内样式里的宽度照原值放回。天生比拖动下限（48 像素）还窄的列（勾选框、行号）不能再往窄里拖，往宽里拖不会先跳到 48，记下的就是它实际的宽。表头第一行看得见的单元格里有跨列的表格不做拖拽；手指的拖动留给滚动，只认鼠标与触控笔。新写一张表要把外层换成这个包装：守护用例 `src/components/resizableTables.test.ts` 在工作台与 `components/admin` 里逐个找 `<table>`，没接的必须登记在它的 `EXEMPT` 里并写明理由与张数（这一刻登记着五张：列数跟着数据变的三张、按簇各画的「重复物料」，与后台运维台没有表头行的「系统诊断」）。接管完成的标记是容器上的 `data-resizable-ready`，端到端用例等它出现再拖。
 
 状态列用 `StatusBadge`：取词典键 `status.<取值>`，色调由 `lib/statusTone.ts` 统一给出，后台的状态单元格（`components/admin/StatusCell.tsx`）共用同一份色调。
 
@@ -198,7 +198,7 @@ Payload 后台里的表单校验写在集合钩子里，后台表单与接口共
 | `NavProgress` / `PageSkeleton` / `NotFoundPanel` | 路由切换进度条、列表加载骨架、404 面板 |
 | `BomTimeline` / `BomLifecycleBar` | BOM 详情的事件时间线与生命周期状态条 |
 
-**业务模块自己没有组件目录**（12 个模块的组件数都是 0）：页面级的客户端组件放在页面目录旁边，跨页面复用的进 `src/components`。客户端组件要引用业务模块时只能从它的 `client.ts` 导入（`ReviewActions.tsx` 顶部从 `@/modules/review/client` 导入类型就是一个例子）——`index.ts` 带着集合配置，客户端组件一引用就会把 Payload 拉进浏览器包（架构守护测试强制这条，见[后端架构](/dev/backend)的依赖规则）。
+**业务模块自己没有组件目录**（14 个模块的组件数都是 0）：页面级的客户端组件放在页面目录旁边，跨页面复用的进 `src/components`。客户端组件要引用业务模块时只能从它的 `client.ts` 导入（`ReviewActions.tsx` 顶部从 `@/modules/review/client` 导入类型就是一个例子）——`index.ts` 带着集合配置，客户端组件一引用就会把 Payload 拉进浏览器包（架构守护测试强制这条，见[后端架构](/dev/backend)的依赖规则）。
 
 ### 样式 {#styles}
 
@@ -227,7 +227,7 @@ Payload 后台里的表单校验写在集合钩子里，后台表单与接口共
 
 ## 国际化 {#i18n}
 
-前端的位置：词典在 `src/i18n/dictionaries.ts`（一个文件里六个语言块，3,845 个带命名空间的键）；服务端取词 `getT()`、请求路由取语言 `localeOfRequest()` 在 `src/i18n/server.ts`，客户端 `useT()` / `useLocale()` 在 `src/i18n/I18nProvider.tsx`。语言由两个 Cookie 决定：`autobom-locale`（工作台）与 `payload-lng`（Payload 后台）——工作台的语言切换器把两个都写成同一个值，后台里切换只写后者，取词以它为准，所以前台与后台始终同一种语言。后台的自定义组件用 `components/admin/useAdminLocale.ts` 取语言，要复用依赖 `I18nProvider` 的工作台组件时外面套 `AppLocaleProvider`。
+前端的位置：词典在 `src/i18n/dictionaries.ts`（一个文件里六个语言块，3,919 个带命名空间的键）；服务端取词 `getT()`、请求路由取语言 `localeOfRequest()` 在 `src/i18n/server.ts`，客户端 `useT()` / `useLocale()` 在 `src/i18n/I18nProvider.tsx`。语言由两个 Cookie 决定：`autobom-locale`（工作台）与 `payload-lng`（Payload 后台）——工作台的语言切换器把两个都写成同一个值，后台里切换只写后者，取词以它为准，所以前台与后台始终同一种语言。后台的自定义组件用 `components/admin/useAdminLocale.ts` 取语言，要复用依赖 `I18nProvider` 的工作台组件时外面套 `AppLocaleProvider`。
 
 写死中文会被守护查出来：`src/i18n/wiredText.test.ts` 按文件清单（现在 56 个）检查注释之外不出现汉字；`dictionaryKeys.test.ts` 查词典的键齐全、占位符一致、英文与法、德、韩的取值不夹汉字；`enumKeys.test.ts` 查按取值拼出来的键。新增文案的六语步骤、取词用法表与还没接全的地方都写在[国际化](/dev/i18n)里，本页不重复。
 
@@ -257,7 +257,7 @@ Payload 后台里的表单校验写在集合钩子里，后台表单与接口共
 分两层，跑法与分层原则见[开发约定与测试](/dev/conventions)：
 
 - **单元（Vitest）**：纯函数与源码扫描类守护都在 `src/**/*.test.ts`，`pnpm --dir apps/web verify:fixtures` 用 `vitest.fast.config.mts` 跑（jsdom，不依赖数据库与 Redis），词典完整性、`wiredText` 清单、环境变量命名这些前端守护都在这一层。
-- **端到端（Playwright）**：`tests/e2e/` 下 64 个用例文件，Chromium 单进程串行（用例共用同一个种子账号）。应用按生产模式起（CI 里是 `next start` 加 Worker）；断言具体文案的用例先显式设语言 Cookie——`i18n-six.e2e.spec.ts` 的 `setLanguage` 同时写 `autobom-locale` 与 `payload-lng`——因为语言是 Cookie 驱动的，不设就按中文。
+- **端到端（Playwright）**：`tests/e2e/` 下 65 个用例文件，Chromium 单进程串行（用例共用同一个种子账号）。应用按生产模式起（CI 里是 `next start` 加 Worker）；断言具体文案的用例先显式设语言 Cookie——`i18n-six.e2e.spec.ts` 的 `setLanguage` 同时写 `autobom-locale` 与 `payload-lng`——因为语言是 Cookie 驱动的，不设就按中文。
 - **英文界面走查**：`tests/helpers/englishChrome.ts` 采集可见元素的文字（含占位符、悬停提示、下拉选项），断言没有汉字、也没有没替换的 `{占位符}`；四类配置的用例（导入配置、匹配方案、转化方案、导出模板）与运维台上按追踪号查接口错误的用例用了它。选择器默认限定在 `main` 里；Payload 后台的页面没有 `main` 元素，后台上的走查传 `within: ''`、选择器自己写全。
 
 改了页面或路由之后的最小验证（哪层改了跑哪层、总是跑 `pnpm typecheck`）见[开发约定与测试](/dev/conventions)的「提交前的最小验证」。

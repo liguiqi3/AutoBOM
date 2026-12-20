@@ -11,6 +11,7 @@
     "./excel/materials": "./src/excel/materials/index.ts",
     "./excel/truth-records": "./src/excel/truth-records/index.ts",
     "./json-rules": "./src/json-rules/index.ts",
+    "./solder": "./src/solder/index.ts",
     "./shared": "./src/shared/index.ts",
     "./shared/import-spec": "./src/shared/importSpec.ts",
     "./shared/param-extract": "./src/shared/paramExtract.ts",

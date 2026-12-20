@@ -8,3 +8,5 @@ samples/bom/samples.json text eol=lf
 *.ttf binary
 # Shell 脚本只在 Linux 上跑（容器、服务器、CI）：在 Windows 上检出来也保持 LF，带 CR 的脚本拷到服务器上跑不起来
 *.sh text eol=lf
+# 查看器上游文件原样入库、按字节核对 SHA-256（vendorIbom.test.ts）：Windows 上检出也保持 LF，否则哈希对不上
+apps/web/public/vendor/** text eol=lf

@@ -435,11 +435,28 @@ export const Users: CollectionConfig = {
         if (jobs.totalDocs > 0) {
           throw new APIError(translatorOf(req)('adm.users.reason.hasJobs'), 422)
         }
+        // 建立过的焊接板同理：板子的建立人列不允许为空，删账号会被数据库挡下（报错读不懂）
+        const boards = await req.payload.count({
+          collection: 'solder-boards',
+          where: { createdBy: { equals: id } },
+          overrideAccess: true,
+        })
+        if (boards.totalDocs > 0) {
+          throw new APIError(translatorOf(req)('adm.users.reason.hasSolderBoards'), 422)
+        }
         // 个人正则规则的归属列不允许为空：删除账号前先删掉他的个人规则（逐条经钩子留审计）。
         // 规则是账号私有的配置，不属于需要保留的历史业务数据
         await req.payload.delete({
           collection: 'user-regex-rules',
           where: { owner: { equals: id } },
+          user: req.user,
+          overrideAccess: true,
+        })
+        // 焊接进度（每人在每块板上的已焊位号）同样是账号私有的工作状态：账号删了就没有意义，随账号一起删
+        await req.payload.delete({
+          collection: 'solder-progress',
+          where: { user: { equals: id } },
+          req,
           user: req.user,
           overrideAccess: true,
         })

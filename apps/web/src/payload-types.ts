@@ -73,6 +73,8 @@ export interface Config {
     'delivery-records': DeliveryRecord;
     'compare-sessions': CompareSession;
     'compare-decisions': CompareDecision;
+    'solder-boards': SolderBoard;
+    'solder-progress': SolderProgress;
     'import-jobs': ImportJob;
     'matching-runs': MatchingRun;
     'matching-candidates': MatchingCandidate;
@@ -144,6 +146,8 @@ export interface Config {
     'delivery-records': DeliveryRecordsSelect<false> | DeliveryRecordsSelect<true>;
     'compare-sessions': CompareSessionsSelect<false> | CompareSessionsSelect<true>;
     'compare-decisions': CompareDecisionsSelect<false> | CompareDecisionsSelect<true>;
+    'solder-boards': SolderBoardsSelect<false> | SolderBoardsSelect<true>;
+    'solder-progress': SolderProgressSelect<false> | SolderProgressSelect<true>;
     'import-jobs': ImportJobsSelect<false> | ImportJobsSelect<true>;
     'matching-runs': MatchingRunsSelect<false> | MatchingRunsSelect<true>;
     'matching-candidates': MatchingCandidatesSelect<false> | MatchingCandidatesSelect<true>;
@@ -379,6 +383,8 @@ export interface User {
         | 'bom.reparse'
         | 'bom.export'
         | 'bom.lifecycle'
+        | 'solder.read'
+        | 'solder.upload'
         | 'runs.rerun'
         | 'review.claim'
         | 'review.assign'
@@ -467,6 +473,8 @@ export interface Role {
     | 'bom.reparse'
     | 'bom.export'
     | 'bom.lifecycle'
+    | 'solder.read'
+    | 'solder.upload'
     | 'runs.rerun'
     | 'review.claim'
     | 'review.assign'
@@ -829,6 +837,59 @@ export interface CompareDecision {
   comment?: string | null;
   customer?: (string | null) | Customer;
   createdBy: string | User;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "solder-boards".
+ */
+export interface SolderBoard {
+  id: string;
+  title: string;
+  source: 'pick-place+bom' | 'pick-place' | 'ibom';
+  customer?: (string | null) | Customer;
+  componentCount?: number | null;
+  topCount?: number | null;
+  bottomCount?: number | null;
+  groupCount?: number | null;
+  bboxMinX: number;
+  bboxMinY: number;
+  bboxMaxX: number;
+  bboxMaxY: number;
+  pcbdataFile?: (string | null) | StoredFile;
+  inputFiles?: (string | StoredFile)[] | null;
+  formatVersion?: number | null;
+  warnings?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  createdBy: string | User;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "solder-progress".
+ */
+export interface SolderProgress {
+  id: string;
+  board: string | SolderBoard;
+  user: string | User;
+  done?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -2629,6 +2690,14 @@ export interface PayloadLockedDocument {
         value: string | CompareDecision;
       } | null)
     | ({
+        relationTo: 'solder-boards';
+        value: string | SolderBoard;
+      } | null)
+    | ({
+        relationTo: 'solder-progress';
+        value: string | SolderProgress;
+      } | null)
+    | ({
         relationTo: 'import-jobs';
         value: string | ImportJob;
       } | null)
@@ -3051,6 +3120,41 @@ export interface CompareDecisionsSelect<T extends boolean = true> {
   comment?: T;
   customer?: T;
   createdBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "solder-boards_select".
+ */
+export interface SolderBoardsSelect<T extends boolean = true> {
+  title?: T;
+  source?: T;
+  customer?: T;
+  componentCount?: T;
+  topCount?: T;
+  bottomCount?: T;
+  groupCount?: T;
+  bboxMinX?: T;
+  bboxMinY?: T;
+  bboxMaxX?: T;
+  bboxMaxY?: T;
+  pcbdataFile?: T;
+  inputFiles?: T;
+  formatVersion?: T;
+  warnings?: T;
+  createdBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "solder-progress_select".
+ */
+export interface SolderProgressSelect<T extends boolean = true> {
+  board?: T;
+  user?: T;
+  done?: T;
   updatedAt?: T;
   createdAt?: T;
 }

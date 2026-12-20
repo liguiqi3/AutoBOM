@@ -20,6 +20,7 @@ const PAGES: Array<[name: string, path: string]> = [
   ['quotations', '/quotations'],
   ['projects', '/projects'],
   ['account-security', '/account/security'],
+  ['solder', '/solder'],
 ]
 // 勾选、单选、文件、按钮这类不是打字的控件，宽度由内容定，不量
 const SKIP_TYPES: string[] = ['checkbox', 'radio', 'hidden', 'file', 'submit', 'button', 'range', 'color']

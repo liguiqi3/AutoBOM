@@ -1,0 +1,50 @@
+{
+  "drawings": [
+    {
+      "type": "polygon",
+      "filled": false,
+      "width": 0.15,
+      "polygons": [
+        [
+          [
+            0,
+            0
+          ],
+          [
+            40,
+            0
+          ],
+          [
+            40,
+            30
+          ],
+          [
+            0,
+            30
+          ]
+        ]
+      ]
+    },
+    {
+      "type": "circle",
+      "start": [
+        20,
+        15
+      ],
+      "radius": 2,
+      "width": 0.15
+    },
+    {
+      "type": "arc",
+      "start": [
+        20,
+        15
+      ],
+      "radius": 5,
+      "startangle": 0,
+      "endangle": 90,
+      "width": 0.15
+    }
+  ],
+  "warnings": []
+}

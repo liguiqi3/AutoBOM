@@ -1,3 +1,413 @@
+# [2.27.0](https://github.com/liguiqi3/AutoBOM/compare/v2.26.0...v2.27.0) (2026-12-20)
+
+
+### 缺陷修复
+
+* 板框的 polygon 图元写 filled: false——没有这个键上游按填充画，整块板被涂成黑色
+
+看走查截图看出来的一处（演示板与带 DXF 板框的板子都会这样）：板框转出来的 polygon 图元没写 filled，上游 render.js:241-247 只在 filled 存在且为 false 时描边，否则按填充画——整块板被涂成边缘色的黑色块，把焊盘也盖住了（端到端与走查里「画布画出东西」的断言只数非背景像素，看不出来）。
+板框一律写 filled: false；类型上补 filled?: boolean 与说明；夹具与单元用例的期望跟着改（outline-dxf.json、pcbdata.json 里各多一个 filled: false）。
+
+* 板上的外形与焊盘按左表显示的封装名估算——贴片文件没有封装列时取 BOM 表里的
+
+左表与查看器共用的 bom.fields 取「BOM 行的封装，缺了用贴片文件里的」；板上的外形与焊盘（buildPcbdata 的封装估算）却只看贴片文件的封装。贴片文件没有封装列时（不少 CAD 导出不带 Footprint 列），左表写着 R0603 / C0402，板上却一律画成 2 × 2 的占位框、没有焊盘，查看器的背景画布全空——端到端第一次真跑 assertViewerDrawn 时查出来的。
+- buildPcbdata：位号到 BOM 行的对照提到封装循环之前，封装名取 BOM 行的封装优先、缺了用贴片文件的（与分组、bom.fields 同一口径）
+- 解析提示与文档（文档站中英、帮助中心六份用户指南）的说法跟着改准：没有封装列时封装取 BOM 表里的，没有 BOM 时才按占位框画出并提示
+- 夹具期望 pcbdata.json 重新生成（只有 R3 一处：贴片文件写 0805、BOM 行写 0603，按 BOM 走）；补两条单元用例
+
+* 补焊接集合 19 条后台叫法的四种语言（焊接板、进度、来源、板框四缘等），并把四种语言的「没有权限」提示里点名的权限叫法改成与叫法表一致
+
+* 补焊接集合与权限叫法的日、法、德、韩四种语言
+
+BOM焊接新增的叫法（焊接板 / 焊接进度两个集合与字段的 19 条、BOM焊接两个权限点的名称与说明
+4 条）在 lib/payload/labelTranslations.ts 里只有英文，labelTranslations.test.ts 会把这些缺失
+逐条报成失败。按叫法表补齐四种语言，共 23 条。
+
+* 补焊接两个权限点名称与说明的日法德韩后台叫法（labelTranslations 守护会查出缺的）
+
+* 补上 BOM焊接的审计叫法与表格的存储键，修正内置角色用例与上游文件的换行属性
+
+- 词典六种语言补 audit.module.solder 与 audit.action.solder_board_create / solder_board_delete（写入审计时用到的模块名与动作名）
+- 焊接板列表与板子工作台的表格 storageKey 写成字符串字面量（solder.boards、solder.board.rows）；列宽拖拽守护数的表从 101 张变成 103 张（工作台 77 → 79）
+- 内置角色用例的权限清单补上焊接的两项：只读审计员有 solder.read，普通用户有 solder.read 与 solder.upload
+- .gitattributes 给 apps/web/public/vendor/** 固定 LF：查看器上游文件原样入库、按字节核对 SHA-256，Windows 上检出也要保持原样
+
+* 查看器对 pcbdata 的显示字段消毒并加 CSP，堵住上游 innerHTML 渲染用户数据的存储型 XSS
+
+上游 InteractiveHtmlBom 的 ibom.js 把 metadata 的标题 / 版本 / 公司 / 日期（populateMetadata，
+895-898 行）与 BOM 行的位号、字段值（724、748 行）原样写进 innerHTML：这些内容来自上传的
+贴装坐标、BOM 表与 ibom 网页，带 onerror 的标签会被浏览器当元素解析执行，在应用同源下拿到
+有会话 Cookie 的完整权限。模板原有的 `<` → `\u003c` 只挡 `</script>` 逃逸，挡不住 HTML 注入。
+
+修复在适配层（viewerTemplate.ts）做，上游文件一个字节不改：
+
+* 新增 sanitizePcbdataForViewer：注入 <script> 前对会进 innerHTML 的字段消毒——metadata 的
+  标题 / 版本 / 公司 / 日期与 bom.fields 的值按「显示文本」处理（HTML 转义 + 去控制字符）；
+  BOM 分组里的位号只做 HTML 转义、字符原样保留，因为位号还要回传父页面按原始位号匹配左表
+  与进度；footprints[].ref 不转义（画在 canvas 上，不解析 HTML）。引号一起转义，上游把长得
+  像 URL 的字段值拼进 `<a href="${item}">` 时属性也断不开。缺省的 metadata 字段补成空串，
+  「Rev: undefined」与字面量 undefined 一并消失；元数据里没有标题时用板子记录的标题补上，
+  页头不再被上游覆盖成空。
+* 桥接脚本回传位号前按同一套实体精确反转义（REF_DECODE_JS，只反转义我们转义的五个实体，
+  任意字符串可还原），父页面的匹配不受消毒影响。
+* 查看器路由加 Content-Security-Policy 作第二道防线：页面有内联配置 / 数据脚本、内联样式与
+  上游模板自带的事件属性，脚本与样式因此带 'unsafe-inline'；其余收最紧（default-src 'none'、
+  外链脚本只认本站、图片认 data:——上游样式的图标是 data: URI、base-uri 与 form-action 置空）。
+
+用例：viewerTemplate.test.ts 新增消毒一组——metadata 与 BOM 的值 / 位号各给带 <img onerror>、
+<script>、双引号、单引号的恶意输入，断言渲染结果里只剩文字、脚本标签数量固定、URL 值进不了
+href 属性、控制字符在显示字段里去掉、转义与反转义严格成对（任意位号还原后逐字节相等）、
+footprints 下标与 ref 原样保留（匹配不受影响）；端到端补一条 XSS 走查——上传标题与位号带
+恶意片段的板子，断言查看器 HTML 里无可执行内容、CSP 头在、iframe 里没有 img 元素、没有弹窗、
+文字原样显示（写出待真实环境跑）。
+
+* 查看器给没有位姿的多边形图元补零位姿——带板框的板子（演示板）首绘不再中断
+
+板框 DXF 转出来的 polygon 图元直接给绝对坐标、不带 pos / angle；上游 drawPolygonShape（render.js:237-238）在没有 svgpath 时直接 ctx.translate(...shape.pos)、rotate(-deg2rad(shape.angle))，缺 pos 抛出「shape.pos is not iterable」，window.onload 在 initDone = true 之前中断、画布全空——任何带板框的板子（含 seed:demo 的演示板）都会这样，是端到端「演示板的查看器也真的画出板子」第一次真跑时查出来的。
+- 查看器消毒层（viewerTemplate.ts）：edges、顶层 drawings 的 F / B、封装自带的图元里的 polygon，缺位姿的补 pos [0, 0]、angle 0；已有的不动，别的图元不动
+- 补一条反例用例（edges / drawings / 封装图元三处都补，带位姿的与 segment 原样保留），夹具核对里加上 polygon 的位姿检查
+- drawing.ts 的 polygon 注释写明：上游查看器直接读 pos / angle，由消毒层补零位姿
+
+* 查看器路由的响应真的带上 Content-Security-Policy 头
+
+此前查看器路由定义了内容安全策略常量，但响应只带了 Content-Type 与
+Cache-Control，这个头从来没有真正发出去——消毒之外的第二道防线实际
+不存在。
+
+* 政策常量 VIEWER_CSP 挪到 modules/solder/services/viewerTemplate.ts，
+  与安全边界的完整说明放在一起；查看器路由从模块入口引入，并在查看器
+  页面的响应头里带上 Content-Security-Policy。
+* 单元守护新增一组用例：政策内容逐条钉住（default-src 'none'、脚本与
+  样式只认本站加内联、base-uri / form-action / frame-ancestors 收死），
+  并钉住查看器路由必须以这个常量发头、不得在路由里再抄一份。
+
+* 官网焊接文案去掉没量过的数量说法
+
+焊接特色区块第二段的结尾原来写「在几千个位号里定位」（英 thousands of references 等），板上限
+是两万个位号，「几千」是没量过的能力描述；官网文案不写没量过的数字。六种语言的同一键一起改成
+不带数字的说法。
+
+* 焊接 pcbdata 补齐首绘要用的结构字段，自建板的画布不再空白
+
+上一笔补的 ibom_version 只挡住了元数据渲染那一处中断：上游初始化与首次绘制路径
+上还有三处对 pcbdata 结构字段的无保护读取，自建板（贴装坐标上传与演示板）的画布
+当时仍然是空白的——「初始化不再中断」那句话只对 ibom 网页来源的板子成立，说得
+过满了。上游 v2.12.0 的三处位点（vendor 文件原样未动）：
+
+  * ibom.js:916    for (var pad of mod.pads)：每个封装的 pads；
+  * render.js:345  for (var drawing of footprint.drawings)：每个封装的 drawings；
+  * render.js:413  pcbdata.drawings[layername][layer]：顶层的丝印与制造层图元，
+    两层默认渲染，F、B 四组都必须是数组。
+
+buildPcbdata 显式产出：每个封装带 drawings 空数组；pads 一律给数组（非两脚器件
+此前根本没有 pads 键）；顶层带 drawings 的四组空数组。渲染前的消毒层再统一兜
+一道：edges、edges_bbox、footprints[].pads / drawings、顶层 drawings、bom 行、
+skipped 与 bom.fields（键按分组下标补齐）对任何输入都保证存在且类型对，别人
+导出的退化网页同样照常初始化。
+
+另修：提取 ibom 网页时不再丢弃上游页面自带的 bom.fields——此前重建 bom 只留
+分组字段，按原页面列序折算「值 / 封装」时已经拿不到，板子工作台左表这两列全空。
+
+* 焊接 pcbdata 补上 ibom_version，查看器初始化不再中断
+
+上游 InteractiveHtmlBom 的 populateMetadata 最后一句用 /^v\d+\.\d+/
+从 pcbdata.ibom_version 取前缀写进页脚，而这句在 window.onload 里、
+initDone = true 之前：字段缺失或格式不合时 exec 返回 null、取下标抛
+TypeError，首次渲染不执行——自己建的每一块板，查看器都是页头有字、
+画布空白、没有交互。这个字段不在上游的 DATAFORMAT.md 里，是生成器
+写进去的（v2.12.0 的 core/ibom.py:332 写入 config.version，取值以 v
+开头），此前我们自己建的 pcbdata 没有它。
+
+* buildPcbdata 的 pcbdata 顶层带上 ibom_version（vendored 查看器对应
+  的 v2.12.0，新常量 PCBDATA_IBOM_VERSION 随导入器出口导出）。
+* 渲染前的消毒再兜一道：别人导出的网页缺这个字段或写着不带 v 的裸
+  版本号时，兜底成 v2.12.0；页面自带的合法版本串原样保留。
+* 夹具期望与用例同步：expected/pcbdata.json 补上字段，导入器用例
+  钉住 buildPcbdata 一定带字段且满足上游的正则，模板用例钉住消毒
+  兜底的正反两面与渲染产物。
+
+* 焊接板查看器页头不再显示 "Rev: undefined"
+
+buildPcbdata 只在传入版本号时才写 metadata.revision，而上游查看器的 populateMetadata
+无条件把 revision / company / date 渲染进页面，建板流程又都不传版本——每块板的页头
+因此都挂着「Rev: undefined」与两个裸的 undefined。现在 metadata 的四个字段一律给字符串，
+没有的补空串；查看器模板注入前的显示消毒（sanitizePcbdataForViewer）按同样口径兜底，
+ibom 网页来源的板子缺这些字段时也不会露出字面量。
+
+夹具期望与单元用例同步：metadata 断言改成四字段齐全，不带标题与版本的输入断言空串缺省。
+
+* 焊接查看器消毒层把退化 pcbdata 兜到元素级，坏形状不再中断页面初始化与渲染
+
+消毒层此前只兜到键级，它自己兜出来的两类坏值仍会让上游崩：
+
+- bom.fields 的非数组条目被兜成空数组，initUtils 里 parseValue(fields[id][0]) 的
+  第一句 val.replace 对 undefined 抛 TypeError，页面 onload 中断、画布空白。现在
+  非数组条目兜成两列空串、不足两列的补齐到 config.fields 的固定列序（['Value',
+  'Footprint']），空串交给 parseValue 返回 null，单元格显示为空。
+- footprints 里的 null、数字等非对象条目被原样放回，populateMetadata 读 mod.layer
+  与 mod.pads 时抛 TypeError。现在兜成占位封装（位号空串、按正面算、pads 与
+  drawings 为空数组、零尺寸 bbox），不丢弃——bom 分组的对、fields 的键与 skipped
+  都按下标引用封装，丢一个就把后面全部错位。
+- BOM 分组里的非数组组与非数组对被原样放回，渲染 BOM 行的 references.map 与
+  fields[id][field_index] 直读抛 TypeError。现在非数组的组与对剔除、剔空的组兜成
+  带占位对 ['', -1] 的组，保证每组至少一对（列头排序闭包取每组第一对）；缺下标
+  的对保留位号，其 fields 键由补键循环兜住；补键循环从只扫 both 改成扫 F、B、
+  both 三个分组（切换左右板层之后 F、B 也是被直读的分组）。
+
+单测把「乱形状输入」的期望从钉住坏输出改成逐字段断言兜底后的产物按上游读法
+读得通，并补一条元素级反例。夹具与路由源码的读取从 import.meta.url 改为
+process.cwd() 定位：jsdom 环境下 import.meta.url 不是 file: 协议，这份测试此前
+从未真正跑起来。另补上传路由漏掉的 SOLDER_MAX_FILE_BYTES 导入（超限把守分支
+引用了常量但没有导入，类型检查过不去）。
+
+* 焊接接口文档两处照实现改——pcbdata 端点没有页面调用方、customerId 不校验客户范围
+
+pcbdata 一节原来写「查看器页面每块板子取一次」，实际查看器页面由服务端
+直接读 pcbdata 内嵌进页面，界面上没有任何代码调这个端点；照实改成端点
+目前没有页面调用方、留给外部取数或以后的查看器改造。
+
+customerId 一节原来写「要在自己能建的客户范围内」，服务端建板时并不校验
+客户范围（界面下拉才按账号范围与启用状态过滤）；照实改成接口不另行校验。
+这条与 BOM 上传的既有口径一致，作为已知缺口记给发版说明。
+
+* 焊接接口文档示例的分组数改为 35，并补演示板规格的单元用例锚定数字
+
+接口文档详情示例里的 stats 写了 groups: 36，与演示板的真实数据对不上：
+分组按「值 + 封装」，底面 C0402 的 100nF 与顶面同键合并成一组，静态
+重算是 35。中英两页各改一个数字；同一句「统计与包围盒取的是演示板的
+真实数值」随之完整成立。
+
+演示板规格（demoBoardSpec，纯函数）此前没有用例锚定这些数字，补一条
+单元用例把 73 个位号、顶面 65、底面 8、35 组与虚构板名固定下来，族表
+再改时用例会先红。
+
+* 焊接解析警告的行号写明口径，两种格式不再共用一句「第 N 行」
+
+CSV / TXT 的警告行号是表头后的第几个数据行，XLSX 是工作表里的真实行号，同一句
+「第 N 行」带着两种含义。现在警告文案按格式写明：文本格式是「表头后第 N 行」，
+工作簿是「工作表第 N 行」，行号数值不变——Excel 里能按行号直接找到那一行，文本
+文件里也知道数的是表头后的第几个数据行。行号口径的说明挪进 TextTableRow 的注释。
+
+夹具期望里带行号的三句警告同步（CSV 两条、XLSX 一条）。
+
+* 焊接模块的浏览器入口不再带出查看器模板，生产构建通过
+
+浏览器入口 client.ts 里有一行把查看器模板（服务端拼 HTML 的那部分）再导出，而模板从导入器包的入口引常量；
+客户端组件引用 client.ts 时整包（连同读文件、解析工作簿的模块）被拉进浏览器包，生产构建报找不到 fs 与 fs/promises。
+类型检查、lint、verify:fixtures 与文档站构建都过，只有生产构建看得出来。去掉这一行再导出，模板只经 index.ts 导出；
+它要的常量改从导入器包的焊接子路径引。守护见下一笔。
+
+* 焊接权限数据迁移的 down 去掉 IN 的整体枚举强转——PostgreSQL 报 cannot cast type boolean to enum
+
+迁移 20261222_010100_solder_roles_data 的 down 写成 `WHERE p."value" IN ('solder.read', 'solder.upload')::enum_roles_permissions`：IN 的结果是 boolean，整体强转成枚举类型，PostgreSQL 报「cannot cast type boolean to enum_roles_permissions」，migrate:down 一执行就失败（up 照常）。去掉整体强转之后，两个文本字面量按列的类型解析成枚举。
+迁移演练（开发库的一次性副本上，与上一版的三条迁移一起 up → down → up）修掉之后全部核对项通过、两次 up 的结构逐行相同。这段 down 是这一轮合入的迁移文件里就有的，此前没有真的执行过一次 down。
+
+* 焊接上传的两句超限文案都从把守常量算出
+
+单文件的 10 MB 上限在路由文案与 limits.ts 各写了一份，改常量文案会落后：超限提示改成
+由 oversizeLimitMessage 从 SOLDER_MAX_FILE_BYTES 算 MB 数，路由不再写死「10 MB」。
+位号上限的提示同理由 refsLimitMessage 从 SOLDER_MAX_REFS 算个数——接口报错按中文原文
+精确匹配登记，文案产出保持逐字不变，守护用例钉住两句话。
+
+limits.ts 的注释同步如实：贴装坐标几千行的解析与建 pcbdata 毫秒级是量过的，超大 ibom
+网页（接近 10 MB、几十万个值）同步解析的耗时与内存没有量过，是推断——发版说明按推断
+写，不写成量过的结论。
+
+* 焊接上传的文件选择范围与解析器支持面对齐
+
+上传表单的 accept 与解析器各自为政：贴装坐标漏了 .xlsx / .xlsm（解析器明确支持，
+夹具与用例里都有 XLSX 一路，但界面选不了，XLSX 贴装坐标从页面传不上去）；BOM 一侧
+带着不支持的 .xls（选了只会得到「认 .csv / .txt / .xlsx / .xlsm」的 422），又漏了
+支持的 .txt 与 .xlsm。
+
+两处 accept 都改成与解析器逐一对照的 .csv / .txt / .xlsx / .xlsm；解析侧「不支持的
+扩展名」两句报错原文、六种语言的上传提示、接口报错的英文与日法德韩译文跟着改成
+同一份扩展名清单。端到端里把 accept 属性当选择器的那一处改用文件输入自带的 testid，
+accept 以后再调，选择器不用跟着改。
+
+* 后台叫法表去掉两个焊接权限点的重复条目
+
+模块路与文档路各自给「Solder view: upload & delete」「Solder view: view」补过同文案的
+四种语言，摘入时两次插入都落了地，同一对象字面量出现两个同名键，typecheck 报
+TS1117。删掉后插入的一份（两份逐字相同），typecheck 与叫法守护恢复全绿。
+
+* 建立过焊接板的账号不再删得掉（原因点名焊接板），只有进度的账号删除时进度跟着清
+
+焊接板的建立人列不允许为空，此前删除这样的账号会被数据库挡下、报错读不懂；现在账号的删除钩子先拦下来，回「该用户建立过焊接板……请改用禁用」（六种语言）。
+焊接进度是账号私有的工作状态：没有板子的账号删除时，他名下的进度一起删掉。
+
+* 两套 SDK 的物料用量方法按 _request 的签名拼查询串，返回值并回顶层的 items 与 pagination
+
+Python 的 get_material_usage 给 _request 传了不存在的 params 形参，一调用就在
+运行时抛 TypeError；改成与同文件里其它带查询参数的方法一致的做法：可选的分页
+参数经 urllib.parse.urlencode 拼进路径，没传就不带问号。
+
+两套 SDK 的返回值此前都只取统一响应包里的 data，而服务端把使用日志（items）
+与分页（pagination）放在响应包的顶层、不在 data 里，调用方永远拿不到使用日志，
+与注释承诺的返回形状不符。改为摊平成并列字段一起回：使用汇总的字段、items 与
+pagination 在同一层。两处注释按返回值的实际形状改写。
+
+离线用例两侧各 37 条全部通过（修复前 Node 36 通过 1 条失败、Python 1 条报错），
+SDK README「运行测试」一节的条数从 36 改成 37。
+
+* 删焊接板时进度清理不再只删前 1000 行
+
+删除板子名下的焊接进度原来按一页 limit 1000 取完就删：一块板超过 1000 个账号写过进度时，
+剩下的行漏删，板子删掉后留下指不到板子的进度。改成删到查不到为止；一行是一个账号对一块
+板子，现实规模碰不到一页上限，这里只是把口径补严。
+
+* 十五处开放接口路由把限流头放进 jsonError 的参数对象，413 / 422 不再丢限流头
+
+jsonError 的第五个参数是响应头与额外顶层字段的对象（{ headers, extra }），此前
+15 处路由把 Record<string, string> 的限流头记录本身当成第五个参数传——11 处传
+headers 变量、4 处直接写 rateLimitHeaders(...)——TypeScript 因索引签名对可选属
+性形状兼容而不报错，运行时却取不到 init.headers，413 与 422 的失败响应丢掉
+x-ratelimit-* 限流头，调用方读不到配额与重试信息。逐处改为 { headers }。
+
+位置：api/v1/boms/import（9 处）、api/v1/boms（1 处）、api/v1/boms/[id]（2 处）、
+api/v1/jobs/[id]（1 处）、api/v1/jobs/[id]/retry-auto-sync（1 处）、
+api/v1/materials/[id]/usage（1 处）。
+
+路由守护 routeCalls.test.ts 加一条：route.ts 里 jsonError(...) 的第五个实参必须
+是响应头对象字面量，报出文件与行号。守护在改动前的代码上把 15 处全数报出、
+改动后 0 处。这六个路由的行为覆盖在需要数据库的集成用例里（openApiContract、
+headlessAndIntegrations、integrationResilience、apiUsage 等），本次未执行；
+已跑：路由守护 3 条、http.test.ts 22 条、routeDocs.test.ts 4 条，全部通过。
+
+* 贴装坐标没有封装列也能建板；文件名是 .txt 而内容逗号分隔的按 CSV 再读一遍
+
+- 位号与 X、Y 列才是必需的：没有封装列时整份文件的封装按空处理，板子上按占位框画出并提示一次（带了 BOM 表时以 BOM 表里的封装为准）；有封装列而某一格为空的行照旧按没放的器件跳过。此前这种文件过得了表头探测，建板时却报「贴装坐标里没有读到任何位号」
+- `.txt` 按空白分列找不到表头、内容里有逗号时，按 CSV 再读一遍；制表符文件里的逗号不受影响
+- 文档站（中英）与帮助中心六份用户指南的「贴装坐标」一格同步
+
+* 同一内容的焊接板不再重复建板，409 点名已有的板子
+
+同一份文件重复上传时，原来每次都原样解析并新建一块板，同一份文件哈希产生了重复的
+业务数据。现在建板前按原始文件的内容 sha256 查一次：本账号名下已有引用同一组文件
+（哈希集合完全相同，与文件名、上传日期无关）的板子就不再建新板，回 409 并在文案里
+点名已有的板子。只查自己名下的板子——别人的板子看不看得见是数据范围的事，不能凭
+一次上传去探别人的内容。查重放在碰对象存储之前，拒绝时不留下没人引用的文件库记录。
+同一组文件多传一份板框、或内容改了任何一字，都算新板；同一份内容在板子里被引用两次
+时（文件库按内容去重，指针会重复）先去重再比个数。
+
+409 的文案登记接口报错的英文与日法德韩译文。集成用例补正反两面：换名重传回 409 并
+点名板子、内容改了算新板、多带板框算新板、别人传同一组内容照常建板。
+
+* 无封装列的解析提示换一种说法——只传了表头的 BOM 用例里「不含 BOM 里没有」的断言不再被它碰瓷
+
+没有封装列时解析提示里写「没有 BOM 或 BOM 里没有这一位号时按空处理」，与「坐标里有、BOM 里没有的位号」那条逐位号的提示共用「BOM 里没有」几个字；只传了表头的 BOM 的集成用例按这句断言「不逐个位号报 BOM 里没有」因此变红。改成「BOM 表里找不到这一位号」。
+
+* 演示板圆角板框的左边线循环方向写反，生成演示板时死循环
+
+- 圆角板框从左下角绕一圈时最后一段（左边线）写成 `y -= 5`，循环条件 `y <= bottom - r` 永远成立，往点数组里一直推直到堆耗尽；改成 `y += 5` 把多边形闭合
+- 后果是 `demoBoardSpec()` 调用即耗尽内存：演示板规格的单元用例（3 条）跑成堆溢出、演示库 `seed:demo` 建演示板的路径同样会挂
+- 改后 `src/modules/solder` 的 4 个单元用例文件 43 条全过
+
+* 只传了表头的焊接 BOM 按没有 BOM 处理
+
+BOM 文件解析出零行（只有表头、或数据行里没有可用位号）时，空数组照样按「给了 BOM」
+走分组：全部位号逐个报「BOM 里没有」，来源还记成「贴装坐标 + BOM 表」——读得懂但
+误导。现在 BOM 解析出零行就按没有 BOM 处理：不逐位号报警告，来源记「贴装坐标」，
+另给一句「BOM 表里没有读到数据行」的总说明；BOM 文件本身仍保留在这块板子的原始
+文件里，可追溯。
+
+集成用例补正反两面：表头 BOM 的板来源是「贴装坐标」且没有逐位号的警告；有数据行的
+BOM 来源仍是「贴装坐标 + BOM 表」。
+
+* Altium 导出说明的坐标列名照对话框写法去掉空格（Center-X / Center-Y）
+
+Pick and Place Setup 对话框里的列名是 Center-X 与 Center-Y（官方文档页
+写作 Center X、Center Y）；文档站与帮助中心把列名写成了「Center -X /
+Center -Y」，照对话框的写法把空格去掉。文档站用户指南一页（中英）与
+帮助中心六份指南的导出步骤一起改。
+
+* lint 忽略原样入库的 InteractiveHtmlBom vendor 目录
+
+vendor/ibom-v2.12.0 是上游原样入库的第三方代码（含随行组件），逐文件 SHA-256 由
+vendorIbom.test.ts 钉住，不能为过 lint 改文件本身；它的 4 个错误（this 别名、数组
+构造器写法）与大部分警告都是上游写法。按 public/docs 的同款做法把 public/vendor
+加进 eslint 的 ignores。
+
+
+
+### 新功能
+
+* 官网加「BOM焊接」特色区块——features 清单、首页能力区一张通栏卡与产品页三段介绍，文案六种语言进词典
+
+* 焊接解析接入真实解析器，按其语义修正上传与视图
+
+- 适配层（modules/solder/services/parse.ts）对到真实解析器的签名：probe 参数序与 reason、解析异步、
+  ibom 网页取字符串；错误用解析侧的原文回（接口报错登记了英与四种语言），不自己猜原因
+- 归一化：给 pcbdata 补固定列序的 bom.fields（['Value', 'Footprint']）——左表与查看器都按位号取值与封装；
+  ibom 网页按原页面 config.fields 折算
+- 上传与板子页按新语义：无板框只填 edges_bbox、认不出的封装计数进导入提示、BOM 独有位号
+  （bom.skippedRefs）在左表单独一行并说明「坐标文件里没有这只元件的位置」（无勾选框、不给查看器发高亮）、
+  解析提示收成折叠的「导入时的提示」块、进度行定位抽成 progressWhere（board + user 都要命中）
+- 演示板改用真实 buildPcbdata（polygon 圆角板框、SolderBomRow 新形状），统计含 fallbackBbox
+- 权限点类型补进 User 的 permissions；包 exports 的重复键清掉；NOTICE 由 vendor 脚本重新生成
+
+* BOM焊接的 pcbdata 生成与 ibom 网页提取
+
+- pcbdata：buildPcbdata 按 InteractiveHtmlBom 的 DATAFORMAT 生成
+  edges_bbox / edges / footprints / bom / metadata。Y 翻转以板框包围盒
+  为界（y' = miny + maxy − y），把 AD 的 Y 向上翻成 ibom 的 Y 向下；
+  旋转角原样填进 pads[].angle 与 bbox.angle（镜像翻转与渲染器的
+  取负旋转相抵），焊盘偏移方向按翻转后的几何算（局部 +x → (cosθ, −sinθ)）；
+  圆弧翻转后起止角互换取负并归一到 [0, 360)。占位框从封装名认尺寸码
+  （英制 0402/0603/0805/1206/1210/2010/2512、SOT-23、SOD-123），
+  两脚器件给两个 smd 矩形焊盘，认不出给 2 × 2 兜底框；BOM 按
+  值 + 封装分组出 both / F / B，BOM 独有的位号记在 skippedRefs（契约
+  之外的补充字段），坐标独有的位号自成一组并警告。stats 在契约五项
+  之外补 fallbackBbox。PCBDATA_FORMAT_VERSION = 1
+- ibomPage：extractIbomPage 从 InteractiveHtmlBom 生成的网页里取
+  var pcbdata / var config，自写安全的对象字面量解析器（只认对象、
+  数组、字符串、数字与 true/false/null；函数调用、变量引用、
+  __proto__ / constructor / prototype 键一律整体返回 null，不碰
+  eval）；结果按 PCBDATA_FORMAT_VERSION 补缺省字段，footprints 下标
+  与 bom id 的对应原样保留；LZString 压缩页不支持提取（返回 null）
+- 包入口与 exports 登记子模块 ./solder
+
+* BOM焊接的解析器——贴片坐标、焊接 BOM 与板框 DXF
+
+packages/importers/src/solder/ 新增三个纯函数解析器与共享底座：
+
+- textTable：编码探测（UTF-8 BOM / 严格 UTF-8 / GBK / UTF-16）、CSV 与
+  空白分隔表格、表头同义名匹配（归一化去空白与括号单位）、位号拆分与
+  范围展开（前缀相同、跨度不超过 200）
+- pickAndPlace：认 AD 导出的 CSV / TXT（## 注释头）/ XLSX，位号、封装、
+  中心 X/Y、层（T / Top / TopLayer / 顶层 → top，B / Bottom / 底层 →
+  bottom）、旋转、注释列；单位按文件头 Units / 单位声明（mm / mil /
+  inch），坐标一律换算成 mm；一格多位号拆成多行，重复位号保留第一条并
+  警告，缺位号 / 封装 / 坐标的行跳过并警告；Y 方向保持 AD 原样（Y 向上）
+- solderBom：XLSX / CSV / TXT 的位号（范围写法展开）、值、封装、数量
+  （没有就按位号数），其余列进 extra；同一位号只归第一行
+- outlineDxf：手写组码 / 值成对的最小 DXF 读取器，认 LINE / CIRCLE /
+  ARC / LWPOLYLINE / POLYLINE(VERTEX, 闭合标志 70) / ELLIPSE（近似成
+  多段线并警告），单位按 $INSUNITS（1 = inch、4 = mm、0 或缺省按 mm）
+  换算成 mm，输出 InteractiveHtmlBom 的 drawing struct
+- 报错照导入器包的 inputError 结构（status 422，原因写给调用方看）
+
+坐标系说明：DXF 与贴片坐标都在 AD 坐标系（Y 向上为正）；翻成
+InteractiveHtmlBom 的 Y 向下在 buildPcbdata 里做。
+
+* BOM焊接的模块、集合与服务——焊接板、进度、解析适配、查看器模板与演示板生成器
+
+- 集合 solder-boards（pcbdata 不进库，只留指针与统计）与 solder-progress（一行一人一块板，整行更新）
+- 权限点 solder.read / solder.upload：不复用 bom.*，内置角色照 bom.read / bom.import 的口径给
+- 服务：解析适配（唯一的导入器包调用点）、建板/列表/详情/删除、进度合并、查看器 HTML 模板（JSON 注入转义）、
+  演示板规格
+- 手写迁移两条（表结构 + 内置角色的权限数据）；payload-types 手写两个集合类型
+- 导入器包的贴装坐标 / 焊接 BOM / 板框 DXF / ibom 网页解析随后单独提交，本提交先接好调用面
+
+* BOM焊接的页面与查看器——列表与上传、板子工作台、上游 ibom v2.12.0 入库
+
+- /solder：列表（打开与删除带确认）与上传表单（贴装坐标必传，BOM、板框可选，或直接传 ibom 网页）
+- /solder/[id]：左边 BOM 行（搜索、面与已焊筛选、勾进度立即保存失败回滚、↑↓ 与空格），右边同源 iframe 查看器
+- 行 → 板高亮、板 → 行反选，主题经 iframe 地址带到查看器
+- 上游 InteractiveHtmlBom v2.12.0 原样入库（public/vendor/ibom-v2.12.0/），带 LICENSE 与 NOTICE（SHA-256）；
+  vendor:ibom 脚本按标签重取并核对哈希，守护用例核对入库文件与 NOTICE 一致
+- 词典 solder.* 六语、接口报错英与四语、wiredText 清单、侧栏一行、全局样式（≤1200px 上下堆叠）
+
 # [2.26.0](https://github.com/liguiqi3/AutoBOM/compare/v2.25.0...v2.26.0) (2026-12-20)
 
 

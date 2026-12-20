@@ -44,15 +44,15 @@ flowchart TB
 
 业务代码按域组织在 `apps/web/src/modules/<域>/`，每个模块三件套：
 
-- `collections/`：Payload 集合配置（字段、访问控制、钩子）。全仓库共 64 个业务集合加 1 个全局配置 `system-settings`，全部定义在各模块里（其中 5 个 `staging-*` 暂存集合由 `StagingRecords.ts` 的工厂函数生成），`src/payload.config.ts` 只做汇总。
+- `collections/`：Payload 集合配置（字段、访问控制、钩子）。全仓库共 66 个业务集合加 1 个全局配置 `system-settings`，全部定义在各模块里（其中 5 个 `staging-*` 暂存集合由 `StagingRecords.ts` 的工厂函数生成），`src/payload.config.ts` 只做汇总。
 - `services/`：领域逻辑。路由与 Worker 只做编排，业务规则都在这里。
-- `index.ts`：对外的唯一入口（服务端用，带着集合配置）；有浏览器也要用的类型与纯函数的模块另有 `client.ts`（12 个模块里有 8 个）。客户端组件引用 `index.ts` 会把 Payload 拉进浏览器包，所以守护强制客户端只能引 `client.ts`。
+- `index.ts`：对外的唯一入口（服务端用，带着集合配置）；有浏览器也要用的类型与纯函数的模块另有 `client.ts`（14 个模块里有 10 个）。客户端组件引用 `index.ts` 会把 Payload 拉进浏览器包，所以守护强制客户端只能引 `client.ts`。
 
 依赖规则由架构守护用例 `src/lib/architecture.test.ts` 强制执行（`pnpm verify:fixtures` 与 CI 都会跑），没有豁免：
 
 - lib（平台层）不得引用业务模块；`packages/core` 不得引用框架与应用。
 - 引用别的业务模块只能走它的 `index.ts` / `client.ts`，不得深入内部；入口缺什么导出就在入口上补。
-- 客户端组件只能引用 `client.ts`。
+- 客户端组件只能引用 `client.ts`；`client.ts` 只导出纯函数与类型，从它出发在仓库里走得到的每个文件都不许引入 Node 内建模块、Payload、数据库、队列、对象存储与只在 Node 里跑的包（一行再导出就会让生产构建报「找不到模块」）。
 - 业务模块与平台层不得在顶层静态引入 `payload.config`（配置会引入每一个模块，顶层引入形成初始化环；要 Payload 实例用 `lib/payload.ts` 的 `getPayloadClient`）。
 - 模块入口之间不得成环；守护还会按七种顺序把各模块入口与配置真的求值一遍。
 - **`platform` 与 `notify` 是叶子模块**，不引用任何业务模块：audit、媒体、站内通知被所有模块引用，通知的内容由调用方给，它们一旦反向引用很快成环。
@@ -74,8 +74,9 @@ flowchart TB
 | `processingFee` | 加工费规则库：版本（草稿 / 现行 / 归档，发布后不可改）、可制造性检查项、加工费用代码的登记与人工映射、按 BOM 的 DFM 评审、seed:demo 的生成库 | `processing-fee-lists`、`processing-fee-code-maps` | `feeModel`（纯函数）、`library`（连库服务）、`sqlClient`（命令行导入与物料侧的 SQL 接缝） | `/processing-fees` | quotation（取现行库与映射）、页面与路由 |
 | `review` | 复核队列、行结论、四眼审批、行评论、沿用 | `bom-row-reviews`、`bom-row-comments` | `decisions`、`queue`、`approval`、`carryOver`、`reminders`、`lock`、`workbenchQuery` | `/review`、`/review/[bomId]`；`api/review`、`api/bom-rows`、`api/bom-row-comments` | conversion（沿用、重试、回滚）、Worker |
 | `rules` | 规则版本、分类/封装规则、正则算子、客户真值表、个人规则、发布前仿真的留档与发布门槛 | `rule-versions`、`classification-rules`、`package-rules`、`regex-patterns`、`user-regex-rules`、`truth-records`、`rule-simulations`、`rule-simulation-rows` | `versions/*`、`regex/*`（安全与性能限制）、`truth/*`、`simulations/*`（发起、执行、规则指纹、门槛判定）、`effectiveness`、`ruleLock` | 后台规则分组页面（规则版本、仿真记录、仿真逐行差异）、工作台 `/my-rules`；`api/rule-versions`、`api/rule-simulations`、`api/rules`、`api/user-regex-rules` | conversion（回滚删草稿）、matching（基准） |
+| `solder` | 焊接板与焊接进度（BOM焊接）：贴装坐标、BOM 表、板框 DXF 或 ibom 导出网页拼成可交互的焊接辅助视图；解析在请求内同步做，不进队列 | `solder-boards`、`solder-progress` | `boards`、`progress`、`rows`、`parse`（导入器包的适配）、`viewerTemplate`、`demoBoard` | `/solder`、`/solder/[id]`；`api/solder`（4 个路由文件）、`/solder/[id]/viewer` | 无（只被页面、路由与 seed:demo 的演示板使用） |
 
-模块之间的引用方向（都经对方入口；2026-12-09 按 `src/modules` 里实际的 import 统计，2026-12-19 随加工费模块更新）：`integrations → bom、conversion、matching、notify、platform`；`conversion → bom、identity、matching、platform、quotation、review、rules`；`rules → matching、platform`；`bom → matching、platform`；`materials → notify、platform`；`review → notify、platform`；`quotation → platform、processingFee`（计价取现行规则库与人工映射）；`customers`、`identity`、`matching`、`processingFee` 只引 `platform`。没有被别的模块引用的是 `customers`、`integrations`、`materials`——它们只被页面、路由与 Worker 使用。
+模块之间的引用方向（都经对方入口；2026-12-09 按 `src/modules` 里实际的 import 统计，2026-12-19 随加工费模块更新）：`integrations → bom、conversion、matching、notify、platform`；`conversion → bom、identity、matching、platform、quotation、review、rules`；`rules → matching、platform`；`bom → matching、platform`；`materials → notify、platform`；`review → notify、platform`；`quotation → platform、processingFee`（计价取现行规则库与人工映射）；`customers`、`identity`、`matching`、`processingFee`、`solder` 只引 `platform`。没有被别的模块引用的是 `customers`、`integrations`、`materials`、`solder`——它们只被页面、路由与 Worker 使用（`solder` 还被 seed:demo 的演示板脚本使用）。
 
 ## 平台层 lib 的分工 {#lib}
 
@@ -107,7 +108,7 @@ flowchart TB
 
 ## 三层接口 {#api-tiers}
 
-`src/app` 下共 162 个路由处理文件（`route.ts`），分三层：
+`src/app` 下共 167 个路由处理文件（`route.ts`），分三层：
 
 | 层 | 数量 | 鉴权 | 说明 |
 | --- | --- | --- | --- |
@@ -148,7 +149,7 @@ flowchart TB
 
 ## 权限点、角色与数据范围 {#permissions}
 
-权限模型是「权限点 + 角色 + 数据范围」，全集只在一处定义：`src/lib/access/permissions.ts` 的 `permissionCatalog`，共 **40 个权限点**。判断入口只有 `lib/access/policy.ts`：集合 access、路由、页面、后台组件都调它。
+权限模型是「权限点 + 角色 + 数据范围」，全集只在一处定义：`src/lib/access/permissions.ts` 的 `permissionCatalog`，共 **42 个权限点**。判断入口只有 `lib/access/policy.ts`：集合 access、路由、页面、后台组件都调它。
 
 按后台角色表单的分组列全（`permissionGroups`）：
 
@@ -228,10 +229,16 @@ Worker 进程里还有几个不走队列的定时循环：任务外箱中继（�
 - **文件库 `stored-files` 是对象与业务数据之间的唯一登记**：每个写进存储的对象登记一条记录（`storageKey` 唯一，同一天内容与文件名相同的导出会复用同一条），别的业务记录只引用文件库、不直接认对象；`/api/health` 里探测的就是这个桶。删记录的地方要先确认没有别人还在引用。
 - 数据维护的存储对账、孤儿对象回收与保留期清理跑在 Worker 上，四道回收保险见[队列与 Worker](/dev/queues)。
 
+## BOM焊接的文件与查看器 {#solder}
+
+`solder` 模块不进队列：贴装坐标、BOM 表、板框 DXF 与 ibom 网页的解析在 `POST /api/solder/boards` 的请求里同步做完，建板成功就跳到板子页；队列与 Worker 一概不动，超大板子真出现时再改成任务。对象存储里多了两类文件，都照常在文件库登记：上传的原始文件（`sourceType: 'bom'`）与生成的 pcbdata JSON（`sourceType: 'export'`）；`solder-boards` 记录里只存指针与统计，列表与详情接口不回 pcbdata 本体，原始文件与板子数据在删板后保留（由存储对账与孤儿回收处理）。
+
+板子视图是上游 InteractiveHtmlBom 的查看器：`apps/web/public/vendor/ibom-v2.12.0/` 下的文件取自 openscopeproject/InteractiveHtmlBom 的 `v2.12.0` 标签、一个字节未改（来历、逐文件 SHA-256 与随包的 split.js / lz-string / pep.js 许可见目录里的 `NOTICE.md`，查看器本身 MIT）。取回用 `pnpm --dir apps/web vendor:ibom`，加 `--check` 只核对已有文件与 NOTICE 一致（持续集成与本地的守护用例 `src/lib/vendorIbom.test.ts` 用同一份哈希表核对）。页面本身永远是 `modules/solder/services/viewerTemplate.ts` 的模板：注入点经 JSON 转义（`<` → `\u003c`，同时处理 U+2028/2029），用户上传的 ibom 网页只取数据、不原样回给浏览器；上游文件一个字节不改，我们的样式与桥接脚本都是模板里的静态字符串。
+
 ## 配置与启动 {#config}
 
 - **必填项只有两个**：`PAYLOAD_SECRET` 与 `DATABASE_URL`（`lib/env.ts` 的 `assertRequiredEnv`，`payload.config.ts` 在构建配置时调用）——缺失时启动直接失败，不带空配置静默运行。可选项缺失与可疑值走降级告警：`REDIS_URL`（队列不可用）、`S3_ENDPOINT`（退本地存储）、`PAYLOAD_SECRET` 少于 16 位、生产环境没配 `PAYLOAD_SERVER_URL`、生产环境邮件/短信提供方还是 mock、用量时区不合法（回退 UTC）。全部变量见[配置项](/dev/configuration)。
-- 表结构只经迁移创建与升级（59 条迁移，`pnpm migrate`）；按配置推送结构只在 `PAYLOAD_DB_PUSH=true` 且库名以 `_push` 结尾时生效。数据库要事先建好：Payload 默认的「连不上就自己建空库」被关掉了，库名写错时启动直接失败。
+- 表结构只经迁移创建与升级（61 条迁移，`pnpm migrate`）；按配置推送结构只在 `PAYLOAD_DB_PUSH=true` 且库名以 `_push` 结尾时生效。数据库要事先建好：Payload 默认的「连不上就自己建空库」被关掉了，库名写错时启动直接失败。
 - 邮件、短信、IM 群机器人与验证码的提供方在 `apps/web/config/messaging.json` 里选，仓库默认全部 mock（消息记进程内发件箱，不联网）；口令与密钥只放环境变量。
 - **`payload.config` 懒加载**（`lib/payload.ts`）：配置引用全部模块的集合，任何模块或平台文件在顶层引入它都会形成「模块 → 配置 → 模块」的初始化环；`getPayloadClient` 在第一次真正用到 Payload 时才 `import()` 配置并缓存，此后所有模块都已加载完。
 - Web 进程启动时 `src/instrumentation.ts` 只挂 HTTP 指标采集（动态引入，不拖进 Payload 与 BullMQ）。
@@ -254,7 +261,7 @@ Worker 进程里还有几个不走队列的定时循环：任务外箱中继（�
 ## 相关页面 {#see-also}
 
 - [系统架构](/dev/architecture)：全局分层、运行拓扑与端到端主流程
-- [数据模型](/dev/data-model)：64 个业务集合按域分组、实体关系与状态机
+- [数据模型](/dev/data-model)：66 个业务集合按域分组、实体关系与状态机
 - [导入流水线](/dev/import-pipeline)与[导入文件的格式](/dev/import-formats)：解析与暂存的细节
 - [匹配引擎](/dev/matching-engine)：匹配策略管线
 - [队列与 Worker](/dev/queues)：每条任务的幂等、重试与外箱

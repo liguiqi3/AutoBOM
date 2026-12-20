@@ -676,6 +676,70 @@ export const userGuideEn: HelpPart = {
             },
           ],
         },
+        {
+          id: 'ug-solder',
+          title: '2.12 Solder view',
+          blocks: [
+            {
+              type: 'para',
+              text: 'Solder view is an aid for the soldering stage; the entry sits in the Workbench group of the sidebar under "Solder view". Upload the pick-and-place files of one board, optionally with a BOM table and a board-outline DXF, or an InteractiveHtmlBom export page instead, and the components are placed on an interactive board drawing — the left table lists the BOM rows grouped by value and footprint, the right side is a zoomable, flippable board view, and you tick off one row after another, with progress kept per person. Viewing takes the "Solder view: view" permission.',
+            },
+            {
+              type: 'steps',
+              items: [
+                'In the "Upload a new solder board" form, fill in the title (optional; it defaults to the board name in the files or page) and the customer (optional).',
+                'Pick the pick-and-place files (several at once is fine, for example one per side); add the BOM table and the board-outline DXF if you have them. Without pick-and-place files you can instead select a single InteractiveHtmlBom export page.',
+                'Click "Create board": parsing runs synchronously inside the request (no queue), and on success you land on the board page right away. Unrecognised formats, files over the size or reference limit and empty ones show their reason in the form.',
+                '"My solder boards" below lists boards newest first (components, top, bottom, source, customer), 20 per page; the title opens the board workbench.',
+              ],
+            },
+            {
+              type: 'table',
+              head: ['Input', 'Required', 'Formats', 'Notes'],
+              rows: [
+                ['Pick and place', 'Required (or the ibom page)', '.txt / .csv / .xlsx / .xlsm', 'Altium Designer pick-and-place text. The header may name the reference column Designator / RefDes and the coordinate columns Mid X / Center-X / X; the file header should carry a Units declaration, and the layer column (T, TopLayer, BottomLayer and so on) decides the side. Rows without a layer count as top side, with a note; a file without a footprint column still works (footprints come from the BOM sheet; without a BOM, parts are drawn as placeholder boxes and one note says so); a .txt file is split on whitespace, and comma-separated content is read as CSV'],
+                ['BOM table', 'Optional', '.csv / .txt / .xlsx / .xlsm', 'Adds value, footprint and notes to each reference. A Designator column is required; several references in one cell and ranges like R1-R5 are both read; without a quantity column the count is the number of references'],
+                ['Board outline DXF', 'Optional', '.dxf', 'The board shape, ASCII text format only; units follow $INSUNITS in the file. Without an outline, a rectangle around the components, 3 mm out from their centres, is used'],
+                ['ibom export page', 'Optional (replaces the three inputs above)', '.html', 'A page exported with InteractiveHtmlBom by someone else: only the board data inside it is taken, and the page itself is always rendered by this site. Exports saved with compression cannot be read and are rejected'],
+              ],
+            },
+            {
+              type: 'para',
+              text: 'Exporting from Altium Designer (the steps were checked against Altium\'s official documentation): open the PCB and run File » Assembly Outputs » Generates pick and place files; in the Pick and Place Setup dialog set Units to Metric, tick CSV and/or Text under Formats and enable the Center-X and Center-Y columns. Do not tick Y-Flip Bottom Side Components (the option that negates the Y values of bottom-side components) — the platform reads top and bottom in one coordinate direction, and with the option on, bottom-side components come out mirrored vertically in the board view. For the BOM run Reports » Bill of Materials and export through Export Options as MS-Excel or CSV, keeping the Designator column in the output.',
+            },
+            {
+              type: 'list',
+              items: [
+                'Left table: the columns are Done (checkbox), Value, Footprint, References, Qty and Side. The toolbar has the search box ("Search value, footprint or reference", case-insensitive), the side filter (All sides / Top / Bottom), the soldered filter (All / To solder / Soldered) and the progress (soldered of total references).',
+                'Keyboard: ↑ ↓ move the current row (after filtering, only between the rows still visible); Space marks the whole current row as soldered or clears it. When focus sits in a text box, a button or a checkbox, Space is not intercepted.',
+                'Locating each other: clicking a row — or walking into one with the keyboard — highlights that group on the board (components on the other side too, visible by their outline when the board hides them); clicking a component on the board selects the matching row and scrolls it into view.',
+                'The "Board view" on the right is the InteractiveHtmlBom viewer embedded in this site\'s own page: switch between front / both / back (F / FB / B), and the settings menu holds dark mode, silkscreen, pad visibility and saving an image; the theme follows the light/dark switch in the page header. The view is generated from the placements: approximations of component bodies and pads (pads only for two-pin parts whose size code is recognised), not the full graphics read from a PCB design file.',
+                'Import notes: findings from parsing (missing unit declaration, missing layer column, duplicated references, footprints without a recognisable size code and so on) are collapsed into the "Import notes" list at the top of the page.',
+                'References only in the BOM: references present in the BOM but missing from the placements are listed on their own last row (without a checkbox); they cannot enter the board view.',
+              ],
+            },
+            {
+              type: 'note',
+              text: 'Progress is one record per person and per board: a tick or an un-tick saves the whole list immediately, and a failed save reverts the change and says so. Reading and writing your own progress only needs the "Solder view: view" permission.',
+            },
+            {
+              type: 'table',
+              head: ['Permission point', 'What it allows', 'Built-in roles holding it'],
+              rows: [
+                ['solder.read ("Solder view: view")', 'View solder boards, board details, viewer data and your own soldering progress (reading and writing your progress need only this one)', 'System Administrator, Material Engineer, Read-only Auditor, User'],
+                ['solder.upload ("Solder view: upload & delete")', 'Upload pick-and-place files, BOM tables, board outlines or ibom pages to create boards; delete your own boards', 'System Administrator, Material Engineer, User'],
+              ],
+            },
+            {
+              type: 'para',
+              text: 'Deleting a board takes the "Solder view: upload & delete" permission and is limited to boards you created yourself (accounts whose data scope is "all" are the exception). Deleting reaches far: everyone\'s progress on that board goes with it, while the original files and the board data in object storage remain and are handled by the storage reconciliation and orphan reclaim of the data maintenance console. A confirmation dialog names both consequences; creating and deleting a board each write an audit entry.',
+            },
+            {
+              type: 'note',
+              text: 'Limits: a single file is capped at 10 MB and a board at 20,000 references; the file pickers of the pick-and-place and BOM inputs list the four formats the parser reads (.csv / .txt / .xlsx / .xlsm), and the old .xls format is not read. pnpm seed:demo creates a fictional demo board (ExampleWorks_ControlBoard_R03) for the trial account, so the live demo can show what Solder view looks like.',
+            },
+          ],
+        },
       ],
     },
     {

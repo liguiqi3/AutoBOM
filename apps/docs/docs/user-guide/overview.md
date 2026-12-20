@@ -27,6 +27,7 @@ import { AppLink } from '@site/src/components/AppLink';
 | 工作台 | 总览、BOM 转化 | 所有登录用户 |
 | 工作台 | [BOM 对比](/user-guide/bom-detail#version-compare)、[对比记录](/user-guide/bom-detail#compare-records) | 有「BOM：查看」权限点（四个预置角色都有） |
 | 工作台 | [复核队列](/user-guide/review-queue)、[匹配记录](/user-guide/matching-runs)、[报表与交付](/user-guide/deliveries-reports) | 有「BOM：查看」权限点（四个预置角色都有） |
+| 工作台 | [BOM焊接](/user-guide/solder) | 有「BOM焊接：查看」权限点（四个预置角色都有） |
 | 工作台 | [物料检索](/user-guide/materials) | 有「物料：查看」权限点（四个预置角色都有） |
 | 工作台 | [项目与客户](/user-guide/projects) | 有「客户：查看」权限点 |
 | 工作台 | [报价单](/user-guide/quotations) | 有「报价单：查看」权限点（默认系统管理员、物料工程师、审计员） |

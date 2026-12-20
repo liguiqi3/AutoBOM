@@ -787,20 +787,24 @@ class AutoBOMClient:
     ) -> Dict[str, Any]:
         """一只物料的使用记录（``GET /api/v1/materials/{id}/usage``，需要 ``materials:read``）。
 
-        ``data`` 是使用汇总：``bomCount``（用过它的 BOM 份数，即复用次数）、``projectCount``（客户 + 项目名去重）、
-        ``firstUsedAt``、``lastUsedAt``；``items`` 每一条是一次使用或撤销（``kind`` = ``add`` / ``remove``），
+        返回值里 ``bomCount``（用过它的 BOM 份数，即复用次数）、``projectCount``（客户 + 项目名去重）、
+        ``firstUsedAt``、``lastUsedAt`` 是使用汇总；``items`` 每一条是一次使用或撤销（``kind`` = ``add`` / ``remove``），
         带 ``projectName``、``customerName``、``bomFileId``、``bomLabel``、``quantity``、``refdesCount``、
-        ``source``（``sync`` / ``backfill`` / ``mock``）与 ``occurredAt``。
+        ``source``（``sync`` / ``backfill`` / ``mock``）与 ``occurredAt``；``pagination`` 是 ``items`` 的分页。
         """
         params: Dict[str, Any] = {}
         if page is not None:
             params["page"] = page
         if limit is not None:
             params["limit"] = limit
-        return self._data(
-            self._request(
-                "GET",
-                "/api/v1/materials/%s/usage" % urllib.parse.quote(material_id, safe=""),
-                params=params or None,
-            )
+        query = urllib.parse.urlencode(params)
+        payload = self._request(
+            "GET",
+            "/api/v1/materials/%s/usage" % urllib.parse.quote(material_id, safe="") + ("?" + query if query else ""),
         )
+        data = self._data(payload)
+        # 服务端把使用日志（items）与分页（pagination）放在统一响应包的顶层、不在 data 里：
+        # _data 只取 data 会把它们丢掉，这里摊平成并列字段一起回。
+        if isinstance(payload, dict) and isinstance(data, dict):
+            return {**data, "items": payload.get("items"), "pagination": payload.get("pagination")}
+        return data

@@ -1,0 +1,43 @@
+{
+  "placements": [
+    {
+      "ref": "R1",
+      "footprint": "0603",
+      "x": 12.7,
+      "y": 8.128,
+      "layer": "top",
+      "rotation": 90,
+      "comment": "10k"
+    },
+    {
+      "ref": "R2",
+      "footprint": "0603",
+      "x": 13.97,
+      "y": 8.128,
+      "layer": "top",
+      "rotation": 0,
+      "comment": "10k"
+    },
+    {
+      "ref": "C1",
+      "footprint": "0603",
+      "x": 17.78,
+      "y": 6.096,
+      "layer": "bottom",
+      "rotation": 0,
+      "comment": "100nF"
+    },
+    {
+      "ref": "U1",
+      "footprint": "SOT-23",
+      "x": 25.4,
+      "y": 12.7,
+      "layer": "top",
+      "rotation": 270,
+      "comment": "Example MCU"
+    }
+  ],
+  "units": "mil",
+  "sourceFormat": "txt",
+  "warnings": []
+}

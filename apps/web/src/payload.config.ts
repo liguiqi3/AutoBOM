@@ -29,6 +29,7 @@ import * as processingFee from '@/modules/processingFee'
 import * as quotation from '@/modules/quotation'
 import * as review from '@/modules/review'
 import * as rules from '@/modules/rules'
+import * as solder from '@/modules/solder'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
@@ -97,6 +98,9 @@ export default buildConfig({
     // 对比记录与逐行的取舍（清单第 191 节）：换版对比、转换前后、两个上传的文件
     bom.CompareSessions,
     bom.CompareDecisions,
+    // 焊接板与焊接进度（清单第 194 节，BOM焊接）：上传贴装坐标/BOM/板框或 ibom 网页建的焊接辅助视图
+    solder.SolderBoards,
+    solder.SolderProgress,
     conversion.ImportJobs,
     matching.MatchingRuns,
     matching.MatchingCandidates,

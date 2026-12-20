@@ -11,6 +11,7 @@ import { transitionBomLifecycle } from '@/modules/bom'
 import { BUILT_IN_ROLES, type BuiltinRoleDefinition } from '@/modules/identity'
 import { ensureDefaultRuleVersion } from '@/modules/matching'
 import { setFeeCodeMap } from '@/modules/processingFee'
+import { createBoard, listBoards } from '@/modules/solder'
 import { createQuotation, issueQuotation } from '@/modules/quotation'
 import { addRowComment, assignReview, claimReview, decideApproval, decideRows, requestApproval, triageReview } from '@/modules/review'
 import { transitionRuleVersion } from '@/modules/rules'
@@ -56,8 +57,9 @@ type Track = {
   bomFiles: string[]
   storedFiles: string[]
   comments: string[]
-  // 加工费代码映射（权限核对写入的行）
+  // 加工费代码映射（权限核对写入的行）；上传权限核对建的一块焊接板
   feeCodeMaps: string[]
+  solderBoards: string[]
 }
 const ROUTE_ONLY = new Set<Permission>([
   'jobs.retry',
@@ -84,6 +86,7 @@ const emptyTrack = (): Track => ({
   storedFiles: [],
   comments: [],
   feeCodeMaps: [],
+  solderBoards: [],
 })
 
 // 一条受访问控制的操作。allow 情形下应当成功；deny 情形下它应当以 403 被拒
@@ -257,6 +260,10 @@ describe('权限点矩阵', () => {
     await pool.query('DELETE FROM bom_status_transitions WHERE bom_file_id = ANY($1::uuid[])', [track.bomFiles])
     await pool.query('DELETE FROM bom_rows WHERE bom_file_id = ANY($1::uuid[])', [track.bomFiles])
     await pool.query('DELETE FROM bom_files WHERE id = ANY($1::uuid[])', [track.bomFiles])
+    // 焊接板按 ID 删在账号之前（板子的建立人不允许为空）：先进度与原始文件的关系表，再板子；板子的文件库记录已在 storedFiles 里
+    await pool.query('DELETE FROM solder_progress WHERE board_id = ANY($1::uuid[])', [track.solderBoards])
+    await pool.query('DELETE FROM solder_boards_rels WHERE parent_id = ANY($1::uuid[])', [track.solderBoards])
+    await pool.query('DELETE FROM solder_boards WHERE id = ANY($1::uuid[])', [track.solderBoards])
     await pool.query('DELETE FROM stored_files WHERE id = ANY($1::uuid[])', [track.storedFiles])
     await pool.query('DELETE FROM materials WHERE id = ANY($1::uuid[])', [track.materials])
     await pool.query('DELETE FROM rule_versions WHERE id = ANY($1::uuid[])', [track.versions])
@@ -476,6 +483,29 @@ describe('权限点矩阵', () => {
         async (actor, _fixtures, track) => {
           const saved = await setFeeCodeMap(payload, { key: `${marker}-FEECODE-${counter}`, ruleId: '', note: '权限核对', user: actor })
           track.feeCodeMaps.push(saved.id)
+        },
+      ],
+    },
+    // 焊接（清单第 198 节）：看列表是一个权限点，传板是另一个。传板只要有上传权限——只有上传、没有查看的账号传得了、看不到（见焊接板的用例）
+    { permission: 'solder.read', operations: [(actor) => listBoards(payload, { user: actor })] },
+    {
+      permission: 'solder.upload',
+      operations: [
+        async (actor, _fixtures, track) => {
+          // 文件名是 .txt、内容是逗号分隔的（导入器按 CSV 再读一遍）；板子与它的文件库记录记下来收尾时清
+          const board = await createBoard(payload, {
+            user: actor,
+            title: '权限核对 焊接板',
+            placementFiles: [{ buffer: Buffer.from('Designator,Mid X,Mid Y,Layer\nR1,10,0,Top\nC1,20,5,Bottom\n', 'utf8'), fileName: 'perm.txt', mimeType: 'text/plain' }],
+          })
+          track.solderBoards.push(board.id)
+          const record = await payload.findByID({ collection: 'solder-boards', id: board.id, depth: 0, overrideAccess: true })
+          const raw = record as unknown as { pcbdataFile?: unknown; inputFiles?: unknown }
+          const ids = [raw.pcbdataFile, ...(Array.isArray(raw.inputFiles) ? raw.inputFiles : [raw.inputFiles])]
+            .map((value) => (typeof value === "object" && value !== null ? String((value as { id: unknown }).id) : String(value ?? "")))
+            .filter((id) => /^[0-9a-f-]{36}$/i.test(id))
+          expect(ids.length).toBeGreaterThan(1)
+          track.storedFiles.push(...ids)
         },
       ],
     },

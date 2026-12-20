@@ -242,8 +242,8 @@ await client.finalizeCompareSession(String(record.id)) // 没定完抛 AutoBOMEr
 两套测试都是离线的（用替身拦截 HTTP，不访问任何网络），在仓库根目录运行：
 
 ```bash
-python -I integrations/sdk/python/tests/test_sdk.py          # Python：36 个用例
-node --test integrations/sdk/node/tests/index.test.mjs       # Node：36 个用例（需 Node 22.6+）
+python -I integrations/sdk/python/tests/test_sdk.py          # Python：37 个用例
+node --test integrations/sdk/node/tests/index.test.mjs       # Node：37 个用例（需 Node 22.6+）
 ```
 
 两套 SDK 另有端到端契约验证，都在生产模式的应用运行时执行：`apps/web/tests/e2e/enterpriseIntegrations.e2e.spec.ts` 用 Node SDK 把不落库与回写类的方法真实调用一遍，并拉起 `integrations/sdk/python/tests/e2e_contract.py` 对 Python SDK 做不落库的契约验证；`apps/web/tests/e2e/asyncConvert.e2e.spec.ts` 覆盖会落库的异步转化（`convertAsync`、`convertOdooBomAsync`），并拉起 `integrations/sdk/python/tests/e2e_contract_async.py`（本机没有 Python 时该条跳过）；`apps/web/tests/e2e/autoSync.e2e.spec.ts` 覆盖转化完成后的自动联动（含 `convertOdooBomAsync` 的 `pushBack` 与连接级开关）。离线单测用的是替身，测不出请求体键名、可选参数是否被当成 `null`、非 JSON 响应这类契约问题——这几类问题都真实出现过，是靠端到端用例守住。

@@ -27,7 +27,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     const material = await payload
       .findByID({ collection: 'materials', id, depth: 0, user: auth.actor, overrideAccess: false })
       .catch(() => null)
-    if (!material) return jsonError('物料不存在。', 404, undefined, undefined, headers)
+    if (!material) return jsonError('物料不存在。', 404, undefined, undefined, { headers })
 
     const [summary, events] = await Promise.all([
       loadMaterialUsageSummary(payload, id, auth.actor),

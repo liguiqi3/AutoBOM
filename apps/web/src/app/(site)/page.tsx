@@ -23,12 +23,13 @@ export const dynamic = 'force-dynamic'
 const stepIcons: AppIconName[] = ['upload', 'regex', 'target', 'download']
 const factKeys = ['match', 'lang', 'queue', 'audit'] as const
 const chipKeys = ['c1', 'c2', 'c3'] as const
-// 首页卡片的排布：两行「大卡 6 + 大卡 6」，再两行「三张 4」，多语言一张通栏，每行都排满。
+// 首页卡片的排布：两行「大卡 6 + 大卡 6」，再两行「三张 4」，BOM焊接与多语言各一张通栏，每行都排满。
 // BOM 对比与开放 API 在首页各有专节，卡片里只留对比这一张（正则算子在产品页里）
-const homeOrder = ['matching', 'review', 'bom-import', 'bom-compare', 'export', 'rule-versions', 'truth-tables', 'access', 'i18n'] as const
+const homeOrder = ['matching', 'review', 'bom-import', 'bom-compare', 'export', 'rule-versions', 'truth-tables', 'access', 'solder', 'i18n'] as const
 const homeFeatures = homeOrder.map((slug) => findFeature(slug)).filter((feature) => feature !== undefined)
-// 「多路候选匹配」与「人工确认」两张占半行
+// 「多路候选匹配」与「人工确认」两张占半行；「BOM焊接」与「多语言」两张是通栏
 const largeSlugs = new Set(['matching', 'review'])
+const wideSlugs = new Set(['solder', 'i18n'])
 // 「BOM 对比」专节的三条要点与「开放 API」专节的四条要点：图标与词典键（site.cmp.<键>.t / .d、site.api.<键>.t / .d）
 const comparePoints: Array<[AppIconName, string]> = [
   ['compare', 'b1'],
@@ -214,7 +215,7 @@ export default async function HomePage() {
           <div className="bento">
             {homeFeatures.map((feature) => (
               <Link
-                className={`bento-card ${feature.slug === 'i18n' ? 'wide' : largeSlugs.has(feature.slug) ? 'lg' : ''}`}
+                className={`bento-card ${wideSlugs.has(feature.slug) ? 'wide' : largeSlugs.has(feature.slug) ? 'lg' : ''}`}
                 href={productHref(feature.slug)}
                 key={feature.slug}
               >

@@ -19,7 +19,7 @@ import { AppLink } from '@site/src/components/AppLink';
 
 它是一个**自己部署的 Web 应用**：数据在自己的 PostgreSQL 与对象存储里；界面、后台、导出文件与接口报错有六种语言；给外部程序留了带密钥、限流与用量统计的开放 API；仓库里的规则库可以直接用，物料库、真值表与示例 BOM 属于部署方自己的数据。
 
-规模（2026-12-20 按仓库统计）：13 个业务模块、64 个业务集合、162 个路由处理文件、48 个页面、6 条队列、40 个权限点、59 条迁移；测试方面有 186 个单元与回归用例文件、91 个集成用例文件、64 个端到端用例文件。
+规模（2026-12-20 按仓库统计）：14 个业务模块、66 个业务集合、167 个路由处理文件、50 个页面、6 条队列、42 个权限点、61 条迁移；测试方面有 198 个单元与回归用例文件、92 个集成用例文件、65 个端到端用例文件。
 
 ## 一张图看完 {#at-a-glance}
 
@@ -79,7 +79,7 @@ flowchart TB
 | 层 | 技术 |
 | --- | --- |
 | 前端 | Next.js 16（App Router，React 19，TypeScript 严格模式）；不使用 UI 组件框架，样式是一份手写的 CSS |
-| 应用与后台 | Payload CMS 3：数据建模（64 个业务集合、1 个全局配置）、Local API、`/admin` 管理面板；`@payloadcms/db-postgres` 与 `@payloadcms/richtext-lexical` 同版本 |
+| 应用与后台 | Payload CMS 3：数据建模（66 个业务集合、1 个全局配置）、Local API、`/admin` 管理面板；`@payloadcms/db-postgres` 与 `@payloadcms/richtext-lexical` 同版本 |
 | 数据库 | PostgreSQL 16（`pg_trgm` 扩展），经 `pg` 连接；表结构只经迁移创建与升级 |
 | 队列 | Redis 7 加 BullMQ，六条队列：import、matching、export、notification、quotation、maintenance |
 | 对象存储 | 标准 S3 接口（自带的 Compose 文件提供 RustFS，任何 S3 兼容服务都可以）；未配置时退回本地目录 `storage/objects/` |
@@ -134,10 +134,10 @@ AutoBOM/
 │  │  ├─ src/app/
 │  │  │  ├─ (site)/          # 官网：首页、产品、解决方案、部署与支持、在线演示
 │  │  │  ├─ (auth)/          # 登录、注册、找回密码
-│  │  │  ├─ (workbench)/     # 工作台的 38 个页面（登录后使用）
+│  │  │  ├─ (workbench)/     # 工作台的 40 个页面（登录后使用）
 │  │  │  ├─ (payload)/       # Payload 后台（/admin）与自定义组件的挂载点
 │  │  │  └─ api/             # 应用自己的接口：页面用的公共 API 与 /api/v1 开放 API
-│  │  ├─ src/modules/<域>/    # 13 个业务模块：collections/ 集合配置，services/ 领域逻辑，index.ts 公开入口
+│  │  ├─ src/modules/<域>/    # 14 个业务模块：collections/ 集合配置，services/ 领域逻辑，index.ts 公开入口
 │  │  ├─ src/lib/            # 平台层：数据库、队列、存储、权限、环境、国际化等
 │  │  ├─ src/i18n/           # 六种语言的词典、接口报错译文
 │  │  ├─ src/components/     # 跨页面复用的组件（含 admin/ 下后台的自定义组件）
@@ -183,6 +183,7 @@ AutoBOM/
 | 模块 | 一句话职责 | 主要页面 |
 | --- | --- | --- |
 | `bom` | BOM 与行、生命周期（冻结、交付、归档）、换版对比与结论沿用、转换对比、两个上传文件的对比、对比记录与取舍、合并与拆分、导出模板与导出引擎 | BOM 转化、BOM 详情、换版对比、转换对比、对比记录、合并 BOM、导出模板 |
+| `solder` | 焊接板与焊接进度（BOM焊接）：贴装坐标、BOM 表、板框 DXF 或 ibom 导出网页拼成可交互的焊接辅助视图，进度按人分开记 | BOM焊接、板子工作台 |
 | `conversion` | 导入任务与暂存、文件库、后台数据导入与回滚、导入配置、转化方案、交付包 | 导入任务详情、导入配置、转化方案 |
 | `matching` | 匹配运行与候选、匹配方案、两个规则版本的逐行比较（发布前仿真的计算）、黄金基准 | 匹配记录 |
 | `rules` | 规则版本及其生命周期、分类与封装规则、正则算子、个人规则、客户真值表、发布前仿真的留档与发布门槛 | 规则中心、我的正则规则、后台的规则分组（规则版本、仿真记录、仿真逐行差异） |
@@ -215,6 +216,7 @@ flowchart TB
   review --> notify
   materials --> notify
   customers
+  solder
   notify
   platform
 ```
@@ -222,10 +224,10 @@ flowchart TB
 三条规矩，由架构守护用例 `src/lib/architecture.test.ts` 强制（每次 `pnpm verify:fixtures` 与持续集成都会跑，没有豁免）：
 
 1. **平台层不引用业务模块**，共享包不引用框架与应用。
-2. **引用别的模块只走它的 `index.ts`**（浏览器里的客户端组件只能走 `client.ts`），不深入对方内部；入口缺什么导出就在入口上补。
+2. **引用别的模块只走它的 `index.ts`**（浏览器里的客户端组件只能走 `client.ts`，`client.ts` 自己也不许把 Node、数据库与导入器包带进浏览器），不深入对方内部；入口缺什么导出就在入口上补。
 3. **模块入口之间不成环，`payload.config` 只在用到时才加载**：配置会引入每一个模块的集合，模块或平台文件在顶层引入配置就会形成初始化环。
 
-方向上，`platform` 与 `notify` 是叶子；`conversion` 在中间，串起导入、匹配、规则、复核与报价；`integrations` 在最上面，把转化能力开放给外部系统；`customers` 与 `materials` 只被页面、路由与 Worker 使用，不被别的模块引用。
+方向上，`platform` 与 `notify` 是叶子；`conversion` 在中间，串起导入、匹配、规则、复核与报价；`integrations` 在最上面，把转化能力开放给外部系统；`customers`、`materials` 与 `solder` 只被页面、路由与 Worker（`solder` 还有 seed:demo 的演示板）使用，不被别的业务模块引用。
 
 ## 端到端主流程 {#main-flow}
 

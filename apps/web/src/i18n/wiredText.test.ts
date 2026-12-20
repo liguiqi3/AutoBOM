@@ -83,6 +83,12 @@ const WIRED_FILES = [
   // 加工费规则库：版本、明细编辑与代码映射（清单第 197 节）
   'app/(workbench)/processing-fees/page.tsx',
   'app/(workbench)/processing-fees/ProcessingFeeWorkbench.tsx',
+  // BOM焊接（清单第 194 节）：列表与上传、板子工作台（含删除按钮）
+  'app/(workbench)/solder/page.tsx',
+  'app/(workbench)/solder/SolderUploadForm.tsx',
+  'app/(workbench)/solder/SolderBoardActions.tsx',
+  'app/(workbench)/solder/[id]/page.tsx',
+  'app/(workbench)/solder/[id]/SolderBoardWorkbench.tsx',
 ]
 
 // 清单里的文件中，这几句中文字面量是数据、不是界面文字：导入任务上存的取值（排列方式、匹配模式）、

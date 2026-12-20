@@ -59,6 +59,14 @@ export const features: readonly Feature[] = [
     entry: { labelKey: 'nav.bomCompare', href: '/bom/compare' },
   },
   {
+    // BOM焊接（清单第 194 节）：焊接辅助视图，工作台自己的页面
+    slug: 'solder',
+    icon: 'table',
+    category: 'workflow',
+    sections: ['inputs', 'workbench', 'progress'],
+    entry: { labelKey: 'page.solder.title', href: '/solder' },
+  },
+  {
     slug: 'rule-versions',
     icon: 'layers',
     category: 'rules',

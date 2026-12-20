@@ -1,0 +1,9 @@
+## Pick and Place Export
+## Project: Example Demo Board
+## Revision: A
+## Units: mils
+Designator	Footprint	Mid X	Mid Y	Layer	Rotation	Comment
+R1	0603	500	320	T	90	10k
+R2	0603	550	320	TopLayer	0	10k
+C1	0603	700	240	BottomLayer	0	100nF
+U1	SOT-23	1000	500	Top	270	Example MCU

@@ -4941,3 +4941,142 @@ select:not([multiple]):not([size]) {
   letter-spacing: 0.02em;
   padding: 5px 10px;
 }
+
+/* ============================================================
+   BOM焊接（清单第 194 节）：上传表单与板子工作台
+   紧凑密度；只用设计变量；≤1200px 时上下堆叠，不出横向滚动
+   ============================================================ */
+
+/* 上传表单：每种输入旁边一句说明（.muted 的小字），文件控件按内容定宽 */
+.solder-upload-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.solder-upload-fields {
+  display: grid;
+  gap: 10px 18px;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+
+.solder-upload-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-weight: 600;
+}
+
+.solder-upload-fields label .muted {
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.solder-upload-fields input[type='text'],
+.solder-upload-fields select {
+  max-width: 360px;
+}
+
+.solder-upload-files {
+  font-size: 12px;
+}
+
+/* 板子工作台：左表 + 右侧查看器。表格与查看器各自内部滚动，页面不出横向滚动 */
+.solder-workbench {
+  align-items: stretch;
+  display: flex;
+  gap: 16px;
+}
+
+.solder-workbench-table {
+  flex: 1 1 46%;
+  min-width: 0;
+}
+
+.solder-workbench-viewer {
+  display: flex;
+  flex: 1 1 54%;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.solder-workbench-viewer h2 {
+  font-size: 14px;
+  margin: 0 0 8px;
+}
+
+.solder-workbench-viewer iframe {
+  background: var(--panel-soft);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm, 6px);
+  flex: 1 1 auto;
+  min-height: 420px;
+  width: 100%;
+}
+
+.solder-toolbar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.solder-toolbar .solder-search {
+  max-width: 260px;
+  width: 200px;
+}
+
+.solder-workbench-table .table-wrap {
+  max-height: 68vh;
+  overflow: auto;
+}
+
+.solder-refs {
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+}
+
+.solder-keys {
+  font-size: 12px;
+  margin: 6px 0 0;
+}
+
+/* 当前行：键盘走到的那一行（与对比页的当前行一个画法） */
+.solder-workbench tr.current > td {
+  background: var(--brand-soft);
+}
+
+/* 窄屏（≤1200px）：上下堆叠，表格与查看器各自滚动，不出横向滚动 */
+@media (max-width: 1200px) {
+  .solder-workbench {
+    flex-direction: column;
+  }
+
+  .solder-workbench-table .table-wrap {
+    max-height: 46vh;
+  }
+
+  .solder-workbench-viewer iframe {
+    min-height: 360px;
+  }
+}
+
+/* 导入时的提示（解析侧的警告，折叠的一块） */
+.solder-warnings {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm, 6px);
+  margin: 0 0 10px;
+  padding: 6px 10px;
+}
+
+.solder-warnings summary {
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.solder-warning-list {
+  font-size: 12px;
+  margin: 6px 0 2px;
+  padding-left: 18px;
+}

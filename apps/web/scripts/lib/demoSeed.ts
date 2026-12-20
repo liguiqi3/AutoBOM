@@ -9,6 +9,7 @@ import { ensureDefaultRuleVersion } from '../../src/modules/matching'
 import { decideRows, REVIEW_BATCH_LIMIT } from '../../src/modules/review'
 import { createDraftFromVersions, parseTruthSignature } from '../../src/modules/rules'
 import { seedGeneratedLibrary } from '../../src/modules/processingFee'
+import { createDemoBoard } from '../../src/modules/solder'
 import { putObject } from '../../src/lib/storage/objectStorage'
 import { ensureStoredFileRecord } from '../../src/lib/storage/storedFiles'
 import { type BomImportJobData, processBomImport } from '../../src/worker/importWorker'
@@ -306,6 +307,14 @@ export const seedDemo = async (options: DemoSeedOptions): Promise<DemoSeedResult
     })
     results[index] = { ...(results[index] as DemoSeedBomResult), ...(await tallyRows(payload, bomFileId)) }
   }
+
+  // 7. 焊接演示板（清单第 194 节）：运行时生成的虚构板子，让在线演示能看到「BOM焊接」的样子。
+  // 板子挂在试用账号名下、归属演示客户里的第一个；只建一次（按标题 + 建立人查到了就复用）
+  await step(state, 'solder-board', async () => {
+    const customerId = account.customerIds[0]
+    const board = await createDemoBoard(payload, { userId: account.id, customerId })
+    log(`[seed:demo] 焊接演示板：${board.created ? '已创建' : '已存在'}（${board.id}）`)
+  })
 
   state.durations.total = Date.now() - state.startedAt
   return { account, ruleVersion, boms: results, durationsMs: state.durations }

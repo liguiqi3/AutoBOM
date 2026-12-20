@@ -86,7 +86,7 @@ Every route **explicitly** performs three checks, in a fixed order:
 2. **Permission point**: for example, only an account holding `rules.publish` may publish rules → `403`. Permission is checked before the record is loaded
 3. **Customer scope**: regular users can only operate on data within their own customer scope → `403`, or, for records that are read by ID, `404` is returned directly (so that whether the record exists is not revealed)
 
-The complete set of permission points (40) is in `src/lib/access/permissions.ts`, and `src/lib/access/policy.ts` is the single entry point for checks. For the four preset roles and the full permission matrix, see [Roles and permissions](/user-guide/admin#roles); for how it is done, see [Permissions, access control and auditing](/dev/access-control). The scopes of the open API and the permission points are two different things: the scopes of a key decide which endpoints it may call, and the permission points and customer scope of the account it is bound to apply at the same time — the two are intersected.
+The complete set of permission points (42) is in `src/lib/access/permissions.ts`, and `src/lib/access/policy.ts` is the single entry point for checks. For the four preset roles and the full permission matrix, see [Roles and permissions](/user-guide/admin#roles); for how it is done, see [Permissions, access control and auditing](/dev/access-control). The scopes of the open API and the permission points are two different things: the scopes of a key decide which endpoints it may call, and the permission points and customer scope of the account it is bound to apply at the same time — the two are intersected.
 
 ## Requests and responses {#contract}
 
@@ -192,6 +192,18 @@ Details in [BOM conversion APIs](/api/bom).
 | `GET` / `PATCH` | `/api/import-jobs/{id}`, `/api/matching-runs/{id}` | Details of a job and of a matching run (Payload REST) | Collection access control |
 
 The nine compare-record endpoints, named one by one: `POST /api/bom/compare/sessions` (create an open record; the body is `{ kind: version, baseBomId, targetBomId }` or `{ kind: conversion, bomFileId }`), `GET /api/bom/compare/sessions` (with `base` and `target`, or `bomFile`, it returns the open record or `null`; without parameters, or with `page`, `kind` and `status`, it lists records), `GET /api/bom/compare/sessions/{id}` (read a named record, finalized ones included), `POST /api/bom/compare/sessions/{id}/decisions` (decide one difference: `{ rowKey, choice }`, where `choice` is `keep` for keep original or `accept` for accept change), `POST /api/bom/compare/sessions/{id}/decisions/batch` (record a batch: `{ rowKeys, choice, origin }`), `POST /api/bom/compare/sessions/{id}/revert` (undo one decision: `{ decisionId }`), `POST /api/bom/compare/sessions/{id}/revert/batch` (undo the decisions recorded for one review batch), `POST /api/bom/compare/sessions/{id}/finalize` (finalize) and `POST /api/bom/compare/sessions/{id}/export` (export the merged result of a record of two uploaded files). Decisions are append-only; on version and conversion compares they write review decisions through the review module, on two uploaded files they are only recorded. Finalizing with something undecided and changing a finalized record are both refused with 422 and a reason; a record that does not exist or is outside your data scope is always 404.
+
+### Solder view {#index-solder}
+
+Details in [Solder view API](/api/solder).
+
+| Method | Path | Purpose | Permission |
+| --- | --- | --- | --- |
+| `POST` | `/api/solder/boards` | Create a solder board (multipart: repeatable pick-and-place files, optional BOM and outline; or an ibom export page; parsing is synchronous) | `solder.upload` |
+| `GET` | `/api/solder/boards` | The board list (paged, by data scope) | `solder.read` |
+| `GET` / `DELETE` | `/api/solder/boards/{id}` | Board detail (BOM rows, import notes and your own progress); delete the board and everyone's progress on it (only your own boards) | Reading `solder.read`; deleting `solder.upload` |
+| `GET` | `/api/solder/boards/{id}/pcbdata` | The board data for the viewer (not cached) | `solder.read` |
+| `GET` / `PUT` | `/api/solder/boards/{id}/progress` | Your own soldering progress (whole-row update, intersected with the board's references) | `solder.read` |
 
 ### Review, comments and approval {#index-review}
 

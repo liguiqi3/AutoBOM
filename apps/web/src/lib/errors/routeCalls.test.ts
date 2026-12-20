@@ -64,6 +64,32 @@ describe('路由的失败出口都带着请求对象', () => {
     expect(missing).toEqual([])
   })
 
+  // jsonError 的第五个参数是响应头与额外顶层字段的对象（{ headers } / { headers, extra }）。
+  // 把限流头记录本身当第五参传（headers 变量，或直接写 rateLimitHeaders(...)）类型检查不报错——
+  // Record<string, string> 对可选属性的形状按索引签名兼容——运行时却取不到 init.headers，
+  // 413 / 422 的响应丢掉限流头。boms/import、boms、boms/[id]、jobs/[id]、jobs/[id]/retry-auto-sync
+  // 与 materials/[id]/usage 曾共 15 处这样丢过头；要传现成的对象就摊开写 { ...init }
+  it('route.ts 里 jsonError(...) 的第五个实参必须是响应头对象字面量（{ headers } / { headers, extra }）', () => {
+    const bad: string[] = []
+    let calls = 0
+    for (const file of walk(APP)) {
+      const text = readFileSync(file, 'utf8')
+      for (const match of text.matchAll(/jsonError\(/g)) {
+        // 行内注释里的不算
+        const lineStart = text.lastIndexOf('\n', match.index) + 1
+        if (text.slice(lineStart, match.index).includes('//')) continue
+        const args = topLevelArgs(text, match.index + 'jsonError'.length)
+        if (args === null || args.length < 5) continue
+        calls += 1
+        const line = text.slice(0, match.index).split('\n').length
+        if (!args[4].startsWith('{')) bad.push(`${path.relative(APP, file)}:${line} 第五个实参是 ${args[4].slice(0, 60)}`)
+      }
+    }
+    // 守护本身要扫得到东西：带第五参的调用一个都没有说明路径找错或解析坏了
+    expect(calls).toBeGreaterThan(20)
+    expect(bad).toEqual([])
+  })
+
   // 清单第 145 节：自己写的每一个路由处理文件都从统一出口出去（handleRouteError）。此前只查「已有的调用都带着请求对象」，
   // 一个路由完全不调用它就查不出来——单点登录的登录与状态、两个健康检查、OpenAPI 文档曾经就这样漏在外面，
   // 出了意外错误既没有追踪号，也不进接口错误记录。例外只有 Payload 生成的转发（文件头写着由 Payload 生成）

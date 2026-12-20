@@ -1,0 +1,714 @@
+{
+  "pcbdata": {
+    "edges_bbox": {
+      "minx": 0,
+      "miny": 0,
+      "maxx": 40,
+      "maxy": 30
+    },
+    "edges": [
+      {
+        "type": "polygon",
+        "filled": false,
+        "width": 0.15,
+        "polygons": [
+          [
+            [
+              0,
+              30
+            ],
+            [
+              40,
+              30
+            ],
+            [
+              40,
+              0
+            ],
+            [
+              0,
+              0
+            ]
+          ]
+        ]
+      },
+      {
+        "type": "circle",
+        "start": [
+          20,
+          15
+        ],
+        "radius": 2,
+        "width": 0.15
+      },
+      {
+        "type": "arc",
+        "start": [
+          20,
+          15
+        ],
+        "radius": 5,
+        "startangle": 270,
+        "endangle": 360,
+        "width": 0.15
+      }
+    ],
+    "footprints": [
+      {
+        "ref": "R1",
+        "center": [
+          12.5,
+          21.8
+        ],
+        "layer": "F",
+        "bbox": {
+          "pos": [
+            12.5,
+            21.8
+          ],
+          "angle": 90,
+          "relpos": [
+            -0.8,
+            -0.4
+          ],
+          "size": [
+            1.6,
+            0.8
+          ]
+        },
+        "drawings": [],
+        "pads": [
+          {
+            "layers": [
+              "F"
+            ],
+            "pos": [
+              12.5,
+              21.32
+            ],
+            "size": [
+              0.64,
+              0.72
+            ],
+            "angle": 90,
+            "shape": "rect",
+            "type": "smd"
+          },
+          {
+            "layers": [
+              "F"
+            ],
+            "pos": [
+              12.5,
+              22.28
+            ],
+            "size": [
+              0.64,
+              0.72
+            ],
+            "angle": 90,
+            "shape": "rect",
+            "type": "smd"
+          }
+        ]
+      },
+      {
+        "ref": "R2",
+        "center": [
+          14,
+          21.8
+        ],
+        "layer": "F",
+        "bbox": {
+          "pos": [
+            14,
+            21.8
+          ],
+          "angle": 0,
+          "relpos": [
+            -0.8,
+            -0.4
+          ],
+          "size": [
+            1.6,
+            0.8
+          ]
+        },
+        "drawings": [],
+        "pads": [
+          {
+            "layers": [
+              "F"
+            ],
+            "pos": [
+              14.48,
+              21.8
+            ],
+            "size": [
+              0.64,
+              0.72
+            ],
+            "angle": 0,
+            "shape": "rect",
+            "type": "smd"
+          },
+          {
+            "layers": [
+              "F"
+            ],
+            "pos": [
+              13.52,
+              21.8
+            ],
+            "size": [
+              0.64,
+              0.72
+            ],
+            "angle": 0,
+            "shape": "rect",
+            "type": "smd"
+          }
+        ]
+      },
+      {
+        "ref": "R3",
+        "center": [
+          16,
+          21.8
+        ],
+        "layer": "F",
+        "bbox": {
+          "pos": [
+            16,
+            21.8
+          ],
+          "angle": 0,
+          "relpos": [
+            -0.8,
+            -0.4
+          ],
+          "size": [
+            1.6,
+            0.8
+          ]
+        },
+        "drawings": [],
+        "pads": [
+          {
+            "layers": [
+              "F"
+            ],
+            "pos": [
+              16.48,
+              21.8
+            ],
+            "size": [
+              0.64,
+              0.72
+            ],
+            "angle": 0,
+            "shape": "rect",
+            "type": "smd"
+          },
+          {
+            "layers": [
+              "F"
+            ],
+            "pos": [
+              15.52,
+              21.8
+            ],
+            "size": [
+              0.64,
+              0.72
+            ],
+            "angle": 0,
+            "shape": "rect",
+            "type": "smd"
+          }
+        ]
+      },
+      {
+        "ref": "R4",
+        "center": [
+          18,
+          26
+        ],
+        "layer": "F",
+        "bbox": {
+          "pos": [
+            18,
+            26
+          ],
+          "angle": 0,
+          "relpos": [
+            -0.8,
+            -0.4
+          ],
+          "size": [
+            1.6,
+            0.8
+          ]
+        },
+        "drawings": [],
+        "pads": [
+          {
+            "layers": [
+              "F"
+            ],
+            "pos": [
+              18.48,
+              26
+            ],
+            "size": [
+              0.64,
+              0.72
+            ],
+            "angle": 0,
+            "shape": "rect",
+            "type": "smd"
+          },
+          {
+            "layers": [
+              "F"
+            ],
+            "pos": [
+              17.52,
+              26
+            ],
+            "size": [
+              0.64,
+              0.72
+            ],
+            "angle": 0,
+            "shape": "rect",
+            "type": "smd"
+          }
+        ]
+      },
+      {
+        "ref": "R5",
+        "center": [
+          18,
+          26
+        ],
+        "layer": "F",
+        "bbox": {
+          "pos": [
+            18,
+            26
+          ],
+          "angle": 0,
+          "relpos": [
+            -0.8,
+            -0.4
+          ],
+          "size": [
+            1.6,
+            0.8
+          ]
+        },
+        "drawings": [],
+        "pads": [
+          {
+            "layers": [
+              "F"
+            ],
+            "pos": [
+              18.48,
+              26
+            ],
+            "size": [
+              0.64,
+              0.72
+            ],
+            "angle": 0,
+            "shape": "rect",
+            "type": "smd"
+          },
+          {
+            "layers": [
+              "F"
+            ],
+            "pos": [
+              17.52,
+              26
+            ],
+            "size": [
+              0.64,
+              0.72
+            ],
+            "angle": 0,
+            "shape": "rect",
+            "type": "smd"
+          }
+        ]
+      },
+      {
+        "ref": "C1",
+        "center": [
+          18,
+          24
+        ],
+        "layer": "B",
+        "bbox": {
+          "pos": [
+            18,
+            24
+          ],
+          "angle": 0,
+          "relpos": [
+            -0.8,
+            -0.4
+          ],
+          "size": [
+            1.6,
+            0.8
+          ]
+        },
+        "drawings": [],
+        "pads": [
+          {
+            "layers": [
+              "B"
+            ],
+            "pos": [
+              18.48,
+              24
+            ],
+            "size": [
+              0.64,
+              0.72
+            ],
+            "angle": 0,
+            "shape": "rect",
+            "type": "smd"
+          },
+          {
+            "layers": [
+              "B"
+            ],
+            "pos": [
+              17.52,
+              24
+            ],
+            "size": [
+              0.64,
+              0.72
+            ],
+            "angle": 0,
+            "shape": "rect",
+            "type": "smd"
+          }
+        ]
+      },
+      {
+        "ref": "C2",
+        "center": [
+          20,
+          20
+        ],
+        "layer": "B",
+        "bbox": {
+          "pos": [
+            20,
+            20
+          ],
+          "angle": 0,
+          "relpos": [
+            -0.8,
+            -0.4
+          ],
+          "size": [
+            1.6,
+            0.8
+          ]
+        },
+        "drawings": [],
+        "pads": [
+          {
+            "layers": [
+              "B"
+            ],
+            "pos": [
+              20.48,
+              20
+            ],
+            "size": [
+              0.64,
+              0.72
+            ],
+            "angle": 0,
+            "shape": "rect",
+            "type": "smd"
+          },
+          {
+            "layers": [
+              "B"
+            ],
+            "pos": [
+              19.52,
+              20
+            ],
+            "size": [
+              0.64,
+              0.72
+            ],
+            "angle": 0,
+            "shape": "rect",
+            "type": "smd"
+          }
+        ]
+      },
+      {
+        "ref": "U1",
+        "center": [
+          25,
+          18
+        ],
+        "layer": "F",
+        "bbox": {
+          "pos": [
+            25,
+            18
+          ],
+          "angle": 270,
+          "relpos": [
+            -1.45,
+            -0.65
+          ],
+          "size": [
+            2.9,
+            1.3
+          ]
+        },
+        "drawings": [],
+        "pads": []
+      },
+      {
+        "ref": "D1",
+        "center": [
+          10,
+          27
+        ],
+        "layer": "F",
+        "bbox": {
+          "pos": [
+            10,
+            27
+          ],
+          "angle": 0,
+          "relpos": [
+            -1.85,
+            -0.8
+          ],
+          "size": [
+            3.7,
+            1.6
+          ]
+        },
+        "drawings": [],
+        "pads": [
+          {
+            "layers": [
+              "F"
+            ],
+            "pos": [
+              11.11,
+              27
+            ],
+            "size": [
+              1.48,
+              1.44
+            ],
+            "angle": 0,
+            "shape": "rect",
+            "type": "smd"
+          },
+          {
+            "layers": [
+              "F"
+            ],
+            "pos": [
+              8.89,
+              27
+            ],
+            "size": [
+              1.48,
+              1.44
+            ],
+            "angle": 0,
+            "shape": "rect",
+            "type": "smd"
+          }
+        ]
+      },
+      {
+        "ref": "J1",
+        "center": [
+          5,
+          27
+        ],
+        "layer": "F",
+        "bbox": {
+          "pos": [
+            5,
+            27
+          ],
+          "angle": 0,
+          "relpos": [
+            -1,
+            -1
+          ],
+          "size": [
+            2,
+            2
+          ]
+        },
+        "drawings": [],
+        "pads": []
+      }
+    ],
+    "drawings": {
+      "silkscreen": {
+        "F": [],
+        "B": []
+      },
+      "fabrication": {
+        "F": [],
+        "B": []
+      }
+    },
+    "bom": {
+      "both": [
+        [
+          [
+            "C1",
+            5
+          ],
+          [
+            "C2",
+            6
+          ]
+        ],
+        [
+          [
+            "D1",
+            8
+          ]
+        ],
+        [
+          [
+            "J1",
+            9
+          ]
+        ],
+        [
+          [
+            "R1",
+            0
+          ],
+          [
+            "R2",
+            1
+          ],
+          [
+            "R3",
+            2
+          ],
+          [
+            "R4",
+            3
+          ],
+          [
+            "R5",
+            4
+          ]
+        ],
+        [
+          [
+            "U1",
+            7
+          ]
+        ]
+      ],
+      "F": [
+        [
+          [
+            "D1",
+            8
+          ]
+        ],
+        [
+          [
+            "J1",
+            9
+          ]
+        ],
+        [
+          [
+            "R1",
+            0
+          ],
+          [
+            "R2",
+            1
+          ],
+          [
+            "R3",
+            2
+          ],
+          [
+            "R4",
+            3
+          ],
+          [
+            "R5",
+            4
+          ]
+        ],
+        [
+          [
+            "U1",
+            7
+          ]
+        ]
+      ],
+      "B": [
+        [
+          [
+            "C1",
+            5
+          ],
+          [
+            "C2",
+            6
+          ]
+        ]
+      ],
+      "skipped": [],
+      "skippedRefs": [
+        "C3",
+        "R100-R400"
+      ]
+    },
+    "metadata": {
+      "title": "Example Demo Board",
+      "revision": "A",
+      "company": "",
+      "date": ""
+    },
+    "ibom_version": "v2.12.0"
+  },
+  "stats": {
+    "components": 10,
+    "top": 8,
+    "bottom": 2,
+    "groups": 5,
+    "withPads": 8,
+    "fallbackBbox": 1
+  },
+  "warnings": [
+    "有 2 个位号在 BOM 里有、坐标文件里没有，进不了布局：C3、R100-R400"
+  ]
+}

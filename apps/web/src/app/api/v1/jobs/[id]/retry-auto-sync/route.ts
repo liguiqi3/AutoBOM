@@ -30,7 +30,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       try {
         rawJson = JSON.parse(rawText)
       } catch {
-        return jsonError('请求体不是合法的 JSON。', 400, undefined, undefined, headers)
+        return jsonError('请求体不是合法的 JSON。', 400, undefined, undefined, { headers })
       }
       parsedBody = bodySchema.parse(rawJson)
     }

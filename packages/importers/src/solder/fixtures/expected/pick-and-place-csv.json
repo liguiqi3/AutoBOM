@@ -1,0 +1,101 @@
+{
+  "placements": [
+    {
+      "ref": "R1",
+      "footprint": "0603",
+      "x": 12.5,
+      "y": 8.2,
+      "layer": "top",
+      "rotation": 90,
+      "comment": "10k"
+    },
+    {
+      "ref": "R2",
+      "footprint": "0603",
+      "x": 14,
+      "y": 8.2,
+      "layer": "top",
+      "rotation": 0,
+      "comment": "10k"
+    },
+    {
+      "ref": "R3",
+      "footprint": "0805",
+      "x": 16,
+      "y": 8.2,
+      "layer": "top",
+      "rotation": 0,
+      "comment": "10k"
+    },
+    {
+      "ref": "R4",
+      "footprint": "0603",
+      "x": 18,
+      "y": 4,
+      "layer": "top",
+      "rotation": 0,
+      "comment": "10k"
+    },
+    {
+      "ref": "R5",
+      "footprint": "0603",
+      "x": 18,
+      "y": 4,
+      "layer": "top",
+      "rotation": 0,
+      "comment": "10k"
+    },
+    {
+      "ref": "C1",
+      "footprint": "0603",
+      "x": 18,
+      "y": 6,
+      "layer": "bottom",
+      "rotation": 0,
+      "comment": "100nF, 25V"
+    },
+    {
+      "ref": "C2",
+      "footprint": "0603",
+      "x": 20,
+      "y": 10,
+      "layer": "bottom",
+      "rotation": 0,
+      "comment": "100nF"
+    },
+    {
+      "ref": "U1",
+      "footprint": "SOT-23",
+      "x": 25,
+      "y": 12,
+      "layer": "top",
+      "rotation": 270,
+      "comment": "Example MCU"
+    },
+    {
+      "ref": "D1",
+      "footprint": "SOD-123",
+      "x": 10,
+      "y": 3,
+      "layer": "top",
+      "rotation": 0,
+      "comment": "EW-1001"
+    },
+    {
+      "ref": "J1",
+      "footprint": "HDR-2.54",
+      "x": 5,
+      "y": 3,
+      "layer": "top",
+      "rotation": 0,
+      "comment": "Header 2.54"
+    }
+  ],
+  "units": "mm",
+  "sourceFormat": "csv",
+  "warnings": [
+    "文件头里没有找到单位声明（Units / 单位），坐标按 mm 处理",
+    "位号 R1 重复（表头后第 1 行已给出，保留第一条位置）",
+    "跳过 2 行没有位号 / 封装 / 坐标的行：表头后第 11 行（位号或封装为空）；表头后第 12 行（位号或封装为空）"
+  ]
+}

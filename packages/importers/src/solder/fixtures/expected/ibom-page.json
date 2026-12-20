@@ -1,0 +1,285 @@
+{
+  "pcbdata": {
+    "edges_bbox": {
+      "minx": 0,
+      "miny": 0,
+      "maxx": 30,
+      "maxy": 25
+    },
+    "edges": [
+      {
+        "type": "segment",
+        "start": [
+          0,
+          0
+        ],
+        "end": [
+          30,
+          0
+        ],
+        "width": 0.15
+      },
+      {
+        "type": "segment",
+        "start": [
+          30,
+          0
+        ],
+        "end": [
+          30,
+          25
+        ],
+        "width": 0.15
+      },
+      {
+        "type": "segment",
+        "start": [
+          30,
+          25
+        ],
+        "end": [
+          0,
+          25
+        ],
+        "width": 0.15
+      },
+      {
+        "type": "segment",
+        "start": [
+          0,
+          25
+        ],
+        "end": [
+          0,
+          0
+        ],
+        "width": 0.15
+      }
+    ],
+    "drawings": {
+      "silkscreen": {
+        "F": [],
+        "B": []
+      },
+      "fabrication": {
+        "F": [],
+        "B": []
+      }
+    },
+    "footprints": [
+      {
+        "ref": "R1",
+        "center": [
+          10,
+          10
+        ],
+        "layer": "F",
+        "bbox": {
+          "pos": [
+            10,
+            10
+          ],
+          "angle": 0,
+          "relpos": [
+            -0.8,
+            -0.4
+          ],
+          "size": [
+            1.6,
+            0.8
+          ]
+        },
+        "pads": [
+          {
+            "layers": [
+              "F"
+            ],
+            "pos": [
+              10.48,
+              10
+            ],
+            "size": [
+              0.64,
+              0.72
+            ],
+            "angle": 0,
+            "shape": "rect",
+            "type": "smd"
+          }
+        ]
+      },
+      {
+        "ref": "R2",
+        "center": [
+          20,
+          10
+        ],
+        "layer": "F",
+        "bbox": {
+          "pos": [
+            20,
+            10
+          ],
+          "angle": 90,
+          "relpos": [
+            -0.4,
+            -0.8
+          ],
+          "size": [
+            0.8,
+            1.6
+          ]
+        },
+        "pads": [
+          {
+            "layers": [
+              "F"
+            ],
+            "pos": [
+              20,
+              9.52
+            ],
+            "size": [
+              0.64,
+              0.72
+            ],
+            "angle": 90,
+            "shape": "rect",
+            "type": "smd"
+          },
+          {
+            "layers": [
+              "F"
+            ],
+            "pos": [
+              20,
+              10.48
+            ],
+            "size": [
+              0.64,
+              0.72
+            ],
+            "angle": 90,
+            "shape": "rect",
+            "type": "smd"
+          }
+        ]
+      },
+      {
+        "ref": "C1",
+        "center": [
+          15,
+          20
+        ],
+        "layer": "B",
+        "bbox": {
+          "pos": [
+            15,
+            20
+          ],
+          "angle": 0,
+          "relpos": [
+            -0.8,
+            -0.4
+          ],
+          "size": [
+            1.6,
+            0.8
+          ]
+        },
+        "pads": [
+          {
+            "layers": [
+              "B"
+            ],
+            "pos": [
+              14.52,
+              20
+            ],
+            "size": [
+              0.64,
+              0.72
+            ],
+            "angle": 0,
+            "shape": "rect",
+            "type": "smd"
+          },
+          {
+            "layers": [
+              "B"
+            ],
+            "pos": [
+              15.48,
+              20
+            ],
+            "size": [
+              0.64,
+              0.72
+            ],
+            "angle": 0,
+            "shape": "rect",
+            "type": "smd"
+          }
+        ]
+      }
+    ],
+    "bom": {
+      "both": [
+        [
+          [
+            "R1",
+            0
+          ],
+          [
+            "R2",
+            1
+          ]
+        ],
+        [
+          [
+            "C1",
+            2
+          ]
+        ]
+      ],
+      "F": [],
+      "B": [],
+      "skipped": [],
+      "fields": {
+        "0": [
+          "10k",
+          "R_0603"
+        ],
+        "1": [
+          "10k",
+          "R_0603"
+        ],
+        "2": [
+          "100n",
+          "C_0402"
+        ]
+      }
+    },
+    "metadata": {
+      "title": "Example Demo Board",
+      "revision": "A",
+      "company": "Example Electronics",
+      "date": "2026-01-01"
+    }
+  },
+  "config": {
+    "dark_mode": false,
+    "show_pads": true,
+    "show_fabrication": false,
+    "highlight_pin1": "none",
+    "redraw_on_drag": true,
+    "bom_view": "left-right",
+    "layer_view": "FB",
+    "checkboxes": "",
+    "extra_fields": [],
+    "fields": [
+      "Value",
+      "Footprint"
+    ]
+  }
+}

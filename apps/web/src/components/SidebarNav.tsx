@@ -29,6 +29,8 @@ const navGroups: Array<{ labelKey: string; items: NavItem[] }> = [
       ['nav.bomCompare', '/bom/compare', ['bom.read'], 'compare'],
       // 对比记录（清单第 191 节）：三个对比页上做过取舍的对比都在这里，定稿的也能重新打开
       ['nav.bomCompareSessions', '/bom/compare/sessions', ['bom.read'], 'compare'],
+      // BOM焊接（清单第 194 节）：上传贴装坐标/BOM 或 ibom 网页，对照板子视图勾焊接进度
+      ['nav.solder', '/solder', ['solder.read'], 'target'],
       ['nav.materials', '/materials', ['materials.read'], 'database'],
       ['nav.matchingRuns', '/matching-runs', ['bom.read'], 'target'],
       // 项目与客户偏好（阶段 5 N5-01）：按客户范围管理项目主线与默认偏好
@@ -127,6 +129,8 @@ export const SidebarNav = ({ user }: { user?: NavUser }) => {
 // 前缀长的排在前面：先匹配到的算。对比记录的路径以对比页的路径开头，要排在它前面
 const detailTitles: Array<[prefix: string, key: string]> = [
   ['/bom/compare/sessions', 'nav.bomCompareSessions'],
+  // 焊接板详情 /solder/<id>：归在「BOM焊接」下
+  ['/solder/', 'nav.solder'],
   ['/bom/compare', 'page.bomCompare.title'],
   ['/bom/merge', 'page.bomMerge.title'],
   ['/bom/', 'breadcrumb.bomDetail'],
@@ -162,6 +166,7 @@ const rootTitles: Record<string, string> = {
   '/conversion-profiles': 'nav.conversionProfiles',
   '/bom-import': 'nav.bomImport',
   '/bom/compare': 'nav.bomCompare',
+  '/solder': 'nav.solder',
   '/materials': 'nav.materials',
   '/matching-runs': 'nav.matchingRuns',
   '/help': 'page.help.title',

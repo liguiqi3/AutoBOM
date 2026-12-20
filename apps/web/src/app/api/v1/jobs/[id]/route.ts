@@ -17,7 +17,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       .findByID({ collection: 'import-jobs', id, depth: 0, user: auth.actor, overrideAccess: false })
       .catch(() => null)
     if (!job) {
-      return jsonError('任务不存在或无权查看。', 404, undefined, undefined, rateLimitHeaders(auth.rateLimit))
+      return jsonError('任务不存在或无权查看。', 404, undefined, undefined, { headers: rateLimitHeaders(auth.rateLimit) })
     }
 
     // 任务产出的 BOM 给一个稳定的顶级字段，调用方轮询到完成后拿它去导出（finalStats 是内部统计，不作为对外契约）。

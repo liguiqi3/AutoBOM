@@ -53,6 +53,9 @@ export const BUILT_IN_ROLES: BuiltinRoleDefinition[] = [
       'bom.reparse',
       'bom.export',
       'bom.lifecycle',
+      // BOM焊接（清单第 194 节）：照 bom.read / bom.import 的口径给
+      'solder.read',
+      'solder.upload',
       'runs.rerun',
       'review.claim',
       'review.assign',
@@ -89,6 +92,8 @@ export const BUILT_IN_ROLES: BuiltinRoleDefinition[] = [
       'files.read',
       'audit.read',
       'bom.read',
+      // BOM焊接：审计员照 bom.read 的口径只给查看，不给上传与删除
+      'solder.read',
       'customers.read',
       'materials.read',
       'prices.read',
@@ -109,6 +114,9 @@ export const BUILT_IN_ROLES: BuiltinRoleDefinition[] = [
       'jobs.read',
       'bom.import',
       'bom.read',
+      // BOM焊接：普通用户照 bom.import / bom.read 的口径给
+      'solder.read',
+      'solder.upload',
       'bom.review',
       'bom.reparse',
       'bom.export',

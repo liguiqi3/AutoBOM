@@ -32,10 +32,10 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       })
       .catch(() => null)
     if (!bom) {
-      return jsonError('BOM 不存在或无权访问。', 404, undefined, undefined, rateLimitHeaders(auth.rateLimit))
+      return jsonError('BOM 不存在或无权访问。', 404, undefined, undefined, { headers: rateLimitHeaders(auth.rateLimit) })
     }
     if (layerParam !== null && layerFilter === '') {
-      return jsonError('请求参数不合法。', 422, undefined, undefined, rateLimitHeaders(auth.rateLimit))
+      return jsonError('请求参数不合法。', 422, undefined, undefined, { headers: rateLimitHeaders(auth.rateLimit) })
     }
 
     // 行：不按层筛时照常让数据库分页。按层筛时层号是从行上的层文字现算的，数据库不能直接筛——先只取每行的编号与层

@@ -28,7 +28,7 @@ export async function GET(request: Request) {
     // 状态是枚举：不认识的取值直接回 422 并列出可以填的。不拦的话数据库按枚举比较时报错，调用方拿到的是 500
     const statuses = status ? bomStatuses(payload) : []
     if (status && !statuses.includes(status)) {
-      return jsonError('请求参数不合法', 422, { formErrors: [], fieldErrors: { status: [`只能是其中之一：${statuses.join('、')}`] } }, undefined, rateLimitHeaders(auth.rateLimit))
+      return jsonError('请求参数不合法', 422, { formErrors: [], fieldErrors: { status: [`只能是其中之一：${statuses.join('、')}`] } }, undefined, { headers: rateLimitHeaders(auth.rateLimit) })
     }
 
     const clauses: Where[] = []

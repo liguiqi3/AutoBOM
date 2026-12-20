@@ -1039,6 +1039,70 @@ export const userGuideDe: HelpPart = {
             },
           ],
         },
+        {
+          id: 'ug-solder',
+          title: '2.12 BOM-Lötansicht',
+          blocks: [
+            {
+              type: 'para',
+              text: 'Die BOM-Lötansicht ist eine Hilfe für die Lötestufe; der Eintrag sitzt in der Gruppe „Werkbank“ der Seitenleiste. Laden Sie die Bestückungsdateien eines Boards hoch, optional mit einer BOM-Tabelle und einem Board-Umriss als DXF, oder stattdessen eine mit InteractiveHtmlBom exportierte Seite, und die Bauteile werden auf eine interaktive Boardzeichnung gesetzt — die linke Tabelle listet die BOM-Zeilen nach Wert und Footprint gruppiert, rechts ist eine zoombare, umdrehbare Boardansicht, und Sie hacken Zeile für Zeile ab, mit einem Fortschritt je Person. Das Ansehen verlangt die Berechtigung „BOM-Lötansicht: Ansehen“.',
+            },
+            {
+              type: 'steps',
+              items: [
+                'Füllen Sie im Formular „Neues Lotboard hochladen“ den Titel aus (optional; ohne ihn zählt der Boardname aus den Dateien oder der Seite) und den Kunden (optional).',
+                'Wählen Sie die Bestückungsdateien (mehrere auf einmal, zum Beispiel eine pro Seite); legen Sie BOM-Tabelle und DXF-Umriss dazu, wenn Sie sie haben. Ohne Bestückungsdateien können Sie stattdessen eine einzelne mit InteractiveHtmlBom exportierte Seite wählen.',
+                'Klicken Sie auf „Board anlegen“: Das Parsen läuft synchron im Request ab (keine Warteschlange), und bei Erfolg landen Sie direkt auf der Boardseite. Nicht erkannte Formate, Dateien über den Grenzen und leere Dateien zeigen ihren Grund im Formular.',
+                '„Meine Lotboards“ darunter listet Boards neueste zuerst (Bauteile, Oberseite, Unterseite, Quelle, Kunde), 20 pro Seite; der Titel öffnet die Board-Werkbank.',
+              ],
+            },
+            {
+              type: 'table',
+              head: ['Eingabe', 'Erforderlich', 'Formate', 'Hinweise'],
+              rows: [
+                ['Bestückungskoordinaten', 'Erforderlich (oder die ibom-Seite)', 'vier Formate: .txt / .csv / .xlsx / .xlsm', 'Pick-and-Place-Text aus Altium Designer. Der Kopf erkennt die Referenzspalte (Designator / RefDes) und die Koordinatenspalten (Mid X / Center-X / X); der Dateikopf sollte eine Einheitenklärung tragen, und die Layer-Spalte (T, TopLayer, BottomLayer und so weiter) entscheidet die Seite. Zeilen ohne Layer gelten als Oberseite, mit einem Hinweis; auch eine Datei ohne Footprint-Spalte funktioniert (Footprints kommen aus der BOM-Tabelle; ohne BOM werden Bauteile als Platzhalterrahmen gezeichnet, mit einem Hinweis); eine .txt-Datei wird an Leerraum getrennt, und kommagetrennte Inhalte werden als CSV gelesen'],
+                ['BOM-Tabelle', 'Optional', 'vier Formate: .csv / .txt / .xlsx / .xlsm', 'Ergänzt Wert, Footprint und Notizen zu jeder Referenz. Eine Designator-Spalte ist notwendig; mehrere Referenzen in einer Zelle und Bereichsangaben wie R1-R5 werden beide gelesen; ohne Mengenspalte zählt die Anzahl der Referenzen'],
+                ['Board-Umriss DXF', 'Optional', '.dxf', 'Die Boardform, nur im ASCII-Textformat; die Einheiten folgen $INSUNITS der Datei. Ohne Umriss dient ein Rechteck 3 mm um die Bauteile als Näherung'],
+                ['ibom-Exportseite', 'Optional (ersetzt die drei Eingaben oben)', '.html', 'Eine Seite, die jemand anderes mit InteractiveHtmlBom exportiert hat: nur die Boarddaten darin werden genommen, und die Seite selbst wird immer von dieser Site gerendert. Mit Komprimierung gespeicherte Exporte sind nicht lesbar und werden abgelehnt'],
+              ],
+            },
+            {
+              type: 'para',
+              text: 'Export aus Altium Designer (die Schritte wurden mit der offiziellen Altium-Dokumentation abgeglichen): Öffnen Sie das PCB und rufen Sie File » Assembly Outputs » Generates pick and place files auf; im Dialog Pick and Place Setup stellen Sie Units auf Metric, setzen unter Formats Häkchen bei CSV und/oder Text und aktivieren die Spalten Center-X und Center-Y. Setzen Sie kein Häkchen bei Y-Flip Bottom Side Components (der Option, die die Y-Werte der Unterseite negiert) — die Plattform liest Ober- und Unterseite in einer Koordinatenrichtung, und mit der Option kommen Unterseiten-Bauteile in der Boardansicht vertikal gespiegelt heraus. Für die BOM rufen Sie Reports » Bill of Materials auf und exportieren über Export Options als MS-Excel oder CSV, mit der Designator-Spalte in der Ausgabe.',
+            },
+            {
+              type: 'list',
+              items: [
+                'Linke Tabelle: die Spalten sind Fertig (Kontrollkästchen), Wert, Footprint, Referenzen, Menge und Seite. Die Werkzeugleiste hat das Suchfeld („Wert, Footprint oder Referenz suchen“, ohne Groß-/Kleinschreibung), den Seitenfilter (Beide Seiten / Oberseite / Unterseite), den Lötfilter (Alle / Zu löten / Gelötet) und den Fortschritt (gelötet von allen Referenzen).',
+                'Tastatur: ↑ ↓ bewegt die aktuelle Zeile (nach dem Filtern nur zwischen den noch sichtbaren Zeilen); die Leertaste markiert die ganze aktuelle Zeile als gelötet oder nimmt es zurück. Sitzt der Fokus in einem Textfeld, einem Knopf oder einem Kontrollkästchen, wird die Leertaste nicht abgefangen.',
+                'Sich gegenseitig finden: ein Klick auf eine Zeile — oder das Hingehen mit der Tastatur — hebt die Gruppe auf dem Board zusammen hervor (Bauteile der anderen Seite auch, sichtbar an ihrem Umriss, wenn das Board sie verdeckt); ein Klick auf ein Bauteil auf dem Board wählt die passende Zeile und scrollt sie in den Blick.',
+                'Die „Boardansicht“ rechts ist der InteractiveHtmlBom-Viewer, eingebettet in eine Seite dieser Site: umschalten zwischen Vorderseite / beide / Rückseite (F / FB / B), und das Einstellungsmenü hält dunkles Design, Bestückungsdruck, Pad-Sichtbarkeit und das Speichern eines Bildes bereit; das Design folgt dem Hell-/Dunklschalter im Seitenkopf. Die Ansicht wird aus den Platzierungen erzeugt: Näherungen von Bauteilkörpern und Pads (Pads nur für zweipolige Teile mit erkanntem Größencode), nicht die vollständigen Grafiken aus einer PCB-Konstruktionsdatei.',
+                'Hinweise aus dem Import: Befunde des Parsens (fehlende Einheitenklärung, fehlende Layer-Spalte, doppelte Referenzen, Footprints ohne erkennbaren Größencode und so weiter) sind eingeklappt in der Liste „Hinweise aus dem Import“ oben auf der Seite.',
+                'Referenzen nur in der BOM: Referenzen, die in der BOM stehen aber in den Platzierungen fehlen, stehen in einer eigenen letzten Zeile (ohne Kontrollkästchen); sie können nicht in die Boardansicht kommen.',
+              ],
+            },
+            {
+              type: 'note',
+              text: 'Der Fortschritt ist ein Datensatz je Person und je Board: ein Haken oder das Zurücknehmen speichert sofort die ganze Liste, und ein Fehlschlag stellt den alten Zustand wieder her und sagt es. Das eigene Fortschrittslesen und -schreiben braucht nur die Berechtigung „BOM-Lötansicht: Ansehen“.',
+            },
+            {
+              type: 'table',
+              head: ['Berechtigung', 'Was sie erlaubt', 'Wer sie unter den Standardrollen hat'],
+              rows: [
+                ['solder.read (BOM-Lötansicht: Ansehen)', 'Lotboards, Boarddetails, Viewer-Daten und den eigenen Lötfortschritt ansehen (Lesen und Schreiben des Fortschritts brauchen nur diese)', 'Systemadministrator, Materialingenieur, Nur-Lese-Auditor, Benutzer'],
+                ['solder.upload (BOM-Lötansicht: Hochladen & Löschen)', 'Pick-and-Place-Dateien, BOM-Tabellen, Boardumrisse oder ibom-Seiten hochladen, um Lotboards anzulegen; eigene Lotboards löschen', 'Systemadministrator, Materialingenieur, Benutzer'],
+              ],
+            },
+            {
+              type: 'para',
+              text: 'Ein Board zu löschen verlangt die Berechtigung „BOM-Lötansicht: Hochladen & Löschen“ und ist auf selbst angelegte Boards beschränkt (Konten mit dem Datenbereich „alle“ sind die Ausnahme). Das Löschen greift weit: der Lötfortschritt aller Leute auf diesem Board geht mit, während die Originaldateien und die Boarddaten im Objektspeicher bleiben und von der Speicherabstimmung und der Waisen-Rückgewinnung der Datenwartekonsole behandelt werden. Ein Bestätigungsdialog nennt beide Folgen; Anlegen und Löschen eines Boards schreiben jeweils einen Audit-Eintrag.',
+            },
+            {
+              type: 'note',
+              text: 'Grenzen: eine Einzeldatei ist auf 10 MB begrenzt, ein Board auf 20.000 Referenzen; die Datei-Dialoge der Bestückungs- und der BOM-Eingabe bieten die vier Formate an, die der Parser liest (.csv / .txt / .xlsx / .xlsm), und das alte .xls-Format wird nicht gelesen. pnpm seed:demo legt für das Testkonto ein fiktives Demo-Board an (ExampleWorks_ControlBoard_R03), damit die Online-Demo zeigen kann, wie die BOM-Lötansicht aussieht.',
+            },
+          ],
+        },
       ],
     },
     {

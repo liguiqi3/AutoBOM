@@ -1034,6 +1034,70 @@ export const userGuideFr: HelpPart = {
             },
           ],
         },
+        {
+          id: 'ug-solder',
+          title: '2.12 Brasage BOM',
+          blocks: [
+            {
+              type: 'para',
+              text: "Le brasage BOM est une aide à l'étape de soudure ; l'entrée se trouve dans le groupe « Poste de travail » de la barre latérale. Téléversez les fichiers de coordonnées de placement d'une carte, avec en option une BOM et un contour de carte au format DXF, ou à la place une page exportée d'InteractiveHtmlBom : les composants sont posés sur un dessin de carte interactif. Le tableau de gauche liste les lignes de BOM groupées par valeur et empreinte, la droite est une vue de carte zoomable et retournable, et vous cochez les lignes au fur et à mesure, avec une progression tenue par personne. La consultation demande la permission « Brasage BOM : consultation ».",
+            },
+            {
+              type: 'steps',
+              items: [
+                'Dans le formulaire « Téléverser une nouvelle carte », remplissez le titre (facultatif ; à défaut, le nom de carte des fichiers ou de la page) et le client (facultatif).',
+                'Choisissez les fichiers de coordonnées de placement (plusieurs à la fois, par exemple un par face) ; ajoutez la BOM et le contour DXF si vous les avez. Sans coordonnées de placement, vous pouvez sélectionner à la place une seule page exportée d’InteractiveHtmlBom.',
+                'Cliquez sur « Créer la carte » : l’analyse se fait en même temps que la requête (pas de file d’attente) et, en cas de succès, vous arrivez directement sur la page de la carte. Les formats non reconnus, les fichiers au-delà des limites et les fichiers vides affichent leur raison dans le formulaire.',
+                '« Mes cartes de brasage » en dessous liste les cartes de la plus récente à la plus ancienne (composants, face supérieure, face inférieure, source, client), 20 par page ; le titre ouvre le plan de travail de la carte.',
+              ],
+            },
+            {
+              type: 'table',
+              head: ['Entrée', 'Obligatoire', 'Formats', 'Remarques'],
+              rows: [
+                ['Coordonnées de placement', 'Obligatoire (ou la page ibom)', 'quatre formats : .txt / .csv / .xlsx / .xlsm', 'Texte pick-and-place exporté d’Altium Designer. L’en-tête reconnaît la colonne de repères (Designator / RefDes) et les colonnes de coordonnées (Mid X / Center-X / X) ; le fichier devrait porter une déclaration d’unités, et la colonne de couche (T, TopLayer, BottomLayer, etc.) décide de la face. Les lignes sans couche comptent comme face supérieure, avec une note ; un fichier sans colonne d’empreinte fonctionne aussi (les empreintes viennent de la feuille BOM ; sans BOM, les composants sont dessinés en cadres de repère, avec une note) ; un fichier .txt est découpé sur les blancs, et un contenu séparé par des virgules est lu comme un CSV'],
+                ['BOM', 'Facultatif', 'quatre formats : .csv / .txt / .xlsx / .xlsm', 'Ajoute valeur, empreinte et remarques à chaque repère. Une colonne Designator est nécessaire ; plusieurs repères dans une cellule et les écritures d’intervalle comme R1-R5 se lisent toutes les deux ; sans colonne de quantité, on compte les repères'],
+                ['Contour DXF', 'Facultatif', '.dxf', 'La forme de la carte, au format texte ASCII seulement ; les unités suivent $INSUNITS du fichier. Sans contour, un rectangle à 3 mm autour des composants sert d’approximation'],
+                ['Page exportée ibom', 'Facultatif (remplace les trois entrées ci-dessus)', '.html', 'Une page exportée avec InteractiveHtmlBom par quelqu’un d’autre : seules les données de la carte qu’elle contient sont prises, et la page est toujours rendue par ce site. Les exports enregistrés avec compression ne peuvent pas être lus et sont refusés'],
+              ],
+            },
+            {
+              type: 'para',
+              text: "Export depuis Altium Designer (les étapes ont été vérifiées dans la documentation officielle d'Altium) : ouvrez le PCB et lancez File » Assembly Outputs » Generates pick and place files ; dans la boîte Pick and Place Setup, réglez Units sur Metric, cochez CSV et/ou Text sous Formats et activez les colonnes Center-X et Center-Y. Ne cochez pas Y-Flip Bottom Side Components (l'option qui inverse le signe des Y de la face inférieure) — la plateforme lit les deux faces dans un même sens de coordonnées, et avec l'option activée les composants du dessous ressortent inversés verticalement dans la vue de carte. Pour la BOM, lancez Reports » Bill of Materials et exportez via Export Options en MS-Excel ou CSV, en gardant la colonne Designator dans la sortie.",
+            },
+            {
+              type: 'list',
+              items: [
+                'Tableau de gauche : les colonnes sont Fait (case à cocher), Valeur, Empreinte, Repères, Quantité et Face. La barre d’outils propose la recherche (« Rechercher valeur, empreinte ou repère », sans distinction de casse), le filtre de face (Toutes les faces / Face supérieure / Face inférieure), le filtre de brasage (Toutes / À braser / Brasée) et la progression (brasées sur le total des repères).',
+                'Clavier : ↑ ↓ déplacent la ligne courante (après filtrage, seulement entre les lignes encore visibles) ; Espace marque toute la ligne courante brasée ou l’annule. Quand le focus est dans une zone de texte, un bouton ou une case à cocher, Espace n’est pas intercepté.',
+                'Repérage mutuel : cliquer une ligne — ou y arriver au clavier — met le groupe en surbrillance sur la carte (les composants de l’autre face aussi, visibles par leur contour quand la carte les cache) ; cliquer un composant sur la carte sélectionne la ligne correspondante et l’amène à l’écran.',
+                'La « Vue de la carte » à droite est la visionneuse InteractiveHtmlBom intégrée à une page de ce site : on bascule entre face / deux faces / dos (F / FB / B), et le menu de réglages garde le mode sombre, la sérigraphie, la visibilité des plots et l’enregistrement d’une image ; le thème suit le commutateur clair/sombre de l’en-tête. La vue est générée depuis les placements : des approximations des corps et des plots (plots seulement pour les composants à deux pattes dont le code de taille est reconnu), pas le dessin complet lu depuis un fichier de conception PCB.',
+                'Notes d’import : les constats de l’analyse (déclaration d’unités manquante, colonne de couche manquante, repères en double, empreintes sans code de taille reconnaissable, etc.) sont repliés dans la liste « Notes d’import » en haut de la page.',
+                'Repères seulement dans la BOM : les repères présents dans la BOM mais absents des coordonnées sont listés sur leur propre dernière ligne (sans case à cocher) ; ils ne peuvent pas entrer dans la vue de carte.',
+              ],
+            },
+            {
+              type: 'note',
+              text: 'La progression est un enregistrement par personne et par carte : un cochage ou un décochage enregistre toute la liste immédiatement, et un échec rétablit l’ancien état en le signalant. Lire et écrire sa propre progression demande seulement la permission « Brasage BOM : consultation ».',
+            },
+            {
+              type: 'table',
+              head: ['Permission', 'Ce qu’elle permet', 'Rôles préconfigurés qui la tiennent'],
+              rows: [
+                ['solder.read (Brasage BOM : consultation)', 'Voir les cartes de brasage, leur détail, les données de la visionneuse et sa propre progression de soudage (la lire et l’écrire demande seulement celle-ci)', 'Administrateur système, Ingénieur matériaux, Auditeur en lecture seule, Utilisateur'],
+                ['solder.upload (Brasage BOM : envoi et suppression)', 'Téléverser des coordonnées de placement, des BOM, des contours ou des pages ibom pour créer des cartes ; supprimer ses propres cartes', 'Administrateur système, Ingénieur matériaux, Utilisateur'],
+              ],
+            },
+            {
+              type: 'para',
+              text: 'Supprimer une carte demande la permission « Brasage BOM : envoi et suppression » et se limite aux cartes que vous avez créées vous-même (les comptes dont la portée de données est « tout » font exception). La suppression porte loin : la progression de tout le monde sur cette carte part avec elle, tandis que les fichiers originaux et les données de la carte dans le stockage d’objets restent et sont traités par la réconciliation de stockage et le retour des orphelins de la console de maintenance des données. Une boîte de confirmation nomme ces deux conséquences ; créer et supprimer une carte écrivent chacun une entrée d’audit.',
+            },
+            {
+              type: 'note',
+              text: 'Limites : un fichier est plafonné à 10 Mo et une carte à 20 000 repères ; les sélecteurs de fichiers des coordonnées de placement et de la BOM proposent les quatre formats que l’analyseur lit (.csv / .txt / .xlsx / .xlsm), et l’ancien format .xls n’est pas lu. pnpm seed:demo crée une carte de démonstration fictive (ExampleWorks_ControlBoard_R03) pour le compte d’essai, afin que la démo en ligne montre à quoi ressemble le brasage BOM.',
+            },
+          ],
+        },
       ],
     },
     {

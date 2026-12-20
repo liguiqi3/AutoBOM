@@ -25,4 +25,6 @@ export {
 export { classificationRulesImporter } from './json-rules/classification'
 export { packageRulesImporter } from './json-rules/package'
 export { regexPatternsImporter } from './json-rules/regex'
+// BOM焊接：贴片坐标、焊接 BOM、板框 DXF 的解析与 InteractiveHtmlBom pcbdata 的生成
+export * from './solder'
 export * from './shared'

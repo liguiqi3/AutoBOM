@@ -733,16 +733,17 @@ export class AutoBOMClient {
 
   /**
    * 一只物料的使用记录（GET /api/v1/materials/{id}/usage）。需要 materials:read。
-   * data 是使用汇总：bomCount（用过它的 BOM 份数，即复用次数）、projectCount（客户 + 项目名去重）、firstUsedAt、lastUsedAt；
+   * 返回值里 bomCount（用过它的 BOM 份数，即复用次数）、projectCount（客户 + 项目名去重）、firstUsedAt、lastUsedAt 是使用汇总；
    * items 每一条是一次使用或撤销（kind = add / remove），带 projectName、customerName、bomFileId、bomLabel、
-   * quantity、refdesCount、source（sync / backfill / mock）与 occurredAt。
+   * quantity、refdesCount、source（sync / backfill / mock）与 occurredAt；pagination 是 items 的分页。
    */
   async getMaterialUsage(materialId: string, options: { page?: number; limit?: number } = {}): Promise<Json> {
     const query = new URLSearchParams()
     for (const [key, value] of Object.entries(options)) if (value !== undefined) query.set(key, String(value))
-    return AutoBOMClient.unwrap(
-      await this.request('GET', `/api/v1/materials/${encodeURIComponent(materialId)}/usage${query.size ? `?${query}` : ''}`),
-    ) as Json
+    const payload = (await this.request('GET', `/api/v1/materials/${encodeURIComponent(materialId)}/usage${query.size ? `?${query}` : ''}`)) as Json
+    // 服务端把使用日志（items）与分页（pagination）放在统一响应包的顶层、不在 data 里：
+    // unwrap 只取 data 会把它们丢掉，这里摊平成并列字段一起回。
+    return { ...(AutoBOMClient.unwrap(payload) as Json), items: payload.items, pagination: payload.pagination }
   }
 }
 

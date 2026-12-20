@@ -19,7 +19,7 @@ Companies in hardware development and electronics manufacturing receive BOM spre
 
 It is a **self-hosted web application**: the data lives in your own PostgreSQL and object storage; the interface, the admin panel, exported files and API errors come in six languages; external programs get an open API with keys, rate limiting and usage accounting; the rule library in the repository can be used as is, while the material library, truth table and sample BOMs are the deployer's own data.
 
-Scale (counted in the repository on 2026-12-20): 13 business modules, 64 business collections, 162 route handler files, 48 pages, 6 queues, 40 permission points, 59 migrations; on the test side 186 unit and regression spec files, 91 integration spec files and 64 end-to-end spec files.
+Scale (2026-12-20 per repository count): 14 business modules, 66 business collections, 167 route handler files, 50 pages, 6 queues, 42 permission points, 61 migrations; on the test side 198 unit and regression spec files, 92 integration spec files and 65 end-to-end spec files.
 
 ## One diagram {#at-a-glance}
 
@@ -79,7 +79,7 @@ Three sentences:
 | Layer | Technology |
 | --- | --- |
 | Frontend | Next.js 16 (App Router, React 19, strict TypeScript); no UI component framework, styling is one hand-written CSS file |
-| Application and admin | Payload CMS 3: data modelling (64 business collections, 1 global config), Local API, the `/admin` panel; `@payloadcms/db-postgres` and `@payloadcms/richtext-lexical` at the same version |
+| Application and admin | Payload CMS 3: data modelling (66 business collections, 1 global config), Local API, the `/admin` panel; `@payloadcms/db-postgres` and `@payloadcms/richtext-lexical` at the same version |
 | Database | PostgreSQL 16 (`pg_trgm` extension) through `pg`; the schema is created and upgraded only by migrations |
 | Queues | Redis 7 with BullMQ, six queues: import, matching, export, notification, quotation, maintenance |
 | Object storage | Standard S3 interface (the bundled Compose files provide RustFS; any S3-compatible service works); falls back to the local directory `storage/objects/` when not configured |
@@ -134,10 +134,10 @@ AutoBOM/
 │  │  ├─ src/app/
 │  │  │  ├─ (site)/          # website: home, product, solutions, deployment and support, online demo
 │  │  │  ├─ (auth)/          # login, registration, password recovery
-│  │  │  ├─ (workbench)/     # the 38 workbench pages (used after login)
+│  │  │  ├─ (workbench)/     # the 40 workbench pages (used after login)
 │  │  │  ├─ (payload)/       # Payload admin (/admin) and the mount points of custom components
 │  │  │  └─ api/             # the application's own APIs: public APIs for the pages and the /api/v1 open API
-│  │  ├─ src/modules/<domain>/ # 13 business modules: collections/ configs, services/ domain logic, index.ts public entry
+│  │  ├─ src/modules/<domain>/ # 14 business modules: collections/ configs, services/ domain logic, index.ts public entry
 │  │  ├─ src/lib/            # platform layer: database, queues, storage, permissions, environment, i18n and more
 │  │  ├─ src/i18n/           # dictionaries in six languages, translations of API errors
 │  │  ├─ src/components/     # components shared across pages (admin/ holds the admin panel customizations)
@@ -183,6 +183,7 @@ The collections and the domain services of one business domain live in the same 
 | Module | Responsibility in one sentence | Main pages |
 | --- | --- | --- |
 | `bom` | BOMs and rows, lifecycle (freeze, delivery, archive), version comparison and carry-over, conversion diff, comparing two uploaded files, compare records and decisions, merge and split, export templates and the export engine | BOM conversion, BOM detail, version comparison, conversion diff, compare records, merge BOMs, export templates |
+| `solder` | Solder boards and soldering progress (Solder view): pick-and-place files, a BOM table, a board-outline DXF or an ibom export page are assembled into an interactive soldering aid, with progress kept per person | Solder view, board workbench |
 | `conversion` | Import jobs and staging, the stored-file library, background data imports and rollback, import profiles, conversion profiles, delivery packages | Import job detail, import profiles, conversion profiles |
 | `matching` | Matching runs and candidates, matching profiles, the row-by-row comparison of two rule versions (the computation behind pre-publish simulations), the golden benchmark | Matching runs |
 | `rules` | Rule versions and their lifecycle, classification and package rules, regex operators, personal rules, customer truth tables, the records of pre-publish simulations and the simulation gate | Rules center, my regex rules, the rule groups in the admin panel (rule versions, simulation runs, simulation row diffs) |
@@ -215,6 +216,7 @@ flowchart TB
   review --> notify
   materials --> notify
   customers
+  solder
   notify
   platform
 ```
@@ -222,10 +224,10 @@ flowchart TB
 Three rules, enforced by the architecture guard test `src/lib/architecture.test.ts` (run by every `pnpm verify:fixtures` and by continuous integration, with no exemptions):
 
 1. **The platform layer imports no business module**, and the shared packages import no framework or app code.
-2. **Imports of another module go through its `index.ts` only** (client components in the browser go through `client.ts` only), never into its internals; if an export is missing, add it to the entry.
+2. **Imports of another module go through its `index.ts` only** (client components in the browser go through `client.ts` only, and `client.ts` itself must not bring Node, the database or the importers package into the browser), never into its internals; if an export is missing, add it to the entry.
 3. **Module entries form no cycle, and `payload.config` is loaded only when it is used**: the config imports the collections of every module, so importing the config at the top level of a module or a platform file creates an initialization cycle.
 
-In terms of direction, `platform` and `notify` are the leaves; `conversion` sits in the middle and connects import, matching, rules, review and quotation; `integrations` sits on top and opens the conversion capability to external systems; `customers` and `materials` are used only by pages, routes and the worker and imported by no other module.
+In terms of direction, `platform` and `notify` are the leaves; `conversion` sits in the middle and connects import, matching, rules, review and quotation; `integrations` sits on top and opens the conversion capability to external systems; `customers`, `materials` and `solder` are used only by pages, routes and the worker (`solder` also by the demo board of seed:demo) and imported by no other business module.
 
 ## End-to-end flows {#main-flow}
 

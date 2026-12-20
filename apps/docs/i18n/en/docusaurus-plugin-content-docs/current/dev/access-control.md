@@ -8,7 +8,7 @@ The permission model of AutoBOM has three layers, "permission points + roles + d
 
 ## Permission points {#permissions}
 
-The complete set of permission points (40) is defined in one file: `permissionCatalog` in `src/lib/access/permissions.ts`, named `domain.action`, with the types as the documentation. What an account may do depends only on whether it holds the matching permission point, no longer on "which role it is".
+The complete set of permission points (42) is defined in one file: `permissionCatalog` in `src/lib/access/permissions.ts`, named `domain.action`, with the types as the documentation. What an account may do depends only on whether it holds the matching permission point, no longer on "which role it is".
 
 | Domain | Permission points |
 | --- | --- |

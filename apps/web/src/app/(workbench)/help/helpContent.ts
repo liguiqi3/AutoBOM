@@ -675,6 +675,70 @@ export const helpParts: HelpPart[] = [
               },
             ],
           },
+          {
+            id: 'ug-solder',
+            title: '2.12 BOM焊接',
+            blocks: [
+              {
+                type: 'para',
+                text: '「BOM焊接」是焊接阶段的辅助视图，入口在侧栏「工作台」一组的「BOM焊接」：上传一块板子的贴装坐标（可选带 BOM 表与板框 DXF），或直接传一个 InteractiveHtmlBom 导出的网页，元器件就摆到可交互的板子图上——左边是按「值 + 封装」分组的 BOM 行，右边是可放大、翻面、高亮的板子视图，焊完一行勾一行，进度按人分开记。看板子要「BOM焊接：查看」权限点。',
+              },
+              {
+                type: 'steps',
+                items: [
+                  '在「上传新的焊接板」表单里填标题（可选，默认取贴装文件或网页里的板名）与客户（可选）。',
+                  '选贴装坐标文件（可以一次多选几份，比如顶面与底面各一份）；有 BOM 表与板框 DXF 就一起选上。没有贴装坐标时，也可以只选一个 InteractiveHtmlBom 导出的网页代替。',
+                  '点「建焊接板」：解析在请求里同步做完（不进队列），成功后直接跳到板子页；认不出的格式、超过大小或位号上限、空文件，原因会原样显示在表单上。',
+                  '页面下方的「我的焊接板」按时间倒序列出板子（元件数、顶面、底面、来源、客户），每页 20 条；点标题进入板子工作台。',
+                ],
+              },
+              {
+                type: 'table',
+                head: ['输入', '必填', '格式', '说明'],
+                rows: [
+                  ['贴装坐标', '必填（或改传 ibom 网页）', '.txt / .csv / .xlsx / .xlsm', 'Altium Designer 导出的 Pick and Place 文本。表头认位号列（Designator / RefDes / 位号）与坐标列（Mid X / Center-X / X），文件头要有单位声明，层列（T、TopLayer、BottomLayer 等）决定顶面还是底面；没有层列的行按顶面处理并提示；没有封装列也能建板（封装取 BOM 表里的，没有 BOM 时按占位框画出并提示一次）；.txt 按空白分列，内容是逗号分隔的也认'],
+                  ['BOM 表', '可选', '.csv / .txt / .xlsx / .xlsm', '给位号配上值、封装与备注。位号列（Designator）必须有，一格多个位号与 R1-R5 这类范围写法都认；没有数量列时按位号数计'],
+                  ['板框 DXF', '可选', '.dxf', '板子外形，只支持 ASCII 文本格式，单位按文件里的 $INSUNITS。没有板框时按元器件中心外扩 3 mm 的矩形近似'],
+                  ['ibom 导出网页', '可选（代替上面三项）', '.html', '别人用 InteractiveHtmlBom 导出的网页：只取其中的板子数据，页面仍由本站自己的模板渲染；开了压缩的导出取不出数据，会拒绝'],
+                ],
+              },
+              {
+                type: 'para',
+                text: '从 Altium Designer 导出（步骤对着 Altium 官方文档核实）：打开 PCB 后走 File » Assembly Outputs » Generates pick and place files，在 Pick and Place Setup 对话框里把 Units 选 Metric、Formats 勾 CSV 和/或 Text、坐标列勾 Center-X 与 Center-Y；不要勾 Y-Flip Bottom Side Components（底面 Y 取反）——平台按同一套坐标方向读顶面与底面，勾了它，底面元器件在板子视图里会上下镜像。BOM 走 Reports » Bill of Materials，在 Export Options 里以 MS-Excel 或 CSV 导出，保持位号列（Designator）在输出里。',
+              },
+              {
+                type: 'list',
+                items: [
+                  '左表：列为已焊（勾选框）、值、封装、位号、数量、面；工具条上是搜索框（「搜索值、封装或位号」，不分大小写）、面筛选（全部面 / 顶面 / 底面）、已焊筛选（全部 / 未焊 / 已焊）与进度（已焊 / 总数）。',
+                  '键盘：↑ ↓ 移动当前行（筛选后只在看得见的行之间走）；空格把当前行整行标已焊 / 取消。焦点在输入框、按钮或勾选框上时空格不接管。',
+                  '互相定位：点一行（或用键盘走到一行），板上这组元器件一起高亮（另一面的也高亮，被板子挡住时看得到轮廓）；点板上的元器件，左表选中对应行并滚到可见。',
+                  '右侧的「板子视图」是嵌在本站自己页面里的 InteractiveHtmlBom 查看器：正面 / 双面 / 背面（F / FB / B）可切，设置菜单里有暗色、丝印、焊盘显隐与保存图片；主题跟随页头的深浅色。视图由贴装坐标生成：画的是元器件外形与焊盘的近似（焊盘只给认得出尺寸码的两脚器件），不是从 PCB 设计文件读出的完整图形。',
+                  '导入时的提示：解析发现的问题（缺单位声明、缺层列、重复位号、认不出尺寸码的封装等）收在页面顶部「导入时的提示」折叠列表里。',
+                  'BOM 独有的位号：BOM 里有、坐标里没有的位号单独列在最后一行（没有勾选框），进不了板子视图。',
+                ],
+              },
+              {
+                type: 'note',
+                text: '进度一行「一个人 + 一块板」：勾选或取消都立即整行保存，保存失败会恢复原状并提示。看与写自己的进度只要「BOM焊接：查看」权限点。',
+              },
+              {
+                type: 'table',
+                head: ['权限点', '能做什么', '预置角色里谁有'],
+                rows: [
+                  ['solder.read（BOM焊接：查看）', '查看焊接板列表、板子明细、查看器数据与自己的焊接进度（进度的读与写只要这一个）', '系统管理员、物料工程师、只读审计员、普通用户'],
+                  ['solder.upload（BOM焊接：上传与删除）', '上传贴装坐标、BOM 表、板框或 ibom 网页建焊接板；删除自己建立的焊接板', '系统管理员、物料工程师、普通用户'],
+                ],
+              },
+              {
+                type: 'para',
+                text: '删除板子要「BOM焊接：上传与删除」权限点，且只能删自己建立的板子（数据范围是「全部」的账号例外）。删除是连带性的：这块板上每个人的进度一起删掉；存储里的原始文件与板子数据保留，由数据维护台的存储对账与孤儿回收处理。删除前有确认框，列出这两条后果；建板与删板各写一条审计。',
+              },
+              {
+                type: 'note',
+                text: '限制：单个文件不超过 10 MB，一块板的位号总数不超过 20,000；贴装坐标与 BOM 的文件选择框列的都是解析器认得的四种格式（.csv / .txt / .xlsx / .xlsm），老格式 .xls 不认。pnpm seed:demo 会给试用账号建一块虚构的演示板（ExampleWorks_ControlBoard_R03），在线演示里可以直接看「BOM焊接」的样子。',
+              },
+            ],
+          },
         ],
       },
       {
@@ -1483,7 +1547,7 @@ corepack pnpm --dir apps/web import:bom -- --file ../../test_bom/<样本>.xlsx -
                   '对外请求的 SSRF 防护：出站 Webhook 地址必须是 https:// 且不能是内网或本机地址（validateWebhookUrl）；外部连接的地址只有「角色：管理」权限点能改。',
                   '凭据不进数据库、不进 JSON 配置（只存环境变量名）；审计快照写入前脱敏；导出的 CSV 对以 = + - @ 开头的文本补单引号。',
                   '上传：文件类型按扩展名白名单（BOM 只认 .xlsx / .xlsm），大小上限 50 MB；解析按纯函数做，不执行工作簿里的宏。',
-                  '安全响应头在 next.config.ts 里统一设置；HSTS 与内容安全策略交给反向代理。',
+                  '安全响应头在 next.config.ts 里统一设置；HSTS 与内容安全策略交给反向代理。唯一的例外是焊接查看器页 /solder/[id]/viewer：它在应用层自带内容安全策略（modules/solder/services/viewerTemplate.ts 的 VIEWER_CSP，查看器路由放进响应头）——这一页的内联脚本与内联样式有意放开（上游模板的数据脚本与事件属性所需），其余来源全部收住。',
                   '验证：权限验收必须按角色用 URL 打开页面（REST 通过不算数）；防护类改动做反向验证；开放接口的端到端用两套 SDK 对着运行中的应用真实调用。',
                 ],
               },
@@ -1922,7 +1986,7 @@ corepack pnpm --dir apps/web import:bom -- --file ../../test_bom/<sample>.xlsx -
                 'SSRF protection for outbound requests: a webhook URL must be https:// and must not be an intranet or local address (validateWebhookUrl); the base URL of an external connection can only be changed with the "Roles: manage" permission.',
                 'Credentials never enter the database or JSON config (only the environment variable name is stored); audit snapshots are sanitized before they are written; exported CSV files prefix a single quote to text starting with = + - @.',
                 'Uploads: the file type is an extension allow-list (BOMs accept .xlsx / .xlsm only) with a 50 MB size cap; parsing is done by pure functions and never runs workbook macros.',
-                'Security response headers are set in one place in next.config.ts; HSTS and Content-Security-Policy are left to the reverse proxy.',
+                'Security response headers are set in one place in next.config.ts; HSTS and Content-Security-Policy are left to the reverse proxy. The one exception is the solder viewer page /solder/[id]/viewer: it ships its own application-level Content-Security-Policy (VIEWER_CSP in modules/solder/services/viewerTemplate.ts, sent by the viewer route) — inline scripts and inline styles are deliberately allowed on that page (required by the vendored template\u2019s data scripts and event attributes), and every other source is locked down.',
                 'Verification: permission acceptance must open pages by role through their URL (a passing REST call proves nothing); protective changes get a reverse check; the end-to-end tests of the open API call the running app for real with both SDKs.',
               ],
             },

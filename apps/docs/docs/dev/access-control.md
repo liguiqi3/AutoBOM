@@ -8,7 +8,7 @@ AutoBOM 的权限模型是「权限点 + 角色 + 数据范围」三层，审计
 
 ## 权限点 {#permissions}
 
-权限点全集（40 个）定义在一个文件里：`src/lib/access/permissions.ts` 的 `permissionCatalog`，按「域.动作」命名，类型即文档。账号能做什么只看它有没有对应的权限点，不再看「它是什么角色」。
+权限点全集（42 个）定义在一个文件里：`src/lib/access/permissions.ts` 的 `permissionCatalog`，按「域.动作」命名，类型即文档。账号能做什么只看它有没有对应的权限点，不再看「它是什么角色」。
 
 | 域 | 权限点 |
 | --- | --- |

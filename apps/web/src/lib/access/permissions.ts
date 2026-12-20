@@ -73,6 +73,15 @@ export const permissionCatalog = {
     '将 BOM 标记已交付、撤回交付、归档、取消归档，以及冻结或解冻',
     'Mark BOMs as delivered, reopen delivery, archive or unarchive them, and freeze or unfreeze them',
   ),
+  // BOM焊接（清单第 194 节）：焊接辅助视图的查看与上传是自己的两个权限点，不复用 bom.*——
+  // 只做焊接不看 BOM 转化的账号（例如产线）与能上传板子的人分别授权
+  'solder.read': entry('BOM焊接：查看', 'Solder view: view', '查看焊接板列表、板子明细、查看器数据与自己的焊接进度', 'View solder boards, board details, viewer data and your own soldering progress'),
+  'solder.upload': entry(
+    'BOM焊接：上传与删除',
+    'Solder view: upload & delete',
+    '上传贴装坐标、BOM 表、板框或 ibom 网页建焊接板，删除自己的焊接板',
+    'Upload pick-and-place files, BOM tables, board outlines or ibom pages to create solder boards; delete your own solder boards',
+  ),
   'runs.rerun': entry('匹配：重跑', 'Matching: re-run', '重新跑一次匹配', 'Run matching again'),
   'review.claim': entry('复核：领取', 'Review: claim', '把复核队列里的 BOM 领给自己，或释放回队列', 'Claim a BOM from the review queue for yourself, or release it back'),
   'review.assign': entry('复核：分派', 'Review: assign', '把复核队列里的 BOM 分派给别人', 'Assign a BOM in the review queue to someone else'),
@@ -143,6 +152,7 @@ const GROUP_OF_DOMAIN: Record<string, string> = {
   bom: 'conversion',
   runs: 'conversion',
   review: 'conversion',
+  solder: 'conversion',
   customers: 'master',
   materials: 'master',
   prices: 'quotation',

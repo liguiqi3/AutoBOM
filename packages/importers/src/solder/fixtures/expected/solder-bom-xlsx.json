@@ -1,0 +1,74 @@
+{
+  "rows": [
+    {
+      "refs": [
+        "R1",
+        "R2",
+        "R3",
+        "R4",
+        "R5"
+      ],
+      "value": "10kΩ",
+      "footprint": "0603",
+      "quantity": 5,
+      "extra": {
+        "备注": "1% 电阻"
+      }
+    },
+    {
+      "refs": [
+        "C1",
+        "C2",
+        "C3"
+      ],
+      "value": "100nF",
+      "footprint": "0603",
+      "quantity": 3,
+      "extra": {}
+    },
+    {
+      "refs": [
+        "U1"
+      ],
+      "value": "Example MCU",
+      "footprint": "SOT-23",
+      "quantity": 1,
+      "extra": {
+        "备注": "主控"
+      }
+    },
+    {
+      "refs": [
+        "D1"
+      ],
+      "value": "EW-1001",
+      "footprint": "SOD-123",
+      "quantity": 1,
+      "extra": {}
+    },
+    {
+      "refs": [
+        "J1"
+      ],
+      "value": "Header 2.54",
+      "footprint": "HDR-2.54",
+      "quantity": 1,
+      "extra": {}
+    },
+    {
+      "refs": [
+        "R100-R400"
+      ],
+      "value": "越界范围",
+      "footprint": "0603",
+      "quantity": 1,
+      "extra": {
+        "备注": "跨度超过 200，不展开"
+      }
+    }
+  ],
+  "warnings": [
+    "位号 R1 在工作表第 2 行（10kΩ）已经出现过，本行不再计入",
+    "位号范围「R100-R400」不展开：两端的字母前缀要相同、跨度不超过 200，按单个位号原样保留"
+  ]
+}

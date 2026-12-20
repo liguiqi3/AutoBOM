@@ -78,6 +78,12 @@ describe('演示数据（seed:demo）', () => {
       await client.query('DELETE FROM import_jobs WHERE id = ANY($1::uuid[])', [jobIdList])
       await client.query('DELETE FROM bom_files WHERE id = ANY($1::uuid[])', [bomIdList])
       await client.query('DELETE FROM projects WHERE code = $1', [projectCode])
+      // 焊接演示板记在试用账号名下：板子的建立人不允许为空，板子（连进度与原始文件的关系）要删在账号之前
+      const boards = await client.query('select id from solder_boards where created_by_id = ANY($1::uuid[])', [userIdList])
+      const boardIdList = boards.rows.map((row: { id: string }) => row.id)
+      await client.query('DELETE FROM solder_progress WHERE board_id = ANY($1::uuid[]) OR user_id = ANY($2::uuid[])', [boardIdList, userIdList])
+      await client.query('DELETE FROM solder_boards_rels WHERE parent_id = ANY($1::uuid[])', [boardIdList])
+      await client.query('DELETE FROM solder_boards WHERE id = ANY($1::uuid[])', [boardIdList])
       await client.query('DELETE FROM stored_files WHERE uploaded_by_id = ANY($1::uuid[])', [userIdList])
       await client.query('DELETE FROM users WHERE id = ANY($1::uuid[])', [userIdList])
       await client.query('DELETE FROM customers WHERE code = $1 OR code = $2', [customerCode, extraCustomerCode])
