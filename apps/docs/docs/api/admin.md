@@ -293,6 +293,16 @@ GET /api/maintenance-runs?limit=20&sort=-createdAt
 
 回收与清理的兜底（只看 `raw/` 前缀、宽限期、删前复核、只清已派发 / 已送达 / 已结束 / 过了 90 天的记录）与保留天数的含义见[队列与 Worker · 数据维护](/dev/queues#maintenance)。
 
+## 触发一轮物料使用的同步 {#usage-sync}
+
+`POST /api/admin/materials/usage/sync`，要「数据：维护」。与 Worker 的每分钟定时轮是同一个服务：按 BOM 复核的当前结论推导物料使用现状与日志，复用率的口径见[物料检索](/user-guide/materials#reuse)。首轮等于全量回填，可能要跑一阵；已有一轮在跑时回 `409`（数据库级的锁让后到的直接跳过，等下一轮即可）。未登录 `401`、没有权限点 `403`。
+
+```json
+{ "success": true, "summary": { "mode": "sync", "batchId": "…", "reviewsScanned": 12, "rowsConsidered": 9, "added": 3, "removed": 1, "updated": 2, "watermark": "…", "durationMs": 240 } }
+```
+
+`mode` 取 `backfill`（第一次运行，没有水位）/ `sync`（增量）/ `skipped`（已有一轮在跑，不会出现在成功响应里）；`watermark` 是这一轮结束后的水位（本轮开始时刻）。
+
 ## 系统诊断 {#diagnostics}
 
 `GET /api/admin/diagnostics`（要有「进入后台」权限点）——运维台同一份数据：应用版本、Node 与平台、运行时长与内存、PostgreSQL 版本、迁移条数 / 最新批次 / 最近 10 条、活跃的 BOM 任务互斥锁、依赖健康、消息渠道状态（只含提供方名与缺失项，不含密钥）与存储用量（按文件类型的统计与最大的 20 个文件）。节选：

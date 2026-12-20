@@ -19,7 +19,7 @@ import { AppLink } from '@site/src/components/AppLink';
 
 它是一个**自己部署的 Web 应用**：数据在自己的 PostgreSQL 与对象存储里；界面、后台、导出文件与接口报错有六种语言；给外部程序留了带密钥、限流与用量统计的开放 API；仓库里的规则库可以直接用，物料库、真值表与示例 BOM 属于部署方自己的数据。
 
-规模（2026-12-19 按仓库统计）：12 个业务模块、60 个业务集合、157 个路由处理文件、47 个页面、6 条队列、38 个权限点、55 条迁移；测试方面有 171 个单元与回归用例文件、88 个集成用例文件、62 个端到端用例文件。
+规模（2026-12-20 按仓库统计）：12 个业务模块、62 个业务集合、162 个路由处理文件、47 个页面、6 条队列、38 个权限点、56 条迁移；测试方面有 172 个单元与回归用例文件、89 个集成用例文件、63 个端到端用例文件。
 
 ## 一张图看完 {#at-a-glance}
 
@@ -37,7 +37,7 @@ flowchart TB
   end
   subgraph app[应用进程 Next.js]
     PAGE[页面与布局]
-    API[应用路由 157 个处理文件]
+    API[应用路由 162 个处理文件]
     CMS[Payload 后台与 Local API]
     MOD[业务模块 12 个]
     LIB[平台层]
@@ -79,7 +79,7 @@ flowchart TB
 | 层 | 技术 |
 | --- | --- |
 | 前端 | Next.js 16（App Router，React 19，TypeScript 严格模式）；不使用 UI 组件框架，样式是一份手写的 CSS |
-| 应用与后台 | Payload CMS 3：数据建模（60 个业务集合、1 个全局配置）、Local API、`/admin` 管理面板；`@payloadcms/db-postgres` 与 `@payloadcms/richtext-lexical` 同版本 |
+| 应用与后台 | Payload CMS 3：数据建模（62 个业务集合、1 个全局配置）、Local API、`/admin` 管理面板；`@payloadcms/db-postgres` 与 `@payloadcms/richtext-lexical` 同版本 |
 | 数据库 | PostgreSQL 16（`pg_trgm` 扩展），经 `pg` 连接；表结构只经迁移创建与升级 |
 | 队列 | Redis 7 加 BullMQ，六条队列：import、matching、export、notification、quotation、maintenance |
 | 对象存储 | 标准 S3 接口（自带的 Compose 文件提供 RustFS，任何 S3 兼容服务都可以）；未配置时退回本地目录 `storage/objects/` |

@@ -219,6 +219,7 @@ The `502` and `500` bodies also carry a `code` (`upstream_error`, `internal_erro
 | `POST /boms/compare/sessions/{id}/finalize` | `reviews:write` | 200 | 401, 403, 404, 422, 429, 500 | Finalize a compare record |
 | `POST /boms/{id}/carry-over` | `reviews:write` | 200 | 400, 401, 403, 404, 413, 422, 429, 500 | Carry the baseline's review decisions over in bulk |
 | `GET /materials` | `materials:read` | 200 | 401, 403, 429, 500 | Search materials |
+| `GET /materials/{id}/usage` | `materials:read` | 200 | 401, 403, 404, 429, 500 | Usage records of one material (reuse statistics) |
 | `POST /materials/match` | `materials:read` | 200 | 401, 403, 413, 422, 429, 500 | Batch matching |
 | `GET /deliveries` | `deliveries:read` | 200 | 401, 403, 429, 500 | Delivery ledger |
 | `POST /deliveries` | `deliveries:write` | 201 | 401, 403, 404, 422, 429, 500 | Create a delivery package |
@@ -436,6 +437,12 @@ For part-request forms in EDA / PLM tools: real-time candidates by part number, 
 ```
 
 `items` holds 1 to 100 entries with the optional fields `refdes`, `manufacturerPN`, `customerPartNumber`, `description`, `packageRaw`; `topK` is 1 to 10. The response `data[]`: `index`, `input`, `unmatchedReason` and `candidates[]` (`rank`, `materialId`, `materialCode`, `manufacturer`, `manufacturerPN`, `package`, `category`, `lifecycleStatus`, `score`, `confidence`, `matchSource`, `reasonSummary`).
+
+### `GET /materials/{id}/usage`: usage records of one material {#material-usage}
+
+The data source of the reuse statistics (checklist section 196): once a row's manual review confirms a material, "this BOM used this material". Query parameters: `page` (default 1), `limit` (default 20, at most 100), newest first.
+
+The response `data` is the usage summary: `bomCount` (how many BOMs used it — the reuse count), `projectCount` (distinct customer + project name), `firstUsedAt`, `lastUsedAt`; each entry of `items[]` is one use or undo: `kind` (`add` records a use, `remove` the row was reopened or rebound), `source` (`sync` periodic derivation, `backfill` first full pass, `mock` demo data), `projectName`, `customerName`, `bomFileId`, `bomLabel`, `quantity`, `refdesCount`, `occurredAt` (when the decision was written or undone). Returns 404 when the material does not exist.
 
 ## Deliveries and reports {#deliveries}
 

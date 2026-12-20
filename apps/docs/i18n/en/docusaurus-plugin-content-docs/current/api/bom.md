@@ -285,6 +285,16 @@ A row of a BOM can reference another BOM of the same customer as a sub-assembly 
 - Checks made when a reference is set (`422`): the sub-BOM does not exist; the row references the BOM it belongs to; the sub-BOM belongs to another customer; the reference would form a cycle (expanding that sub-BOM leads back to the current BOM); nesting is deeper than 10 levels; this BOM is frozen, delivered or archived. The checks live in the `beforeChange` hook of the `bom-rows` collection, so they also apply when the field is changed through the Payload REST API or the admin form.
 - A BOM that rows of other BOMs reference as a sub-BOM cannot be deleted (`422`; the reason gives the number of referencing rows). An import job whose BOM is referenced this way cannot be rolled back.
 
+## Reuse rate of one BOM {#reuse}
+
+`GET /api/bom/{id}/reuse`, needs "BOM: view" and access to the BOM's customer (an account restricted to a customer scope gets `403` for another customer's BOM).
+
+```json
+{ "success": true, "reuse": { "bomFileId": "…", "confirmedRows": 120, "reusedRows": 34, "reuseRate": 28.3 } }
+```
+
+The definition matches the one described under [Material Search](/user-guide/materials#reuse): the numerator counts the rows with a confirmed material that use a material "already used in another (customer, project name) combination before this BOM was first imported" (judged from the add events of the usage log, mock data included), the denominator is the number of rows with a confirmed material, and the percentage keeps one decimal place. When no row has a confirmed material, `reuseRate` is `null` and callers hide it. A missing BOM answers `404`, unauthenticated `401`. The number is the same one the "Reuse rate" metric on the BOM detail page shows.
+
 ## Permissions at a glance {#permissions}
 
 | API | Auditor | User |

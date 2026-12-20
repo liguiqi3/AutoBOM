@@ -98,6 +98,8 @@ export interface Config {
     'material-parameters': MaterialParameter;
     'material-aliases': MaterialAlias;
     'material-change-requests': MaterialChangeRequest;
+    'material-usages': MaterialUsage;
+    'material-usage-events': MaterialUsageEvent;
     'price-lists': PriceList;
     'price-items': PriceItem;
     'exchange-rates': ExchangeRate;
@@ -165,6 +167,8 @@ export interface Config {
     'material-parameters': MaterialParametersSelect<false> | MaterialParametersSelect<true>;
     'material-aliases': MaterialAliasesSelect<false> | MaterialAliasesSelect<true>;
     'material-change-requests': MaterialChangeRequestsSelect<false> | MaterialChangeRequestsSelect<true>;
+    'material-usages': MaterialUsagesSelect<false> | MaterialUsagesSelect<true>;
+    'material-usage-events': MaterialUsageEventsSelect<false> | MaterialUsageEventsSelect<true>;
     'price-lists': PriceListsSelect<false> | PriceListsSelect<true>;
     'price-items': PriceItemsSelect<false> | PriceItemsSelect<true>;
     'exchange-rates': ExchangeRatesSelect<false> | ExchangeRatesSelect<true>;
@@ -1428,6 +1432,47 @@ export interface MaterialChangeRequest {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "material-usages".
+ */
+export interface MaterialUsage {
+  id: string;
+  material: string | Material;
+  bomFile: string | BomFile;
+  bomRow: string | BomRow;
+  customer?: (string | null) | Customer;
+  project?: (string | null) | Project;
+  projectName?: string | null;
+  quantity?: number | null;
+  refdesCount?: number | null;
+  firstUsedAt?: string | null;
+  lastUsedAt?: string | null;
+  source: 'sync' | 'backfill' | 'mock';
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "material-usage-events".
+ */
+export interface MaterialUsageEvent {
+  id: string;
+  material?: (string | null) | Material;
+  bomFile?: (string | null) | BomFile;
+  bomRow?: (string | null) | BomRow;
+  customer?: (string | null) | Customer;
+  project?: (string | null) | Project;
+  projectName?: string | null;
+  quantity?: number | null;
+  refdesCount?: number | null;
+  kind: 'add' | 'remove';
+  source: 'sync' | 'backfill' | 'mock';
+  occurredAt: string;
+  syncBatch?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "price-lists".
  */
 export interface PriceList {
@@ -2549,6 +2594,14 @@ export interface PayloadLockedDocument {
         value: string | MaterialChangeRequest;
       } | null)
     | ({
+        relationTo: 'material-usages';
+        value: string | MaterialUsage;
+      } | null)
+    | ({
+        relationTo: 'material-usage-events';
+        value: string | MaterialUsageEvent;
+      } | null)
+    | ({
         relationTo: 'price-lists';
         value: string | PriceList;
       } | null)
@@ -3321,6 +3374,45 @@ export interface MaterialChangeRequestsSelect<T extends boolean = true> {
   decidedBy?: T;
   decidedAt?: T;
   decisionNote?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "material-usages_select".
+ */
+export interface MaterialUsagesSelect<T extends boolean = true> {
+  material?: T;
+  bomFile?: T;
+  bomRow?: T;
+  customer?: T;
+  project?: T;
+  projectName?: T;
+  quantity?: T;
+  refdesCount?: T;
+  firstUsedAt?: T;
+  lastUsedAt?: T;
+  source?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "material-usage-events_select".
+ */
+export interface MaterialUsageEventsSelect<T extends boolean = true> {
+  material?: T;
+  bomFile?: T;
+  bomRow?: T;
+  customer?: T;
+  project?: T;
+  projectName?: T;
+  quantity?: T;
+  refdesCount?: T;
+  kind?: T;
+  source?: T;
+  occurredAt?: T;
+  syncBatch?: T;
   updatedAt?: T;
   createdAt?: T;
 }

@@ -18,6 +18,7 @@
 | `convert`（实时）、`getJob`、`exportBom`、`ecoDiff`、`convertOdooBom`（不落库、不回写） | `boms:read` |
 | `convert`（`persist=True`）、`convertAsync`、`importExcel`、`convertOdooBom`（`persist`）、`convertOdooBomAsync`（另需 `boms:read`：查看任务、取结果） | `boms:write` |
 | `matchMaterials` | `materials:read` |
+| `getMaterialUsage`（一只物料的使用记录与复用统计，只读） | `materials:read` |
 | `compareBomVersions`、`listCompareSessions`、`getCompareSession`（换版对比与对比记录，只读） | `boms:read` |
 | `carryOverReviews`、`createCompareSession`、`decideCompareRow`、`revertCompareDecision`、`finalizeCompareSession`（沿用旧版的结论、在对比记录上取舍与定稿） | `reviews:write` |
 | `syncAll`、`pushToOdoo`、`createJiraIssue`、`publishToConfluence`、`convertOdooBom`（`pushBack`，另需 `boms:write`） | `deliveries:write` |

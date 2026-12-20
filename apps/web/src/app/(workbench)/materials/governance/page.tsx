@@ -15,6 +15,8 @@ import {
   listMaterialChangeRequests,
   loadChangeRequestAccountNames,
   loadMaterialQualityReport,
+  loadMaterialUsageStats,
+  type MaterialUsageStats,
 } from '@/modules/materials'
 import type { MaterialQualityIssue } from '@autobom/core'
 import type { Material } from '@/payload-types'
@@ -81,7 +83,7 @@ export default async function MaterialGovernancePage({
   const { locale, t } = await getT()
   const params = await searchParams
   const rawTab = typeof params.tab === 'string' ? params.tab : 'quality'
-  const tab = ['quality', 'duplicates', 'taxonomy', 'requests'].includes(rawTab) ? rawTab : 'quality'
+  const tab = ['quality', 'duplicates', 'taxonomy', 'requests', 'reuse'].includes(rawTab) ? rawTab : 'quality'
 
   if (!can(user, 'materials.read')) {
     return (
@@ -130,6 +132,10 @@ export default async function MaterialGovernancePage({
 
   const onRequestTab = tab === 'requests'
   const requests = onRequestTab ? await listMaterialChangeRequests(payload, user, { status, page }) : null
+  // 复用率页签（清单第 196 节，需求 R3）：复用最多的 20 只、只用过一次的只数、按客户的复用率。数据由定时同步按复核结论推导；
+  // 统计按调用人的客户范围收窄（与集合 read 策略同一个判定），客户范围受限的账号看不到别的客户的使用数据
+  const onReuseTab = tab === 'reuse'
+  const reuseStats: MaterialUsageStats | null = onReuseTab ? await loadMaterialUsageStats(payload, { limit: 20 }, user).catch(() => null) : null
   // 定位到的那一条按当前账号的读取权限取；取不到（不存在、没权限、格式不对）就不定位，列表照常
   const focused = onRequestTab && focusId ? await loadChangeRequest(payload, focusId, user) : null
   // 拟变更内容里的关联只记了记录 ID，显示时要换成名称
@@ -227,6 +233,9 @@ export default async function MaterialGovernancePage({
         </Link>
         <Link className={`tab${tab === 'requests' ? ' active' : ''}`} href="/materials/governance?tab=requests">
           {t('gov.tab.requests').replace('{n}', String(pendingReqCount))}
+        </Link>
+        <Link className={`tab${tab === 'reuse' ? ' active' : ''}`} href="/materials/governance?tab=reuse">
+          {t('gov.tab.reuse')}
         </Link>
       </div>
 
@@ -456,6 +465,84 @@ export default async function MaterialGovernancePage({
                     <tr>
                       <td className="muted" colSpan={5}>
                         {t('gov.manufacturersEmpty')}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </ResizableTable>
+          </div>
+        </div>
+      )}
+
+      {onReuseTab && reuseStats && (
+        <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'minmax(0, 1fr)' }}>
+          {/* 只用过一次的物料只数：复用率口径的对照面（次数 = 1 说明还没有第二份 BOM 用过它） */}
+          <div className="card" style={{ padding: 16 }}>
+            <h3 style={{ marginBottom: 10 }}>{t('gov.reuse.singleUse')}</h3>
+            <div className="kpi-value mono" data-testid="gov-reuse-single">{reuseStats.singleUseCount}</div>
+          </div>
+
+          <div className="card" style={{ padding: 16 }}>
+            <h3 style={{ marginBottom: 10 }}>{t('gov.reuse.title')}</h3>
+            <ResizableTable storageKey="governance.reuse">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>{t('gov.col.code')}</th>
+                    <th>{t('gov.col.name')}</th>
+                    <th>{t('gov.reuse.col.reuse')}</th>
+                    <th>{t('gov.reuse.col.projects')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {reuseStats.top.map((item) => (
+                    <tr key={item.materialId}>
+                      <td className="mono">
+                        <Link href={`/materials/${item.materialId}`}>{item.materialCode}</Link>
+                      </td>
+                      <td>{item.normalizedName}</td>
+                      <td className="mono-num">{item.reuseCount}</td>
+                      <td className="mono-num">{item.projectCount}</td>
+                    </tr>
+                  ))}
+                  {reuseStats.top.length === 0 && (
+                    <tr>
+                      <td className="muted" colSpan={4}>
+                        {t('gov.reuse.empty')}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </ResizableTable>
+          </div>
+
+          <div className="card" style={{ padding: 16 }}>
+            <h3 style={{ marginBottom: 10 }}>{t('gov.reuse.customers')}</h3>
+            <ResizableTable storageKey="governance.reuse.customers">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>{t('matd.reuse.col.customer')}</th>
+                    <th>{t('gov.reuse.col.confirmed')}</th>
+                    <th>{t('gov.reuse.col.reused')}</th>
+                    <th>{t('gov.reuse.col.rate')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {reuseStats.customers.map((item) => (
+                    <tr key={item.customerId}>
+                      <td>{item.customerName || '—'}</td>
+                      <td className="mono-num">{item.confirmedRows}</td>
+                      <td className="mono-num">{item.reusedRows}</td>
+                      <td className="mono-num">{item.reuseRate}%</td>
+                    </tr>
+                  ))}
+                  {reuseStats.customers.length === 0 && (
+                    <tr>
+                      <td className="muted" colSpan={4}>
+                        {t('gov.reuse.empty')}
                       </td>
                     </tr>
                   )}

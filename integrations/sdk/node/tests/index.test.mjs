@@ -628,3 +628,29 @@ test('换版对比：没给的可选筛选条件不进地址；取舍缺作用�
   )
   assert.equal(seen.url, 'https://autobom.test/api/v1/boms/compare/sessions')
 })
+
+test('物料使用记录：汇总与日志一起回；分页参数进了地址', async () => {
+  const seen = []
+  const usage = {
+    data: { id: 'm-1', materialCode: 'CL10A475KO8NNNC', bomCount: 3, projectCount: 2, firstUsedAt: '2025-03-01T00:00:00Z', lastUsedAt: '2026-12-01T00:00:00Z' },
+    items: [{ id: 'e-1', kind: 'add', source: 'sync', projectName: '示例-智能温控器', customerName: '示例客户', bomFileId: 'b-1', bomLabel: 'MAINBOARD-V4', quantity: 4, refdesCount: 4, occurredAt: '2026-12-01T00:00:00Z' }],
+    pagination: { page: 2, limit: 10, totalDocs: 11, totalPages: 2 },
+  }
+  await withFetch(
+    async (url, init) => {
+      seen.push({ call: `${init.method} ${url.replace('https://autobom.test', '')}`, body: null })
+      return jsonResponse({ success: true, ...usage })
+    },
+    async () => {
+      const client = makeClient()
+      const summary = await client.getMaterialUsage('m-1', { page: 2, limit: 10 })
+      assert.equal(summary.bomCount, 3)
+      assert.equal(summary.items[0].kind, 'add')
+      await client.getMaterialUsage('m-1')
+    },
+  )
+  assert.deepEqual(seen, [
+    { call: 'GET /api/v1/materials/m-1/usage?page=2&limit=10', body: null },
+    { call: 'GET /api/v1/materials/m-1/usage', body: null },
+  ])
+})

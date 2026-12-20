@@ -134,10 +134,34 @@ sidebar_position: 5.5
 
 返回 `{ primaryId, duplicateId, copiedAliases, copiedParameters }`，写审计 `merge_materials`。两个 ID 相同（`422`）、重复物料本来就停用（`422`）、任一不存在（`404`）都会被拒。
 
+## 物料使用记录与复用统计 {#usage}
+
+物料复用率怎么看、怎么算，见[物料检索](/user-guide/materials#reuse)与[物料数据治理](/user-guide/material-governance#reuse)；这里两个接口给脚本取数用，要「物料：查看」。使用数据按调用人的数据范围收窄：全局范围的账号看全部，客户范围受限的账号只看得到自己客户名下的使用——与物料使用集合在后台里的可见范围是同一个判定。数据由 Worker 每分钟按人工复核的当前结论推导，刚确认的行最多要等一分钟（管理员也可以手动触发，见 [触发一轮物料使用的同步](/api/admin#usage-sync)）。
+
+### 一只物料的使用记录 {#material-usage}
+
+`GET /api/materials/{id}/usage?page=1&limit=20`，要「物料：查看」。
+
+```json
+{ "success": true, "summary": { "bomCount": 3, "projectCount": 2, "firstUsedAt": "…", "lastUsedAt": "…" }, "items": [{ "id": "…", "kind": "add", "source": "sync", "projectName": "…", "customerName": "…", "bomFileId": "…", "bomLabel": "…", "quantity": 4, "refdesCount": 6, "occurredAt": "…" }], "pagination": { "page": 1, "limit": 20, "totalDocs": 5 } }
+```
+
+`summary` 是现状的汇总：复用次数（用过它的 BOM 份数）、项目数（客户与项目名去重）、第一次与最近一次使用。`items` 是只追加的使用日志，每次「算用过了」（add）或「不再算」（remove）一条，按发生时间倒序；`kind` 取 `add` / `remove`，`source` 取 `sync`（定时推导）/ `backfill`（全量回填）/ `mock`（演示数据）。物料不存在回 `404`；未登录 `401`、没有权限点 `403`。`limit` 默认 20、最大 100。
+
+### 复用统计 {#usage-stats}
+
+`GET /api/materials/usage-stats?customerId=…&sort=reuse&limit=20`，要「物料：查看」。
+
+```json
+{ "success": true, "stats": { "top": [{ "materialId": "…", "materialCode": "…", "normalizedName": "…", "reuseCount": 3, "projectCount": 2, "firstUsedAt": "…", "lastUsedAt": "…" }], "singleUseCount": 41, "customers": [{ "customerId": "…", "customerName": "…", "confirmedRows": 120, "reusedRows": 34, "reuseRate": 28.3 }] } }
+```
+
+`top` 是复用最多的一批（默认按复用次数倒序，`sort=code` 按物料编码排）；`singleUseCount` 是只用过一次（只有一份 BOM 用到它）的物料只数；`customers` 按客户给复用率：已确认物料的行数、其中用到「首次导入之前别的项目已经用过」的物料的行数，与百分数（一位小数）。`customerId` 只在这一客户的范围里数——客户范围受限的账号筛了范围外的客户也数不出东西；格式不对（不是 UUID）时回零统计。`limit` 默认 20、最大 100。
+
 ## 权限小结 {#permissions}
 
 | 接口 | 权限点 |
 | --- | --- |
-| `search`、`quality`、读类目与制造商、读变更申请、提交变更申请 | 物料：查看 |
+| `search`、`quality`、读类目与制造商、读变更申请、提交变更申请、使用记录、复用统计 | 物料：查看 |
 | 维护类目与制造商、审批变更申请、合并物料 | 物料：维护 |
 | 审批自己提交的申请 | 另需角色：管理（系统管理员） |

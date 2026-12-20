@@ -29,6 +29,7 @@ import { POST as postV1SyncAll } from '@/app/api/v1/integrations/sync-all/route'
 import { GET as getV1Job } from '@/app/api/v1/jobs/[id]/route'
 import { POST as postV1Retry } from '@/app/api/v1/jobs/[id]/retry-auto-sync/route'
 import { GET as getV1Materials } from '@/app/api/v1/materials/route'
+import { GET as getV1MaterialUsage } from '@/app/api/v1/materials/[id]/usage/route'
 import { GET as getV1OpenApi } from '@/app/api/v1/openapi.json/route'
 import { POST as postV1Match } from '@/app/api/v1/materials/match/route'
 import { GET as getV1Analytics } from '@/app/api/v1/reports/analytics/route'
@@ -425,6 +426,8 @@ describe('开放 API 契约：每个操作的成功码与失败码都对得上 O
       ['GET /boms/{id}', () => getV1Bom(request('GET', `/api/v1/boms/${bomA1}`), ctx(bomA1))],
       ['GET /boms/{id}/export', () => getV1BomExport(request('GET', `/api/v1/boms/${bomA1}/export`), ctx(bomA1))],
       ['GET /materials', () => getV1Materials(request('GET', '/api/v1/materials'))],
+      // 物料使用记录（清单第 196 节）
+      ['GET /materials/{id}/usage', () => getV1MaterialUsage(request('GET', `/api/v1/materials/${randomUUID()}`), ctx(randomUUID()))],
       ['GET /deliveries', () => getV1Deliveries(request('GET', '/api/v1/deliveries'))],
       ['GET /reports/analytics', () => getV1Analytics(request('GET', '/api/v1/reports/analytics'))],
       ['GET /usage', () => getV1Usage(request('GET', '/api/v1/usage'))],

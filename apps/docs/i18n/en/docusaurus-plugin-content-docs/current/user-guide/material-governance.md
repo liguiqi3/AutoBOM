@@ -1,16 +1,16 @@
 ---
 title: Material data governance
-description: How to use the four tabs of the material governance page (quality and missing fields, duplicates, category templates and manufacturers, change requests), how duplicate materials are merged and what a merge keeps, and how material change requests are submitted and decided
+description: How to use the five tabs of the material governance page (quality and missing fields, duplicates, category templates and manufacturers, change requests, reuse rate), how duplicate materials are merged and what a merge keeps, how material change requests are submitted and decided, and how to read the reuse rate per customer
 sidebar_position: 6.5
 ---
 
 import { AppLink } from '@site/src/components/AppLink';
 
-The longer a material library is used, the more problems pile up: materials without a package or parameters, the same part number entered twice, categories and manufacturers spelled inconsistently. The <AppLink to="/materials/governance">Material data governance</AppLink> page puts these four problems in one place. Seeing the page needs the "Materials: view" permission point; merging materials and deciding change requests needs "Materials: edit".
+The longer a material library is used, the more problems pile up: materials without a package or parameters, the same part number entered twice, categories and manufacturers spelled inconsistently. The <AppLink to="/materials/governance">Material data governance</AppLink> page keeps these four problems in one place, together with how often materials are reused. Seeing the page needs the "Materials: view" permission point; merging materials and deciding change requests needs "Materials: edit".
 
 The page follows the interface language: its headings, tabs and buttons switch with it, and the English names on this page are the ones shown in the English interface.
 
-The four numbers at the top are the sampled average completeness, the suspected duplicate clusters, the number of categories and manufacturers, and the change requests awaiting a decision. Below are four tabs (the URL carries the current one in `?tab=`, so the link can be sent to a colleague as it is).
+The four numbers at the top are the sampled average completeness, the suspected duplicate clusters, the number of categories and manufacturers, and the change requests awaiting a decision. Below are five tabs (the URL carries the current one in `?tab=`, so the link can be sent to a colleague as it is).
 
 ## Quality and missing fields {#quality}
 
@@ -97,6 +97,12 @@ There are only three rules: **you cannot decide your own request** (the system a
 
 Calling it from a script is described in [Materials and material governance APIs](/api/materials#change-requests).
 
+## Reuse rate {#reuse}
+
+The "Reuse rate" tab answers "which materials keep reappearing, and whose BOMs lean on reused parts": the twenty most reused materials (reuse count and project count), the number of materials used only once, and the reuse rate per customer — of all rows with a confirmed material in this customer's BOMs, how many use a material that "was already used in another project before the first import", as a percentage with one decimal place. The reuse count itself is also on the [Material Search](/user-guide/materials#reuse) page: the "Reuse count" column of the list, the "Reuse" block of the material detail and the reuse rate in the metric bar of a BOM detail — four views of the same data.
+
+The data is derived by the worker every minute from the current review decisions: a freshly confirmed row takes up to a minute to show up, and after a confirmation is undone (the row reopened) it likewise stops counting after up to a minute. An account restricted to a customer scope only sees the usage and the customer rows of its own customers.
+
 ## FAQ {#faq}
 
 - **Merged with the wrong primary material — now what?** A merge cannot be undone. Reactivating the material that was set inactive and restoring its status brings the data back, but the aliases and parameters are not moved back automatically and have to be handled by hand — look at the primary row carefully before merging.
@@ -106,3 +112,4 @@ Calling it from a script is described in [Materials and material governance APIs
 - **What is in the audit record of a decision?** The entry written on approval stores before and after as a pair: which material and which fields were changed, and each field's value before and after. For an update request it is the target material; a create request has no earlier field values and records the values after the material was created; a merge request is about the duplicate that was merged away (it is deactivated) and records how many aliases and parameters were copied over. The audit of a rejection only has the status change of the request itself.
 - **"Current" in the proposed change differs from the material page?** "Current" is the value at the moment the list is opened, after the request was submitted. When somebody changed the field in the meantime (another request was approved first), this is the newer value; approving still writes the proposed values of this request.
 - **The category template changed — when does the completeness score follow?** The score is computed from the current template when it is read, so there is nothing to re-import; the next time the governance page opens the scores are new.
+- **The numbers on the reuse rate tab are 0 or look stale?** Usage data is derived by the worker every minute from the review decisions, so a freshly confirmed row can take up to a minute; an administrator can trigger a round of the sync manually. The single-use count and the per-customer rates only count rows with a confirmed material, and a row whose confirmation was undone (reopened) likewise stops counting after up to a minute.

@@ -119,6 +119,7 @@ export const BomDetailWorkbench = ({
   lifecycle,
   exportTemplates = [],
   matchingProfiles = [],
+  reuse = null,
 }: {
   detail: BomDetailData
   params: PaginationQuery
@@ -138,6 +139,9 @@ export const BomDetailWorkbench = ({
   exportTemplates?: ExportTemplateSummary[]
   // 可选的匹配方案（v0.19.0）：该客户专属 + 全局启用方案，重跑匹配时可以指定
   matchingProfiles?: MatchingProfileSummary[]
+  // 复用率（清单第 196 节，需求 R3）：页面按复核结论推导的结果算好传进来（可序列化的数字）。
+  // reuseRate 为 null 表示还没有已确认物料的行——指标条里不显示这一项
+  reuse?: { reuseRate: number | null; reusedRows: number; confirmedRows: number } | null
 }) => {
   const router = useRouter()
   const locale = useLocale()
@@ -545,6 +549,13 @@ export const BomDetailWorkbench = ({
           <span className="muted">{t('field.matchRate')}</span>
           <strong className="mono-num">{formatPercent(detail.stats.successRate)}</strong>
         </span>
+        {/* 复用率（清单第 196 节）：分子是「首次导入之前别的项目已经用过」的物料行数，分母是已确认物料的行数；没有已确认的行不显示 */}
+        {reuse && reuse.reuseRate !== null && (
+          <span className="stat" data-testid="bom-reuse-rate" title={`${reuse.reusedRows} / ${reuse.confirmedRows}`}>
+            <span className="muted">{t('bom.reuseRate')}</span>
+            <strong className="mono-num">{reuse.reuseRate.toFixed(1)}%</strong>
+          </span>
+        )}
         <span className="stat">
           <span className="muted">{t('status.needs_review')}</span>
           {detail.stats.pendingRows > 0 ? (

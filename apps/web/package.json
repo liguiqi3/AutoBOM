@@ -1,6 +1,6 @@
 {
   "name": "@autobom/web",
-  "version": "2.24.2",
+  "version": "2.25.0",
   "description": "AutoBOM Web 应用：可审计、可协作的 BOM 标准化与候选料匹配系统（Next.js + Payload CMS）",
   "license": "Apache-2.0",
   "type": "module",
@@ -29,6 +29,7 @@
     "migrate:legacy": "cross-env NODE_OPTIONS=--no-deprecation tsx scripts/migrate-legacy.ts",
     "seed:dev": "cross-env NODE_OPTIONS=\"--no-deprecation --import=tsx/esm\" node scripts/seed-dev.ts",
     "seed:demo": "cross-env NODE_OPTIONS=\"--no-deprecation --import=tsx/esm\" node scripts/seed-demo.ts",
+    "usage:mock": "cross-env NODE_OPTIONS=\"--no-deprecation --import=tsx/esm\" node scripts/usage-mock.ts",
     "seed:e2e": "cross-env NODE_OPTIONS=\"--no-deprecation --import=tsx/esm\" node scripts/seed-e2e.ts",
     "seed:quotation": "cross-env NODE_OPTIONS=\"--no-deprecation --import=tsx/esm\" node scripts/seed-quotation.ts",
     "samples:build": "cross-env NODE_OPTIONS=--no-deprecation tsx scripts/build-samples.ts",

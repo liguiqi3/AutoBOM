@@ -7,7 +7,12 @@ export { MaterialCategories } from './collections/MaterialCategories'
 export { MaterialChangeRequests } from './collections/MaterialChangeRequests'
 export { MaterialParameters } from './collections/MaterialParameters'
 export { Materials } from './collections/Materials'
+// 物料使用现状与只追加的使用日志（清单第 196 节，需求 R3：物料复用率）
+export { MaterialUsages } from './collections/MaterialUsages'
+export { MaterialUsageEvents } from './collections/MaterialUsageEvents'
 
 export * from './services/changeRequests'
 export * from './services/detail'
 export * from './services/governance'
+export * from './services/usage'
+export * from './services/usageMock'

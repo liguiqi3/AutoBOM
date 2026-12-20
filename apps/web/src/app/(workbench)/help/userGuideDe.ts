@@ -1056,6 +1056,10 @@ export const userGuideDe: HelpPart = {
                   'Änderungsanträge',
                   'Vier Filter — Alle / Ausstehend / Genehmigt / Zurückgewiesen — mit 20 Zeilen pro Seite; jede Zeile nennt das Ziel, die vorgeschlagene Änderung, den Grund und den Antragsteller. In der Spalte der vorgeschlagenen Änderung zeigt ein ausstehender Antrag „aktuell → vorgeschlagen“ und ein genehmigter „vorher → nachher“. Personen mit „Materialien: Bearbeiten“ klicken auf „Genehmigen“ oder „Zurückweisen“, und ein Zurückweisen braucht einen Grund',
                 ],
+                [
+                  'Wiederverwendungsrate',
+                  'Die zwanzig am häufigsten wiederverwendeten Materialien (Wiederverwendungen, Projektzahl), die Zahl der nur einmal verwendeten Materialien und die Wiederverwendungsrate je Kunde — Zeilen mit einem Material, das vor dem ersten Import in einem anderen Projekt schon verwendet wurde, geteilt durch die Zeilen mit bestätigtem Material. Die Daten leitet die periodische Synchronisation aus den Prüfentscheidungen ab; eine frisch bestätigte Zeile kann bis zu eine Minute brauchen, um aufzutauchen. Ein Konto mit eingeschränktem Kundenbereich sieht nur die Verwendungsdaten der eigenen Kunden',
+                ],
               ],
             },
             {
@@ -1095,6 +1099,42 @@ export const userGuideDe: HelpPart = {
                 'Öffnen Sie einen Lauf, um die Kandidaten jeder Zeile und die Zusammensetzung ihrer Scores zu sehen.',
                 'Nach Anpassungen an den Regeln erzeugt „Zuordnung erneut ausführen“ eine neue Runde von Ergebnissen; frühere Läufe bleiben erhalten und lassen sich vergleichen.',
               ],
+            },
+          ],
+        },
+        {
+          id: 'ug-reuse',
+          title: '3.4 Wiederverwendungsrate von Materialien',
+          blocks: [
+            {
+              type: 'para',
+              text: 'Die Wiederverwendungsrate beantwortet die Frage, wie viele BOMs ein Material verwenden und ob ein anderes Projekt es zuvor benutzt hat. Bestätigt ein Ingenieur in der Prüfung, dass eine Zeile dieses Material verwendet, zeichnet das System eine Verwendung auf; die Wiederverwendungszahlen und -raten werden aus diesen bestätigten Entscheidungen abgeleitet und niemals direkt vom Import geschrieben. Die Ableitung läuft im Worker einmal pro Minute: eine frisch bestätigte Zeile kann bis zu eine Minute brauchen, um aufzutauchen, und nach dem Widerruf einer Bestätigung (die Zeile wieder geöffnet) zählt sie ebenfalls erst nach bis zu einer Minute nicht mehr mit.',
+            },
+            {
+              type: 'table',
+              head: ['Wo zu sehen', 'Was es zeigt'],
+              rows: [
+                [
+                  'Materialsuchliste',
+                  'Die Spalte „Wiederverwendungen“ (die Zahl der BOMs, die das Material verwendet haben); ein Klick auf den Kopf sortiert danach, absteigend',
+                ],
+                [
+                  'Der Block „Wiederverwendung“ der Material-Detailseite',
+                  'Wiederverwendungen, Projektzahl (eindeutige Kombination aus Kunde und Projektname), erste und letzte Verwendung, und darunter die Projektliste, gruppiert nach Kunde und Projekt; jede Gruppe mit den BOMs, die das Material verwendet haben (bis zu fünf, mit Link in die BOM-Details), neueste Verwendung zuerst, mit Seitenwechsel',
+                ],
+                [
+                  'Die Registerkarte „Wiederverwendungsrate“ der Materialpflege-Seite',
+                  'Die zwanzig am häufigsten wiederverwendeten Materialien, die Zahl der nur einmal verwendeten Materialien und die Wiederverwendungsrate je Kunde',
+                ],
+                [
+                  'Die Kennzahlenleiste der BOM-Detailseite',
+                  'Die Wiederverwendungsrate dieser einen BOM: die Zeilen mit einem Material, das vor dem ersten Import dieser BOM in einer anderen Kombination aus Kunde und Projekt bereits verwendet wurde, geteilt durch die Zeilen mit bestätigtem Material, als Prozentwert mit einer Dezimalstelle',
+                ],
+              ],
+            },
+            {
+              type: 'note',
+              text: 'Dasselbe Material innerhalb eines Projekts wiederholt zu verwenden zählt nicht — Wiederverwendung heißt, ein anderes Projekt hat es zuerst benutzt. Ein Konto mit eingeschränktem Kundenbereich sieht nur die Verwendungsdaten der eigenen Kunden (Wiederverwendungszahlen, Projektliste und Kundenraten gleichermaßen); die Materialstammdaten selbst sind für jedes Konto mit „Materialien: Anzeigen“ sichtbar. Ein Administrator kann eine Runde der Synchronisation manuell anstoßen (erfordert „Daten: pflegen“).',
             },
           ],
         },

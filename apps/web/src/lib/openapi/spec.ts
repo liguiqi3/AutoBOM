@@ -149,6 +149,22 @@ export const buildOpenApiSpec = (serverUrl?: string) => ({
           isActive: { type: 'boolean' },
         },
       },
+      MaterialUsageEvent: {
+        type: 'object',
+        description: '一条使用记录：某一时刻「这份 BOM 用了这只料」（add）或不再算用了（remove）。',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          kind: { type: 'string', enum: ['add', 'remove'], description: 'add 记一次使用；remove 撤销使用（行被重新打开或换了料）' },
+          source: { type: 'string', enum: ['sync', 'backfill', 'mock'], description: 'sync 定时同步推导；backfill 第一次全量回填；mock 演示数据' },
+          projectName: { type: 'string', description: '项目名称（BOM 上归属的项目；mock 记录是虚构的项目名）' },
+          customerName: { type: 'string' },
+          bomFileId: { type: 'string', format: 'uuid' },
+          bomLabel: { type: 'string', description: 'BOM 的版本标识；BOM 已不在时是它的 ID' },
+          quantity: { type: 'number', nullable: true },
+          refdesCount: { type: 'number', nullable: true, description: '这一行的位号数' },
+          occurredAt: { type: 'string', format: 'date-time', description: '结论写出（或撤销）的时刻，不是同步跑到的时刻' },
+        },
+      },
       HeadlessBomRow: {
         type: 'object',
         description: '结构化 BOM 行：manufacturerPN / customerPartNumber / description 至少给一个，否则该行只进暂存、不参与匹配',
@@ -681,6 +697,51 @@ export const buildOpenApiSpec = (serverUrl?: string) => ({
           },
           '401': UNAUTHORIZED,
           '403': failure('缺少 materials:read 作用域，或绑定账号（登录账号）没有「物料：查看」权限点'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/materials/{id}/usage': {
+      get: {
+        summary: '查询一只物料的使用记录',
+        operationId: 'getMaterialUsage',
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' }, description: '物料的 ID' },
+          { name: 'page', in: 'query', schema: { type: 'integer', default: 1 } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', default: 20, maximum: 100 }, description: '超过 100 时按 100 算，不报错' },
+        ],
+        responses: {
+          '200': {
+            description:
+              '使用汇总与分页的使用日志。汇总：bomCount（用过它的 BOM 份数，即复用次数）、projectCount（客户 + 项目名去重的项目数）、firstUsedAt、lastUsedAt；items 每一条是一次使用或撤销（kind = add / remove），带 projectName、customerName、bomFileId、bomLabel、quantity、refdesCount、source（sync / backfill / mock）与 occurredAt',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean' },
+                    data: {
+                      type: 'object',
+                      properties: {
+                        id: { type: 'string' },
+                        materialCode: { type: 'string' },
+                        bomCount: { type: 'integer', description: '用过它的 BOM 份数（复用次数）' },
+                        projectCount: { type: 'integer', description: '用过它的项目数（客户 + 项目名去重）' },
+                        firstUsedAt: { type: 'string', nullable: true },
+                        lastUsedAt: { type: 'string', nullable: true },
+                      },
+                    },
+                    items: { type: 'array', items: { $ref: '#/components/schemas/MaterialUsageEvent' } },
+                    pagination: { $ref: '#/components/schemas/PaginationMeta' },
+                  },
+                },
+              },
+            },
+          },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 materials:read 作用域，或绑定账号（登录账号）没有「物料：查看」权限点'),
+          '404': failure('物料不存在（格式不对的 ID 也按不存在回）'),
           '429': RATE_LIMITED,
           '500': INTERNAL_ERROR,
         },

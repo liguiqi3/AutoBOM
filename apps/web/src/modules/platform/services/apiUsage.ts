@@ -74,6 +74,8 @@ export const V1_USAGE_ROUTES: ReadonlyArray<readonly [method: string, path: stri
   ['POST', '/api/v1/deliveries'],
   ['GET', '/api/v1/materials'],
   ['POST', '/api/v1/materials/match'],
+  // 一只物料的使用记录（清单第 196 节）：段数与上面两条不同，按顺序匹配不会撞
+  ['GET', '/api/v1/materials/:id/usage'],
   ['GET', '/api/v1/reports/analytics'],
   ['GET', '/api/v1/jobs/:id'],
   ['POST', '/api/v1/jobs/:id/retry-auto-sync'],

@@ -595,6 +595,35 @@ class SdkTest(unittest.TestCase):
             bodies["/api/v1/boms/compare/sessions/s-1/decisions"], {"rowKey": "row-1", "choice": "keep", "comment": "按旧版"}
         )
 
+    def test_get_material_usage_hits_its_endpoint(self):
+        c = self.client()
+        seen = []
+        usage = {
+            'data': {'id': 'm-1', 'materialCode': 'CL10A475KO8NNNC', 'bomCount': 3, 'projectCount': 2,
+                     'firstUsedAt': '2025-03-01T00:00:00Z', 'lastUsedAt': '2026-12-01T00:00:00Z'},
+            'items': [{'id': 'e-1', 'kind': 'add', 'source': 'sync', 'projectName': '示例-智能温控器',
+                       'customerName': '示例客户', 'bomFileId': 'b-1', 'bomLabel': 'MAINBOARD-V4',
+                       'quantity': 4, 'refdesCount': 4, 'occurredAt': '2026-12-01T00:00:00Z'}],
+            'pagination': {'page': 2, 'limit': 10, 'totalDocs': 11, 'totalPages': 2},
+        }
+
+        def fake_urlopen(req, timeout=None):
+            seen.append('%s %s' % (req.get_method(), req.full_url.replace('https://autobom.test', '')))
+            return _Resp({'success': True, **usage})
+
+        with mock.patch('urllib.request.urlopen', fake_urlopen):
+            summary = c.get_material_usage('m-1', page=2, limit=10)
+            self.assertEqual(summary['bomCount'], 3)
+            self.assertEqual(summary['items'][0]['kind'], 'add')
+            c.get_material_usage('m-1')
+        self.assertEqual(
+            seen,
+            [
+                'GET /api/v1/materials/m-1/usage?page=2&limit=10',
+                'GET /api/v1/materials/m-1/usage',
+            ],
+        )
+
     def test_decide_compare_row_missing_scope_is_auth_error(self):
         c = self.client()
 

@@ -220,6 +220,7 @@ Excel 导入与两条异步转化接口都是「受理 → 后台跑 → 取结�
 | `POST /boms/{id}/carry-over` | `reviews:write` | 200 | 400、401、403、404、413、422、429、500 | 整批沿用旧版的结论 |
 | `GET /materials` | `materials:read` | 200 | 401、403、429、500 | 检索物料 |
 | `POST /materials/match` | `materials:read` | 200 | 401、403、413、422、429、500 | 批量匹配推荐 |
+| `GET /materials/{id}/usage` | `materials:read` | 200 | 401、403、404、429、500 | 一只物料的使用记录（复用统计） |
 | `GET /deliveries` | `deliveries:read` | 200 | 401、403、429、500 | 交付台账 |
 | `POST /deliveries` | `deliveries:write` | 201 | 401、403、404、422、429、500 | 生成交付包 |
 | `GET /reports/analytics` | `reports:read` | 200 | 401、403、429、500 | 运营统计报表 |
@@ -436,6 +437,12 @@ Excel 导入与两条异步转化接口都是「受理 → 后台跑 → 取结�
 ```
 
 `items` 1 到 100 条，每条的可选字段是 `refdes`、`manufacturerPN`、`customerPartNumber`、`description`、`packageRaw`；`topK` 1 到 10。响应 `data[]`：`index`、`input`、`unmatchedReason` 与 `candidates[]`（`rank`、`materialId`、`materialCode`、`manufacturer`、`manufacturerPN`、`package`、`category`、`lifecycleStatus`、`score`、`confidence`、`matchSource`、`reasonSummary`）。
+
+### `GET /materials/{id}/usage`：一只物料的使用记录 {#material-usage}
+
+复用统计的数据源：一行人工结论确认了一只料，「这份 BOM 用了这只料」。查询参数 `page`（默认 1）、`limit`（默认 20，最大 100），按发生时间倒序。
+
+响应 `data` 是使用汇总：`bomCount`（用过它的 BOM 份数，即复用次数）、`projectCount`（客户 + 项目名去重的项目数）、`firstUsedAt`、`lastUsedAt`；`items[]` 每一条是一次使用或撤销：`kind`（`add` 记一次使用、`remove` 行被重新打开或换了料）、`source`（`sync` 定时同步推导、`backfill` 首次全量回填、`mock` 演示数据）、`projectName`、`customerName`、`bomFileId`、`bomLabel`、`quantity`、`refdesCount`、`occurredAt`（结论写出或撤销的时刻）。物料不存在回 404。
 
 ## 交付与报表 {#deliveries}
 

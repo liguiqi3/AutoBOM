@@ -8,6 +8,7 @@ import { getPayloadClient } from '@/lib/payload'
 import { listExportTemplates, loadBomDetail, loadBomLifecycle, loadBomSubBoms } from '@/modules/bom'
 import { loadApprovalView, listReviewAssignees, type ReviewAssignee } from '@/modules/review'
 import { listMatchingProfiles } from '@/modules/matching'
+import { loadBomReuseSummary, type BomReuseSummary } from '@/modules/materials'
 import { BomDetailWorkbench } from './BomDetailWorkbench'
 import { BomExternalSyncBar, type ExternalConnectionOption, type ExternalLinkBadge } from './BomExternalSyncBar'
 import { BomSubBomBar } from './BomSubBomBar'
@@ -61,6 +62,8 @@ export default async function BomDetailPage({
   // 多级 BOM（清单第 164 节）：引用了子 BOM 的行与设置的入口；取不到时只是不出这一栏
   const subBoms = await loadBomSubBoms(payload, { bomFileId: id, user }).catch(() => null)
   // 可用的匹配方案（该客户专属 + 全局启用方案）：重跑匹配时可以指定
+  // 复用率（清单第 196 节，需求 R3）：服务端算好整句数字传下去；没有已确认物料的行时 reuseRate 为 null，指标条里不显示
+  const reuse: BomReuseSummary | null = await loadBomReuseSummary(payload, id).catch(() => null)
   const [matchingProfiles, extConnectionsRes, extLinksRes] = await Promise.all([
     detail.bomFile.customerId
       ? listMatchingProfiles(payload, user, { customerId: detail.bomFile.customerId, status: 'active' }).catch(() => [])
@@ -143,6 +146,7 @@ export default async function BomDetailPage({
         exportTemplates={exportTemplates}
         matchingProfiles={matchingProfiles}
         canExport={can(user, 'bom.export')}
+        reuse={reuse}
         reviewControls={{
           canClaim: can(user, 'review.claim'),
           canAssign,

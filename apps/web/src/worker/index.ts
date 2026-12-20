@@ -20,6 +20,8 @@ import {
 } from '@/modules/platform'
 import { processQuotationExport, processQuotationRun, QUOTE_BATCH_JOB, QUOTE_EXPORT_JOB, type QuoteBatchJobData, type QuoteExportJobData } from '@/modules/quotation'
 import { failUnfinishedRuleSimulation, RULE_SIMULATION_JOB, runRuleSimulation } from '@/modules/rules'
+// 物料复用统计的定时同步（清单第 196 节）：按复核结论推导 material-usages。逻辑在物料模块的服务里，Worker 只负责定时
+import { syncMaterialUsages } from '@/modules/materials'
 import { processBomImport } from './importWorker'
 import { MAINTENANCE_DAILY_JOB, MAINTENANCE_DAILY_PATTERN, processMaintenanceRunJob, runScheduledMaintenance } from './maintenanceWorker'
 import { processMatchingJob } from './matchingWorker'
@@ -372,6 +374,35 @@ const apiUsageTimer = setInterval(() => {
   void runApiUsageTick()
 }, 30_000)
 
+// 物料复用统计的定时同步（清单第 196 节，需求 R3）：每分钟一轮，按复核结论的水位推导 material-usages。
+// 第一次运行等于全量回填（source 记 backfill），之后按水位增量。服务自己拿数据库级的咨询锁，
+// 管理员手动触发的那一轮与这里的定时轮并发时只有一轮在跑，另一轮直接跳过；跳过与无变化的轮不打日志
+let usageSyncBusy = false
+const runUsageSyncTick = async () => {
+  if (usageSyncBusy) return
+  usageSyncBusy = true
+  try {
+    const res = await syncMaterialUsages(await getPayloadClient())
+    if (res.mode !== 'skipped' && (res.added > 0 || res.removed > 0 || res.mode === 'backfill')) {
+      console.log(JSON.stringify({ level: 'info', message: 'material usage sync tick', ...res }))
+    }
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        level: 'error',
+        message: 'material usage sync tick failed',
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    )
+  } finally {
+    usageSyncBusy = false
+  }
+}
+void runUsageSyncTick()
+const usageSyncTimer = setInterval(() => {
+  void runUsageSyncTick()
+}, 60_000)
+
 // 数据维护（v0.43.0）：每天 03:30（Worker 所在服务器的时区）跑一轮。Worker 启动 60 秒后补跑一次——
 // 最近 24 小时跑过就不补（Redis 被清空、调度没登记上时才需要）；补跑的任务 ID 按日期写死，多个 Worker 同时启动也只入队一次
 void getMaintenanceQueue()
@@ -404,6 +435,7 @@ const stopRelay = () => {
   clearInterval(scheduledReportsTimer)
   clearInterval(webhookRecoveryTimer)
   clearInterval(apiUsageTimer)
+  clearInterval(usageSyncTimer)
   void stopHeartbeat()
 }
 process.on('SIGINT', stopRelay)

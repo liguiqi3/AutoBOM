@@ -67,6 +67,9 @@ export const Materials: CollectionConfig = {
     beforeDelete: [requireNoDependents([
       { collection: 'material-aliases', field: 'material', label: DEPENDENT_LABELS.materialAliases },
       { collection: 'material-parameters', field: 'material', label: DEPENDENT_LABELS.materialParameters },
+      // 物料使用现状（清单第 196 节）：有 BOM 在用这只料时不允许删——先复核清楚它的引用关系。
+      // 使用日志不挡删除：物料删了日志保留、material 按外键置空（迁移 20261220_010000 的口径，日志是历史）
+      { collection: 'material-usages', field: 'material', label: DEPENDENT_LABELS.materialUsages },
     ])],
     afterChange: [auditAfterChange('materials', 'materials')],
     afterDelete: [auditAfterDelete('materials', 'materials')],

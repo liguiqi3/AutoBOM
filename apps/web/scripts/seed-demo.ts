@@ -5,6 +5,7 @@ import path from 'node:path'
 import { demoCredentials } from '../src/lib/demo/account'
 import { getPayloadClient } from '../src/lib/payload'
 import { readBomSampleManifest } from '../src/lib/samples/bomSamples'
+import { applyUsageMock, syncMaterialUsages } from '../src/modules/materials'
 import { type DemoBom, seedDemo } from './lib/demoSeed'
 
 // 演示数据：pnpm seed:demo。给在线演示与本地试用准备一个「已经有数据」的环境，逻辑在 scripts/lib/demoSeed.ts。
@@ -77,6 +78,12 @@ const main = async () => {
       2,
     ),
   )
+
+  // 物料复用的演示数据（清单第 196 节，需求 R3）：先把示例 BOM 确认过的料按复核结论推导成使用现状，
+  // 再对演示客户与示例 BOM 用到的每只料补几条虚构的复用日志（source mock）。两步都可重复运行
+  const usageSync = await syncMaterialUsages(payload)
+  const usageMock = await applyUsageMock(payload, { now: new Date() })
+  console.log(JSON.stringify({ usageSync, usageMock }, null, 2))
 }
 
 main()

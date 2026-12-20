@@ -728,6 +728,22 @@ export class AutoBOMClient {
   async finalizeCompareSession(sessionId: string): Promise<Json> {
     return AutoBOMClient.unwrap(await this.request('POST', `/api/v1/boms/compare/sessions/${encodeURIComponent(sessionId)}/finalize`)) as Json
   }
+
+  // ------------------------------------------------------------------ 物料复用统计（AutoBOM v2.25.0+）
+
+  /**
+   * 一只物料的使用记录（GET /api/v1/materials/{id}/usage）。需要 materials:read。
+   * data 是使用汇总：bomCount（用过它的 BOM 份数，即复用次数）、projectCount（客户 + 项目名去重）、firstUsedAt、lastUsedAt；
+   * items 每一条是一次使用或撤销（kind = add / remove），带 projectName、customerName、bomFileId、bomLabel、
+   * quantity、refdesCount、source（sync / backfill / mock）与 occurredAt。
+   */
+  async getMaterialUsage(materialId: string, options: { page?: number; limit?: number } = {}): Promise<Json> {
+    const query = new URLSearchParams()
+    for (const [key, value] of Object.entries(options)) if (value !== undefined) query.set(key, String(value))
+    return AutoBOMClient.unwrap(
+      await this.request('GET', `/api/v1/materials/${encodeURIComponent(materialId)}/usage${query.size ? `?${query}` : ''}`),
+    ) as Json
+  }
 }
 
 export default AutoBOMClient

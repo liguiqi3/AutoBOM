@@ -134,10 +134,34 @@ The state machine has three states: `pending` → `approved` or `rejected`, no w
 
 Returns `{ primaryId, duplicateId, copiedAliases, copiedParameters }` and writes the audit `merge_materials`. The same ID twice (`422`), a duplicate that is already inactive (`422`) or a missing material (`404`) are refused.
 
+## Material usage records and reuse statistics {#usage}
+
+Where the material reuse rate is shown and how it is computed is described under [Material Search](/user-guide/materials#reuse) and [Material data governance](/user-guide/material-governance#reuse); the two endpoints below are for scripts and need "Materials: view". Usage data is narrowed by the caller's data scope: accounts with the global scope see everything, accounts restricted to a customer scope only see the usage under their own customers — the same rule that decides what the material usage collections show in the admin panel. The data is derived by the worker every minute from the current review decisions, so a freshly confirmed row can take up to a minute to show up (an administrator can also trigger a round manually, see [Triggering a material usage sync](/api/admin#usage-sync)).
+
+### Usage records of one material {#material-usage}
+
+`GET /api/materials/{id}/usage?page=1&limit=20`, needs "Materials: view".
+
+```json
+{ "success": true, "summary": { "bomCount": 3, "projectCount": 2, "firstUsedAt": "…", "lastUsedAt": "…" }, "items": [{ "id": "…", "kind": "add", "source": "sync", "projectName": "…", "customerName": "…", "bomFileId": "…", "bomLabel": "…", "quantity": 4, "refdesCount": 6, "occurredAt": "…" }], "pagination": { "page": 1, "limit": 20, "totalDocs": 5 } }
+```
+
+`summary` aggregates the current state: the reuse count (how many BOMs used the material), the project count (distinct customer plus project name), and the first and last use. `items` is the append-only usage log, one entry per "counts as used" (add) or "no longer counts" (remove), newest first; `kind` is `add` / `remove`, `source` is `sync` (periodic derivation) / `backfill` (full first run) / `mock` (demo data). A missing material answers `404`; unauthenticated `401`, without the permission point `403`. `limit` defaults to 20, at most 100.
+
+### Reuse statistics {#usage-stats}
+
+`GET /api/materials/usage-stats?customerId=…&sort=reuse&limit=20`, needs "Materials: view".
+
+```json
+{ "success": true, "stats": { "top": [{ "materialId": "…", "materialCode": "…", "normalizedName": "…", "reuseCount": 3, "projectCount": 2, "firstUsedAt": "…", "lastUsedAt": "…" }], "singleUseCount": 41, "customers": [{ "customerId": "…", "customerName": "…", "confirmedRows": 120, "reusedRows": 34, "reuseRate": 28.3 }] } }
+```
+
+`top` lists the most reused materials (by reuse count, with `sort=code` by material code); `singleUseCount` is the number of materials used by exactly one BOM; `customers` gives a reuse rate per customer: the rows with a confirmed material, of those the rows using a material that "was already used in another project before the first import", and the percentage (one decimal place). `customerId` counts only within that customer — a customer-restricted account cannot pull in numbers from customers outside its scope; a malformed value (not a UUID) returns zero statistics. `limit` defaults to 20, at most 100.
+
 ## Permission summary {#permissions}
 
 | Endpoint | Permission point |
 | --- | --- |
-| `search`, `quality`, reading categories and manufacturers, listing change requests, submitting a change request | Materials: view |
+| `search`, `quality`, reading categories and manufacturers, listing change requests, submitting a change request, usage records, reuse statistics | Materials: view |
 | Maintaining categories and manufacturers, deciding change requests, merging materials | Materials: edit |
 | Deciding your own request | additionally Roles: manage (the system administrator) |

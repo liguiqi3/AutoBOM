@@ -678,6 +678,7 @@ export const userGuideEn: HelpPart = {
                 ['Duplicates', 'Materials grouped by their normalized manufacturer part number: when one part number maps to several active materials they are listed as a cluster whose first row is the primary material and the others duplicates. The number at the top is the total number of clusters in the library; the list only has room for the 30 largest, so type part of a manufacturer part number into the search box to reach the one you want. A duplicate row has "Merge into …" (needs "Materials: edit"; a confirmation dialog opens first; no approval) and "Request merge" (goes through a change request decided by somebody else)'],
                 ['Category templates and manufacturers', 'The material category tree (the effective parameter template of each level; child categories inherit from their parents) and the manufacturer master data (grade, country or region, aliases). Read-only here; create and change them on the "Material categories" and "Manufacturers" forms in the admin panel'],
                 ['Change requests', 'Four filters — All / Pending / Approved / Rejected — with 20 rows per page; each row states the target, the proposed change, the reason and who submitted it. In the proposed-change column a pending request shows "current → proposed" and an approved request shows "before → after". People with "Materials: edit" click "Approve" or "Reject", and a rejection needs a reason'],
+                ['Reuse rate', 'The twenty most reused materials (reuse count, project count), the number of materials used only once, and the reuse rate per customer — rows using a material that was already used in another project before the first import, over the rows with a confirmed material. The data is derived by the worker every minute from the review decisions, so a freshly confirmed row can take up to a minute to show up; an account restricted to a customer scope only sees the usage under its own customers'],
               ],
             },
             {
@@ -714,6 +715,30 @@ export const userGuideEn: HelpPart = {
                 'Open a run to see the candidates of every row and how their scores are made up.',
                 'After adjusting rules, use "Re-run matching" to produce a new round of results; earlier runs are kept and can be compared.',
               ],
+            },
+          ],
+        },
+        {
+          id: 'ug-reuse',
+          title: '3.4 Material reuse rate',
+          blocks: [
+            {
+              type: 'para',
+              text: 'The material reuse rate answers how many BOMs use a material and whether another project used it first. When an engineer confirms that a row uses this material during the review, the system records one use; the reuse counts and rates are derived from those confirmed decisions and are never written by the import itself. The worker runs the derivation once a minute: a freshly confirmed row can take up to a minute to show up, and after a confirmation is undone (the row reopened) it likewise stops counting after up to a minute.',
+            },
+            {
+              type: 'table',
+              head: ['Where to look', 'What it shows'],
+              rows: [
+                ['Material search list', 'The "Reuse count" column (the number of BOMs that used the material); click the header to sort by it, descending'],
+                ['The "Reuse" block of the material detail', 'Reuse count, project count (distinct customer plus project name), first and last use, and below them the project list grouped by customer and project, each group with the BOMs that used the material (up to five, linking into the BOM detail), newest use first, paginated'],
+                ['The "Reuse rate" tab of the material governance page', 'The twenty most reused materials, the number of materials used only once, and the reuse rate per customer'],
+                ['The metric bar of the BOM detail', 'The reuse rate of this one BOM: the rows using a material that was already used in another customer-plus-project combination before this BOM was first imported, over the rows with a confirmed material, as a percentage with one decimal place'],
+              ],
+            },
+            {
+              type: 'note',
+              text: 'Reusing the same material within one project does not count — reuse means another project used it first. An account restricted to a customer scope only sees the usage under its own customers (the reuse counts, the project list and the per-customer rates alike); the material master data itself is visible to every account holding "Materials: view". An administrator can trigger a round of the sync manually (needs "Data: maintain").',
             },
           ],
         },

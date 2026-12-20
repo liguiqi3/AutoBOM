@@ -17,6 +17,7 @@ export const DEPENDENT_LABELS = {
   rowComments: L('行评论', 'row comments'),
   materialAliases: L('物料别名', 'material aliases'),
   materialParameters: L('物料参数', 'material parameters'),
+  materialUsages: L('物料使用记录', 'material usages'),
   materials: L('物料', 'materials'),
   childCategories: L('子类目', 'child categories'),
   materialChangeRequests: L('物料变更申请', 'material change requests'),

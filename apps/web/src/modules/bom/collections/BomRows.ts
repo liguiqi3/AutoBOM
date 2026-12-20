@@ -4,6 +4,8 @@ import { DEPENDENT_LABELS, requireNoDependents } from '@/lib/payload/dependents'
 
 import { allow, scoped } from '@/lib/access/policy'
 
+import { cleanupUsagesOfBomRow } from '@/modules/materials'
+
 import { L, N } from '@/lib/payload/labels'
 
 import { guardRowSubBom } from '../services/subBom'
@@ -73,11 +75,16 @@ export const BomRows: CollectionConfig = {
   ],
   hooks: {
     beforeChange: [guardRowSubBom],
-    beforeDelete: [requireNoDependents([
-      { collection: 'matching-candidates', field: 'bomRow', label: DEPENDENT_LABELS.matchingCandidates },
-      { collection: 'bom-row-reviews', field: 'bomRow', label: DEPENDENT_LABELS.manualReviews },
-      // 行下有评论（阶段 3-4）：评论是对这一行的讨论，行删了就没了出处
-      { collection: 'bom-row-comments', field: 'bomRow', label: DEPENDENT_LABELS.rowComments },
-    ])],
+    beforeDelete: [
+      requireNoDependents([
+        { collection: 'matching-candidates', field: 'bomRow', label: DEPENDENT_LABELS.matchingCandidates },
+        { collection: 'bom-row-reviews', field: 'bomRow', label: DEPENDENT_LABELS.manualReviews },
+        // 行下有评论（阶段 3-4）：评论是对这一行的讨论，行删了就没了出处
+        { collection: 'bom-row-comments', field: 'bomRow', label: DEPENDENT_LABELS.rowComments },
+      ]),
+      // 物料使用现状跟着这一行清掉（清单第 196 节）：正常路径下复核守卫已经挡住了带着确认记录删行，
+      // 这是兜底——真删到了这一行，别让复用统计还数着一个不存在的行（物料模块 services/usage.ts 的清理钩子）
+      cleanupUsagesOfBomRow(),
+    ],
   },
 }

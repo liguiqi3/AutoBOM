@@ -208,6 +208,12 @@ const exact: Record<string, string> = {
   '当前账号无权为该客户转化 BOM。': 'Your account cannot convert BOMs for this customer.',
   '当前账号无权导出该客户的 BOM。': 'Your account cannot export this customer’s BOM.',
   '当前账号无权查看该客户的 BOM。': 'Your account cannot view this customer’s BOM.',
+  // 物料复用统计（清单第 196 节）：物料使用记录、复用统计与 BOM 复用率三个接口的登录提示，与管理员手动触发同步的两个提示
+  '请先登录后查看物料使用记录。': 'Sign in before viewing the usage records of a material.',
+  '请先登录后查看物料复用统计。': 'Sign in before viewing material reuse statistics.',
+  '请先登录后查看 BOM 复用率。': 'Sign in before viewing the reuse rate of a BOM.',
+  '请先登录后再触发物料使用同步。': 'Sign in before triggering a material usage sync.',
+  '物料复用统计已有一轮同步在跑，请稍后再试。': 'A material usage sync is already running; try again later.',
   '当前账号无权确认该客户的 BOM 行。': 'Your account cannot review BOM rows for this customer.',
   '当前账号无权重析该客户的 BOM。': 'Your account cannot re-parse this customer’s BOM.',
   '当前账号无权重跑该客户的匹配。': 'Your account cannot re-run matching for this customer.',

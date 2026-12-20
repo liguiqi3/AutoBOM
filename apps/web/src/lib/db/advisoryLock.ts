@@ -1,6 +1,7 @@
 import type { Payload, PayloadRequest } from 'payload'
 
 import { getDbPool } from './pool'
+import { transactionClientOf } from './transactionClient'
 
 // 会话级咨询锁：同一个键在同一时间只放一个调用进来，后到的在数据库里排队，等前一个放开再进。
 // 与 withBomJobLock 的区别：那个是后台任务的「拿不到就报忙」，这个是等着——等的时间就是前一个调用用掉的时间。
@@ -27,15 +28,11 @@ export const withAdvisoryLock = async <T>(classId: number, key: string, work: ()
 // 两边都核对通过、都写下，留下谁也没拦住的结果。先取这把锁再核对，后到的事务要等先来的提交或回滚之后才读得到它的结果，
 // 锁也不用自己放开。同一次请求里不要再用 withAdvisoryLock 取同一个键：那是在另一条连接上等这一条，会永远等下去。
 //
-// 用的是数据库适配器登记的打开事务（sessions 里那一项的数据库对象所在的连接，Payload 自己的读写也在这个连接上）。
+// 连接的取法见 transactionClientOf（同事务里写原生 SQL 的地方也用它）。
 // 请求没有事务、或者适配器登记的结构里找不到这个连接时不排队，返回 false，由调用方决定怎么办
 export const lockInTransaction = async (payload: Payload, req: PayloadRequest, classId: number, key: string): Promise<boolean> => {
-  if (!req.transactionID) return false
-  const id = String(await req.transactionID)
-  const adapter = payload.db as unknown as { sessions?: Record<string, { db?: unknown } | undefined> }
-  const transaction = adapter.sessions?.[id]?.db as { session?: { client?: unknown } } | undefined
-  const client = transaction?.session?.client as { query?: (text: string, values?: unknown[]) => Promise<unknown> } | undefined
-  if (!client || typeof client.query !== 'function') return false
+  const client = await transactionClientOf(payload, req)
+  if (!client) return false
   await client.query('SELECT pg_advisory_xact_lock($1::int, hashtext($2::text))', [classId, key])
   return true
 }

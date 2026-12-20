@@ -293,6 +293,16 @@ GET /api/maintenance-runs?limit=20&sort=-createdAt
 
 The safeguards on sweeping and pruning (the `raw/` prefix only, the grace period, the check before deleting, and pruning only dispatched / delivered / finished rows and rows older than 90 days) and what the retention days mean are in [Queues and workers: data maintenance](/dev/queues#maintenance).
 
+## Triggering a material usage sync {#usage-sync}
+
+`POST /api/admin/materials/usage/sync`, needs "Data: maintain". It runs the same service as the worker's per-minute schedule: material usage state and the usage log are derived from the current review decisions, and the reuse rate definition is described under [Material Search](/user-guide/materials#reuse). The first round is a full backfill and can take a while. When a round is already running the endpoint answers `409` (a database-level lock makes the latecomer skip; it can simply wait for the next round). Unauthenticated `401`, without the permission point `403`.
+
+```json
+{ "success": true, "summary": { "mode": "sync", "batchId": "…", "reviewsScanned": 12, "rowsConsidered": 9, "added": 3, "removed": 1, "updated": 2, "watermark": "…", "durationMs": 240 } }
+```
+
+`mode` is `backfill` (first run, no watermark yet) / `sync` (incremental) / `skipped` (a round was already running; it never appears in a successful response); `watermark` is the watermark after this round (the moment the round started).
+
 ## System diagnostics {#diagnostics}
 
 `GET /api/admin/diagnostics` (requires the "Open the admin panel" permission point) — the same data as the ops console: app version, Node and platform, uptime and memory, PostgreSQL version, migration count / latest batch / last 10 migrations, active BOM job locks, dependency health, messaging channel status (provider names and missing items only, never secrets) and storage usage (per file type, plus the 20 largest files). Excerpt:

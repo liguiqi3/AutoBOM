@@ -775,3 +775,32 @@ class AutoBOMClient:
                 "/api/v1/boms/compare/sessions/%s/finalize" % urllib.parse.quote(session_id, safe=""),
             )
         )
+
+    # ------------------------------------------------------------------ 物料复用统计（AutoBOM v2.25.0+）
+
+    def get_material_usage(
+        self,
+        material_id: str,
+        *,
+        page: Optional[int] = None,
+        limit: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """一只物料的使用记录（``GET /api/v1/materials/{id}/usage``，需要 ``materials:read``）。
+
+        ``data`` 是使用汇总：``bomCount``（用过它的 BOM 份数，即复用次数）、``projectCount``（客户 + 项目名去重）、
+        ``firstUsedAt``、``lastUsedAt``；``items`` 每一条是一次使用或撤销（``kind`` = ``add`` / ``remove``），
+        带 ``projectName``、``customerName``、``bomFileId``、``bomLabel``、``quantity``、``refdesCount``、
+        ``source``（``sync`` / ``backfill`` / ``mock``）与 ``occurredAt``。
+        """
+        params: Dict[str, Any] = {}
+        if page is not None:
+            params["page"] = page
+        if limit is not None:
+            params["limit"] = limit
+        return self._data(
+            self._request(
+                "GET",
+                "/api/v1/materials/%s/usage" % urllib.parse.quote(material_id, safe=""),
+                params=params or None,
+            )
+        )

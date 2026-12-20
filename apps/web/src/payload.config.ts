@@ -124,6 +124,9 @@ export default buildConfig({
     materials.MaterialParameters,
     materials.MaterialAliases,
     materials.MaterialChangeRequests,
+    // 物料使用现状与只追加的使用日志（清单第 196 节，需求 R3：物料复用率）；写入经物料模块的同步服务，后台只读
+    materials.MaterialUsages,
+    materials.MaterialUsageEvents,
     // 成本与报价（阶段 9）：价格表、汇率与客户的商务条款在后台维护；报价单在工作台的 /quotations，后台里只读
     quotation.PriceLists,
     quotation.PriceItems,

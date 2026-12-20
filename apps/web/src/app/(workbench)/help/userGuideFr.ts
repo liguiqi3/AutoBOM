@@ -1051,6 +1051,10 @@ export const userGuideFr: HelpPart = {
                   'Demandes de modification',
                   "Quatre filtres — Toutes / En attente / Approuvées / Rejetées — avec 20 lignes par page ; chaque ligne indique la cible, la modification proposée, le motif et le demandeur. Dans la colonne de la modification proposée, une demande en attente s'affiche « actuelle → proposée » et une demande approuvée « avant → après ». Les personnes détenant « Composants : modification » cliquent sur « Approuver » ou « Rejeter », et un rejet exige un motif",
                 ],
+                [
+                  'Taux de réutilisation',
+                  "Les vingt composants les plus réutilisés (réutilisations, nombre de projets), le nombre de composants utilisés une seule fois, et le taux de réutilisation par client — les lignes utilisant un composant déjà employé dans un autre projet avant le premier import, divisées par les lignes avec un composant confirmé. Les données sont dérivées de la synchronisation périodique à partir des décisions de revue ; une ligne tout juste confirmée peut mettre jusqu'à une minute à apparaître. Un compte dont la portée est limitée à certains clients ne voit que les données d'utilisation de ses propres clients",
+                ],
               ],
             },
             {
@@ -1090,6 +1094,42 @@ export const userGuideFr: HelpPart = {
                 'Ouvrez une exécution pour voir les candidats de chaque ligne et la composition de leur score.',
                 "Après ajustement des règles, utilisez « Relancer l'appariement » pour produire une nouvelle série de résultats ; les exécutions antérieures sont conservées et comparables.",
               ],
+            },
+          ],
+        },
+        {
+          id: 'ug-reuse',
+          title: '3.4 Taux de réutilisation des composants',
+          blocks: [
+            {
+              type: 'para',
+              text: "Le taux de réutilisation des composants répond à la question : combien de BOM utilisent ce composant, et un autre projet l'a-t-il employé avant ? Quand un ingénieur confirme pendant la revue qu'une ligne utilise ce composant, le système enregistre une utilisation ; les nombres de réutilisation et les taux sont dérivés de ces décisions confirmées, jamais écrits par l'import lui-même. La dérivation tourne une fois par minute dans le worker : une ligne tout juste confirmée peut mettre jusqu'à une minute à apparaître, et lorsque la confirmation est annulée (la ligne rouverte), elle cesse de compter après le même délai, d'au plus une minute.",
+            },
+            {
+              type: 'table',
+              head: ['Où le voir', "Ce qu'il montre"],
+              rows: [
+                [
+                  'Liste de recherche de composants',
+                  "La colonne « Réutilisations » (le nombre de BOM qui ont utilisé le composant) ; cliquez sur l'en-tête pour trier par elle, du plus au moins réutilisé",
+                ],
+                [
+                  'Le bloc « Réutilisation » de la page de détail du composant',
+                  "Réutilisations, nombre de projets (client et nom de projet distincts), première et dernière utilisation, et en dessous la liste des projets groupés par client et projet, chaque groupe avec les BOM qui ont utilisé le composant (jusqu'à cinq, avec un lien vers le détail du BOM), de la plus récente à la plus ancienne, paginée",
+                ],
+                [
+                  "L'onglet « Taux de réutilisation » de la page de gouvernance des composants",
+                  'Les vingt composants les plus réutilisés, le nombre de composants utilisés une seule fois, et le taux de réutilisation par client',
+                ],
+                [
+                  "La barre d'indicateurs de la page de détail du BOM",
+                  'Le taux de réutilisation de ce BOM : les lignes utilisant un composant déjà employé dans une autre combinaison client plus projet avant le premier import de ce BOM, divisées par les lignes avec un composant confirmé, en pourcentage à une décimale',
+                ],
+              ],
+            },
+            {
+              type: 'note',
+              text: "Réutiliser le même composant dans un même projet ne compte pas — la réutilisation, c'est qu'un autre projet l'a employé avant. Un compte dont la portée est limitée à certains clients ne voit que les données d'utilisation de ses propres clients (nombres de réutilisation, liste des projets et taux par client compris) ; les données de référence des composants elles-mêmes restent visibles à tout compte détenant « Composants : consultation ». Un administrateur peut déclencher manuellement une passe de synchronisation (demande « Données : maintenance »).",
             },
           ],
         },

@@ -3,10 +3,12 @@ import Link from 'next/link'
 import { PageTitle } from '@/components/AppShell'
 import { ListPager } from '@/components/ListPager'
 import { ResizableTable } from '@/components/ResizableTable'
+import { can } from '@/lib/access/policy'
 import { getT } from '@/i18n/server'
 import { requireAuthenticatedUser } from '@/lib/auth/currentUser'
 import { getPayloadClient } from '@/lib/payload'
 import { parsePagination } from '@/lib/utils/pagination'
+import { listMaterialIdsByReuse, loadReuseCountsOfMaterials } from '@/modules/materials'
 import type { Material } from '@/payload-types'
 import type { Where } from 'payload'
 
@@ -27,10 +29,22 @@ export default async function MaterialsPage({
   const manufacturer = asString('manufacturer')
   const pkg = asString('package')
   const lifecycle = asString('lifecycle')
+  // 排序：sort=reuse 按复用次数倒序（清单第 196 节），其余按物料编码
+  const sortByReuse = asString('sort') === 'reuse'
   const { page, limit } = parsePagination(params, 20)
 
   const user = await requireAuthenticatedUser()
   const { t } = await getT()
+  // 物料库要「物料：查看」权限点：普通路径由集合的访问控制挡住（空列表），这里在页面开头做同一道判断，
+  // 让无权限的账号在两种排序下都得到同一个读得懂的拒绝面板（清单第 196 节）
+  if (!can(user, 'materials.read')) {
+    return (
+      <div className="card" style={{ padding: 24 }}>
+        <h2>{t('mat.deniedTitle')}</h2>
+        <p className="muted">{t('mat.deniedDesc')}</p>
+      </div>
+    )
+  }
   const payload = await getPayloadClient()
 
   const clauses: Where[] = []
@@ -50,9 +64,43 @@ export default async function MaterialsPage({
   if (lifecycle) clauses.push({ lifecycleStatus: { equals: lifecycle } })
   const where: Where = clauses.length > 0 ? { and: clauses } : {}
 
-  const materials = await payload
-    .find({ collection: 'materials', user, where, limit, page, sort: 'materialCode' })
-    .catch(() => ({ docs: [] as Material[], totalDocs: 0 }))
+  // 按复用次数排：SQL 里排好序号再按 ID 取回；其余走 Payload 自己的排序。两种情况都补上当前页的复用次数。
+  // 行的取回不带 overrideAccess，与普通路径走同一道集合访问控制；排序与「复用次数」按调用人的客户范围收窄
+  // （services/usage.ts 的 usageCustomerScope，与集合 read 策略同一个判定）
+  let materials: { docs: Material[]; totalDocs: number }
+  if (sortByReuse) {
+    // 这两步出错时照旧显示空列表（与普通路径一致），但把原因记进应用日志：不然查询坏了，看上去只是「没有物料」
+    const { totalDocs, ids } = await listMaterialIdsByReuse(payload, { q, category, manufacturer, pkg, lifecycle }, { page, limit }, user).catch((error: unknown) => {
+      console.error('[materials list] reuse-sorted lookup failed', error)
+      return { totalDocs: 0, ids: [] as string[] }
+    })
+    const docs = ids.length > 0
+      ? await payload
+          .find({ collection: 'materials', user, where: { id: { in: ids } }, limit: ids.length, depth: 0 })
+          .catch((error: unknown) => {
+            console.error('[materials list] fetching the reuse-sorted page failed', error)
+            return { docs: [] as Material[] }
+          })
+      : { docs: [] as Material[] }
+    const order = new Map(ids.map((id, index) => [id, index]))
+    materials = { docs: [...docs.docs].sort((a, b) => (order.get(String(a.id)) ?? 0) - (order.get(String(b.id)) ?? 0)), totalDocs }
+  } else {
+    materials = await payload
+      .find({ collection: 'materials', user, where, limit, page, sort: 'materialCode' })
+      .catch(() => ({ docs: [] as Material[], totalDocs: 0 }))
+  }
+  const reuseCounts = await loadReuseCountsOfMaterials(payload, materials.docs.map((item) => String(item.id)), user).catch(() => new Map<string, number>())
+
+  // 「复用次数」表头的链接在两种排序之间切换，其余筛选条件原样保留
+  const sortToggleHref = () => {
+    const search = new URLSearchParams()
+    for (const [key, value] of Object.entries(params)) {
+      if (typeof value === 'string' && value !== '' && key !== 'sort' && key !== 'page') search.set(key, value)
+    }
+    if (!sortByReuse) search.set('sort', 'reuse')
+    const qs = search.toString()
+    return `/materials${qs ? `?${qs}` : ''}`
+  }
 
 
   return (
@@ -97,9 +145,9 @@ export default async function MaterialsPage({
         <Link className="button" href="/materials">{t('common.reset')}</Link>
       </form>
 
-      <ResizableTable storageKey="materials.list"><table><thead><tr><th>{t('mat.col.code')}</th><th>{t('mat.col.name')}</th><th>{t('mat.col.mfr')}</th><th>{t('mat.col.pn')}</th><th>{t('mat.col.category')}</th><th>{t('mat.col.package')}</th><th>{t('mat.col.lifecycle')}</th></tr></thead><tbody>
-{materials.docs.map((item: Material) => (<tr key={item.id}><td className="mono"><Link href={`/materials/${item.id}`}>{item.materialCode}</Link></td><td>{item.normalizedName}</td><td>{item.manufacturer || '—'}</td><td className="mono">{item.manufacturerPN || '—'}</td><td>{item.category ? item.category.split(':')[0] : '—'}</td><td>{item.defaultPackage || '—'}</td><td>{t(`mat.lifecycle.${item.lifecycleStatus}`) === `mat.lifecycle.${item.lifecycleStatus}` ? item.lifecycleStatus : t(`mat.lifecycle.${item.lifecycleStatus}`)}</td></tr>))}
-{materials.docs.length === 0 && (<tr><td colSpan={7} className="muted" style={{ textAlign: 'center', padding: 24 }}>{t('mat.empty')}</td></tr>)}
+      <ResizableTable storageKey="materials.list"><table><thead><tr><th>{t('mat.col.code')}</th><th>{t('mat.col.name')}</th><th>{t('mat.col.mfr')}</th><th>{t('mat.col.pn')}</th><th>{t('mat.col.category')}</th><th>{t('mat.col.package')}</th><th>{t('mat.col.lifecycle')}</th><th><Link href={sortToggleHref()} title={t('mat.col.reuse')}>{t('mat.col.reuse')}{sortByReuse ? ' ↓' : ''}</Link></th></tr></thead><tbody>
+{materials.docs.map((item: Material) => (<tr key={item.id}><td className="mono"><Link href={`/materials/${item.id}`}>{item.materialCode}</Link></td><td>{item.normalizedName}</td><td>{item.manufacturer || '—'}</td><td className="mono">{item.manufacturerPN || '—'}</td><td>{item.category ? item.category.split(':')[0] : '—'}</td><td>{item.defaultPackage || '—'}</td><td>{t(`mat.lifecycle.${item.lifecycleStatus}`) === `mat.lifecycle.${item.lifecycleStatus}` ? item.lifecycleStatus : t(`mat.lifecycle.${item.lifecycleStatus}`)}</td><td className="mono-num">{reuseCounts.get(String(item.id)) ?? 0}</td></tr>))}
+{materials.docs.length === 0 && (<tr><td colSpan={8} className="muted" style={{ textAlign: 'center', padding: 24 }}>{t('mat.empty')}</td></tr>)}
 </tbody></table></ResizableTable>
       <ListPager params={params} page={page} totalDocs={materials.totalDocs} limit={limit} basePath="/materials" />
     </>

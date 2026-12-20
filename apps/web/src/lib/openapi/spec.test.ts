@@ -156,6 +156,8 @@ const ENDPOINT_SPECIFIC: Record<string, Array<[code: string, where: string]>> = 
     ['422', '还有没定的行；记录已经定稿（没有请求体，路由里不校验参数）'],
   ],
   'post /boms/{id}/carry-over': [['404', '旧版或新版 BOM 不存在或无权访问（carryOverReviews）']],
+  // 一只物料的使用记录（清单第 196 节）：读接口，只有物料不存在这一种自己的失败
+  'get /materials/{id}/usage': [['404', '物料不存在（格式不对的 ID 也按不存在回）']],
 }
 
 const stripComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')

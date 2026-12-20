@@ -848,6 +848,26 @@ textarea:focus {
   overflow-wrap: anywhere;
 }
 
+/* 指标卡里的日期时间（物料详情「复用」块的首次 / 最近使用）：日期与时间各占一行、各自不断开。
+   通用的规则是数字太长就在任意处断开，手机宽度下一张卡放不下整串，会把日期从数字中间断成「11/25/202」+「6,」；
+   选择器带两层 .metric-value 是为了压过手机那一档里改字号与断行方式的规则 */
+.metric-value.metric-value-datetime {
+  display: flex;
+  flex-direction: column;
+  font-size: 16px;
+  line-height: 1.4;
+  overflow-wrap: normal;
+}
+
+.metric-value-datetime > span {
+  white-space: nowrap;
+}
+
+/* 面板标题下的一句说明：与标题贴得近一些 */
+.panel > .panel-desc {
+  margin-top: -6px;
+}
+
 /* ---- Timeline（BOM 转化历史）---- */
 
 .timeline {

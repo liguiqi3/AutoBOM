@@ -1,13 +1,17 @@
+import { Fragment } from 'react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 
 import { PageTitle } from '@/components/AppShell'
+import { ListPager } from '@/components/ListPager'
 import { ResizableTable } from '@/components/ResizableTable'
 import { importJobRoute } from '@/lib/adminRoutes'
 import { requireAuthenticatedUser } from '@/lib/auth/currentUser'
+import { countText } from '@/i18n/dictionaries'
 import { getT } from '@/i18n/server'
 import { formatParameterValue } from '@/lib/utils/format'
-import { loadMaterialDetail } from '@/modules/materials'
+import { getPayloadClient } from '@/lib/payload'
+import { loadMaterialDetail, loadMaterialUsageProjects, loadMaterialUsageSummary } from '@/modules/materials'
 import { formatDateTime } from '@/lib/utils/datetime'
 
 export const dynamic = 'force-dynamic'
@@ -15,13 +19,42 @@ export const dynamic = 'force-dynamic'
 // 标准化参数的展示顺序：键 → 词典键
 const parameterKeys = ['category', 'package', 'resistance', 'capacitance', 'tolerance', 'voltage', 'power', 'inductance', 'frequency', 'temperature'] as const
 
-export default async function MaterialDetailPage({ params }: { params: Promise<{ id: string }> }) {
+// 指标卡里的日期时间：日期与时间各占一行（样式 .metric-value-datetime）。指标卡的数字字号大，手机宽度下一张卡放不下整串，
+// 通用的「数字太长就任意处断开」会把日期从数字中间断开（「11/25/202」 + 「6,」）
+const DateTimeMetric = ({ value, locale }: { value: string; locale: string }) => {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return <div className="metric-value">—</div>
+  return (
+    <div className="metric-value metric-value-datetime">
+      <span>{date.toLocaleDateString(locale)}</span>
+      <span>{date.toLocaleTimeString(locale, { hour12: false })}</span>
+    </div>
+  )
+}
+
+export default async function MaterialDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
   const { id } = await params
+  const query = await searchParams
   const user = await requireAuthenticatedUser()
   const { locale, t } = await getT()
   const detail = await loadMaterialDetail(id, user).catch(() => null)
   if (!detail) notFound()
   const { material, parameters, aliases, sourceJob } = detail
+
+  // 复用（清单第 196 节）：现状的汇总与项目列表，按最近使用倒序分页（数据由定时同步按复核结论推导）。
+  // 使用数据按调用人的客户范围收窄（与集合 read 策略同一个判定）；范围判定为拒绝时按空数据显示空状态
+  const payload = await getPayloadClient()
+  const usagePage = Math.max(1, Number(typeof query.page === 'string' ? query.page : 0) || 1)
+  const [usageSummary, usageProjects] = await Promise.all([
+    loadMaterialUsageSummary(payload, id, user).catch(() => null),
+    loadMaterialUsageProjects(payload, id, { page: usagePage, limit: 10 }, user).catch(() => null),
+  ])
 
   // 生命周期按物料库口径显示（量产/试产/停产），与列表页一致；未收录的取值回退原文
   const lifecycleKey = `mat.lifecycle.${material.lifecycleStatus}`
@@ -153,6 +186,85 @@ export default async function MaterialDetailPage({ params }: { params: Promise<{
           </ResizableTable>
         ) : (
           <p className="muted">{t('matd.noAliases')}</p>
+        )}
+      </section>
+
+      {/* 复用（清单第 196 节，需求 R3）：现状汇总 + 项目列表。项目按 (客户, 项目名) 分组，
+          每组带用到这只料的 BOM（最多 5 份，直接给通到 BOM 详情的链接）；数据由定时同步按复核结论推导 */}
+      <section className="panel" data-testid="matd-reuse">
+        <h3>{t('matd.reuse')}</h3>
+        <p className="muted panel-desc">{t('matd.reuse.desc')}</p>
+        {usageSummary && usageSummary.bomCount > 0 ? (
+          <>
+            <div className="metric-grid">
+              <div className="card">
+                <span className="muted">{t('matd.reuse.bomCount')}</span>
+                <div className="metric-value">{usageSummary.bomCount}</div>
+              </div>
+              <div className="card">
+                <span className="muted">{t('matd.reuse.projectCount')}</span>
+                <div className="metric-value">{usageSummary.projectCount}</div>
+              </div>
+              <div className="card">
+                <span className="muted">{t('matd.reuse.firstUsed')}</span>
+                {usageSummary.firstUsedAt ? <DateTimeMetric locale={locale} value={usageSummary.firstUsedAt} /> : <div className="metric-value">—</div>}
+              </div>
+              <div className="card">
+                <span className="muted">{t('matd.reuse.lastUsed')}</span>
+                {usageSummary.lastUsedAt ? <DateTimeMetric locale={locale} value={usageSummary.lastUsedAt} /> : <div className="metric-value">—</div>}
+              </div>
+            </div>
+            {usageProjects && usageProjects.projects.length > 0 ? (
+              <>
+                <h4>{t('matd.reuse.projects')}</h4>
+                <ResizableTable storageKey="materials.detail.reuse">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>{t('matd.reuse.col.project')}</th>
+                        <th>{t('matd.reuse.col.customer')}</th>
+                        <th>{t('matd.reuse.col.count')}</th>
+                        <th>{t('matd.reuse.lastUsed')}</th>
+                        <th>{t('matd.reuse.col.boms')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {usageProjects.projects.map((project) => (
+                        <tr key={`${project.customerId}|${project.projectName}`}>
+                          <td>{project.projectName || '—'}</td>
+                          <td>{project.customerName || '—'}</td>
+                          <td className="mono-num">{project.bomCount}</td>
+                          <td>{formatDateTime(project.lastUsedAt, locale)}</td>
+                          <td>
+                            {project.boms.map((bom, index) => (
+                              <Fragment key={bom.id}>
+                                {index > 0 && '、'}
+                                <Link href={`/bom/${bom.id}`} title={bom.label}>
+                                  {bom.label}
+                                </Link>
+                              </Fragment>
+                            ))}
+                            {project.bomCount > project.boms.length && (
+                              <span className="muted"> {countText(locale, 'matd.reuse.moreBoms', project.bomCount - project.boms.length)}</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </ResizableTable>
+                <ListPager
+                  basePath={`/materials/${id}`}
+                  limit={10}
+                  page={usagePage}
+                  params={query}
+                  totalDocs={usageProjects.total}
+                />
+              </>
+            ) : null}
+          </>
+        ) : (
+          <p className="muted">{t('matd.reuse.empty')}</p>
         )}
       </section>
     </>
