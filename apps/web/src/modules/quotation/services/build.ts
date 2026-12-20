@@ -1,10 +1,19 @@
 // 把一份 BOM 的来源行算成报价明细与汇总（不碰数据库）。来源行来自 source.ts，价格与汇率来自 priceBooks.ts，
 // 每一行怎么选价、卖价怎么来在 pricing.ts 的 priceLine。
-// 多级 BOM（清单第 164 节）：行上引用了子 BOM 的，把子 BOM 的行接着算下去，成本逐层滚上来；单层 BOM 的结果与以前相同
+// 多级 BOM（清单第 164 节）：行上引用了子 BOM 的，把子 BOM 的行接着算下去，成本逐层滚上来；单层 BOM 的结果与以前相同。
+// 加工费与可制造性评审（清单第 197 节）：fees 是 services/fees.ts 读好的上下文——每一行的单件加工费（人工映射优先，
+// 已含统一上调）与整份 BOM 的评审调整额（按行落到每一件）。算式口径：
+//   unitCost       仍是物料的采购成本（含义不变；没有价格时退回物料上的 purchaseCost）
+//   行总成本/件    = 采购成本 + 加工费 + 每件调整额；卖价 = 行总成本 ×（1 + 加价率）——成本里含加工费与调整额，卖价自然含
+//   costExtended   仍是采购成本的行金额；加工费与调整额另立 processingFeeExtended / dfmExtended，
+//                  行成本合计 = costExtended + processingFeeExtended + dfmExtended
+//   子装配行       按子行之和滚上去（成本、加工费、调整额都已含在子里）
+// 不传 fees（或现行规则库不存在）时全部加工费与调整额为空/零，结果与以前逐字相同
 import { PublicError } from '@/lib/utils/errors'
 
 import { percentage, roundAmount, roundUnit } from './money'
 import { chooseOffer, emptyPriceLine, type Currency, type PriceOffer, type PriceLine, priceLine, type RateSnapshot, rankOffers, suggestSubstitutes } from './pricing'
+import { dfmReviewOf, emptyFeeContext, type DfmReviewRecord, type QuotationFeeContext } from './fees'
 import type { QuotationSource, SourceLine } from './source'
 
 // 客户的商务条款；没有条款的客户用这一份
@@ -45,6 +54,16 @@ export type BuiltItem = PriceLine & {
   priceListName: string
   costExtended: number | null
   extendedPrice: number | null
+  // ── 加工费与可制造性调整（清单第 197 节）──
+  // 单件加工费（含统一上调）；解析不出或没有现行规则库时是 null
+  processingFeePerPiece: number | null
+  // 加工费的行金额（单件 × totalQty）
+  processingFeeExtended: number | null
+  // 可制造性评审落到这一行的每件调整额与行金额
+  dfmAdjustmentPerPiece: number
+  dfmExtended: number
+  // 解析结果：resolved / unmapped / no-rule / no-library / sub（子装配行按子行之和滚上去，不单独解析）
+  feeStatus: string
   substitutes: Array<{ materialId: string; materialCode: string; manufacturerPN: string; unitCost: number; saving: number; savingPct: number }>
 }
 
@@ -54,6 +73,14 @@ export type BuiltSummary = {
   taxAmount: number
   total: number
   marginPct: number
+  // 加工费与可制造性调整的合计（各叶子行之和；子装配行不重复算）。毛利按三者相加的总成本算
+  processingFeeTotal: number
+  dfmAdjustmentTotal: number
+  // 有现行规则库、但加工费解析不出的行数（第一层的行；人工确认对不上与自动解析对不上都算）。
+  // 没有现行规则库时不数（那份报价里根本没有加工费这一项）
+  feeUnresolvedCount: number
+  // 这次计价的可制造性评审结果（命中的检查项、风险、提示、涉及的行与调整额），报价单上原样存着供页面与导出用
+  dfmReview: DfmReviewRecord | null
   // 采购成本按原币种（供应商报价时用的币种）
   costByCurrency: Array<{ currency: string; cost: number }>
   costByCategory: Array<{ category: string; cost: number; pct: number }>
@@ -136,13 +163,30 @@ const cheapestSupplierCost = (books: OfferBooks, materialId: string, manufacture
 
 // 子装配这一行：成本是它展开出来的各行成本之和（各行都是保留两位小数的数，加起来分毫不差），
 // 单位成本、单价与行金额照别的行的算法从它推出来，加价只在这一行上算一次。
-// 有一行没有成本（缺价、未匹配），或者子 BOM 里没有进报价的行，这一行就还是缺价
+// 加工费与可制造性调整（清单第 197 节）同样按子行之和滚上去（成本里已经含）：有一行的加工费是空，这一行的加工费也是空，
+// 卖价就按不含它的总成本算。有一行没有成本（缺价、未匹配），或者子 BOM 里没有进报价的行，这一行就还是缺价
 const rollUp = (node: BuiltItem, children: BuiltItem[], totalQty: number, markupPct: number): BuiltItem => {
   if (children.length === 0 || !children.every((child) => child.costExtended !== null) || totalQty <= 0) return node
   const costExtended = roundAmount(children.reduce((sum, child) => sum + (child.costExtended ?? 0), 0))
+  const feeComplete = children.every((child) => child.processingFeeExtended !== null)
+  const processingFeeExtended = feeComplete ? roundAmount(children.reduce((sum, child) => sum + (child.processingFeeExtended ?? 0), 0)) : null
+  const dfmExtended = roundAmount(children.reduce((sum, child) => sum + (child.dfmExtended ?? 0), 0))
   const unitCost = roundUnit(costExtended / totalQty)
-  const unitPrice = roundUnit(unitCost * (1 + markupPct / 100))
-  return Object.assign(node, { pricingStatus: 'priced', unitCost, unitPrice, costExtended, extendedPrice: roundAmount(unitPrice * totalQty) })
+  // 卖价的成本口径与叶子行相同：采购成本 + 加工费 + 每件调整额（加工费缺的那部分按 0 计，与该行的 null 对应）
+  const totalUnitCost = roundUnit((costExtended + (processingFeeExtended ?? 0) + dfmExtended) / totalQty)
+  const unitPrice = roundUnit(totalUnitCost * (1 + markupPct / 100))
+  return Object.assign(node, {
+    pricingStatus: 'priced',
+    unitCost,
+    unitPrice,
+    costExtended,
+    extendedPrice: roundAmount(unitPrice * totalQty),
+    processingFeePerPiece: processingFeeExtended === null ? null : roundUnit(processingFeeExtended / totalQty),
+    processingFeeExtended,
+    dfmAdjustmentPerPiece: roundUnit(dfmExtended / totalQty),
+    dfmExtended,
+    feeStatus: 'sub',
+  })
 }
 
 export const buildQuotation = (input: {
@@ -153,9 +197,12 @@ export const buildQuotation = (input: {
   rates: RateSnapshot
   profile: QuoteProfile
   quoteDate: string
+  // 加工费与可制造性评审的上下文（services/fees.ts 读好传进来）；不传按「没有规则库」处理，结果与以前的算式相同
+  fees?: QuotationFeeContext
 }): BuiltQuotation => {
   const { lines, books, rates, profile, quoteDate } = input
   const subs = input.subs ?? new Map<string, QuotationSource>()
+  const fees = input.fees ?? emptyFeeContext
   const items: BuiltItem[] = []
   let excludedCount = 0
 
@@ -189,7 +236,19 @@ export const buildQuotation = (input: {
       }
 
       if (line.subBomId) {
-        const node: BuiltItem = { ...identity, ...emptyPriceLine('no_price'), priceListName: '', costExtended: null, extendedPrice: null, substitutes: [] }
+        const node: BuiltItem = {
+          ...identity,
+          ...emptyPriceLine('no_price'),
+          priceListName: '',
+          costExtended: null,
+          extendedPrice: null,
+          processingFeePerPiece: null,
+          processingFeeExtended: null,
+          dfmAdjustmentPerPiece: 0,
+          dfmExtended: 0,
+          feeStatus: 'no_price',
+          substitutes: [],
+        }
         items.push(node)
         const subSource = subs.get(line.subBomId)
         built.push(rollUp(node, subSource ? walk(subSource.lines, totalQty, level + 1, node) : [], totalQty, profile.markupPct))
@@ -197,7 +256,19 @@ export const buildQuotation = (input: {
       }
 
       if (!line.materialId) {
-        const item: BuiltItem = { ...identity, ...emptyPriceLine('unmatched'), priceListName: '', costExtended: null, extendedPrice: null, substitutes: [] }
+        const item: BuiltItem = {
+          ...identity,
+          ...emptyPriceLine('unmatched'),
+          priceListName: '',
+          costExtended: null,
+          extendedPrice: null,
+          processingFeePerPiece: null,
+          processingFeeExtended: null,
+          dfmAdjustmentPerPiece: fees.dfm?.perLine[line.rowId] ?? 0,
+          dfmExtended: roundAmount((fees.dfm?.perLine[line.rowId] ?? 0) * totalQty),
+          feeStatus: fees.hasLibrary ? 'no-rule' : 'no-library',
+          substitutes: [],
+        }
         items.push(item)
         built.push(item)
         continue
@@ -207,11 +278,24 @@ export const buildQuotation = (input: {
       const chosen = chooseOffer(ranked)
       const price = priceLine(chosen, profile.markupPct)
       const chosenOffer = chosen.chosen?.offer
+      // 加工费（人工映射优先，已含统一上调）与这一行的每件调整额（整份 BOM 评审后按行落下来）
+      const lineFee = fees.feeByLine.get(line.rowId)
+      const feePerPiece = lineFee?.status === 'resolved' ? lineFee.feePerPiece : null
+      const adjustment = fees.dfm?.perLine[line.rowId] ?? 0
+      // 没有价格时退回物料上的采购成本（另一路拆分总成本写上的字段，有就用）：计价结果还是 no_price
+      // （发布门槛照旧按计价结果把关），但成本、加工费与卖价能算的照算
+      const fallbackUnitCost = price.unitCost === null && typeof line.purchaseCost === 'number' && line.purchaseCost > 0 ? roundUnit(line.purchaseCost) : null
+      const unitCost = price.unitCost ?? fallbackUnitCost
+      const totalUnitCost = unitCost === null ? null : roundUnit(unitCost + (feePerPiece ?? 0) + adjustment)
+      // 卖价的算式照原来的两种各加一份加工费与调整额（成本里含了它们，卖价自然含）：
+      //   供应商价：卖价 = 总成本 ×（1 + 加价率）；客户价：卖价 = 客户价 + 加工费 + 调整额（客户价是物料的协议卖价，不加价）
+      const isCustomerPrice = price.pricingStatus === 'customer_priced'
+      const unitPrice = totalUnitCost === null ? null : isCustomerPrice ? roundUnit(unitCost! + (feePerPiece ?? 0) + adjustment) : roundUnit(totalUnitCost * (1 + profile.markupPct / 100))
       const substitutes =
-        price.unitCost === null
+        unitCost === null
           ? []
           : suggestSubstitutes(
-              price.unitCost,
+              unitCost,
               totalQty,
               line.substitutes.map((substitute) => ({
                 materialId: substitute.materialId,
@@ -228,8 +312,16 @@ export const buildQuotation = (input: {
         priceListName: chosenOffer?.priceListName ?? '',
         priceListId: price.priceListId,
         priceItemId: price.priceItemId,
-        costExtended: price.unitCost === null ? null : roundAmount(price.unitCost * totalQty),
-        extendedPrice: price.unitPrice === null ? null : roundAmount(price.unitPrice * totalQty),
+        // 卖价按「采购成本 + 加工费 + 每件调整额」的总成本算（价格表里有客户价时也一样：客户价是物料的协议卖价，加工费另算加在成本上）
+        unitCost,
+        unitPrice,
+        costExtended: unitCost === null ? null : roundAmount(unitCost * totalQty),
+        extendedPrice: unitPrice === null ? null : roundAmount(unitPrice * totalQty),
+        processingFeePerPiece: feePerPiece,
+        processingFeeExtended: feePerPiece === null ? null : roundAmount(feePerPiece * totalQty),
+        dfmAdjustmentPerPiece: adjustment,
+        dfmExtended: roundAmount(adjustment * totalQty),
+        feeStatus: lineFee?.status ?? (fees.hasLibrary ? 'no-rule' : 'no-library'),
         substitutes,
       }
       items.push(item)
@@ -245,9 +337,17 @@ export const buildQuotation = (input: {
   const priced = leaves.filter((item) => item.pricingStatus === 'priced' || item.pricingStatus === 'customer_priced')
   const withCost = leaves.filter((item) => item.costExtended !== null)
   const materialCost = roundAmount(withCost.reduce((total, item) => total + (item.costExtended ?? 0), 0))
+  // 加工费与可制造性调整的合计：与材料成本同一个口径（叶子行，子装配行不重复算）。调整额没有的行按 0 计
+  const withFee = leaves.filter((item) => item.processingFeeExtended !== null)
+  const processingFeeTotal = roundAmount(withFee.reduce((total, item) => total + (item.processingFeeExtended ?? 0), 0))
+  const dfmAdjustmentTotal = roundAmount(leaves.reduce((total, item) => total + (item.dfmExtended ?? 0), 0))
   const subtotal = roundAmount(top.reduce((total, item) => total + (item.extendedPrice ?? 0), 0))
   const taxAmount = roundAmount((subtotal * profile.taxRatePct) / 100)
   const total = roundAmount(subtotal + taxAmount)
+  // 解析不出加工费的行（第一层、有物料、不是子装配的行）：现行库有、但这一行取不到单件加工费
+  const feeUnresolvedCount = fees.hasLibrary
+    ? top.filter((item) => item.subBom === null && item.material !== null && item.feeStatus !== 'resolved' && item.feeStatus !== 'no-library' && item.feeStatus !== 'sub').length
+    : 0
 
   // 按某个键汇总供应商价的成本；只统计有供应商价的行（客户价的行没有采购成本可比）
   const groupCost = <T extends { cost: number; pct: number }>(keyOf: (item: BuiltItem) => string, extraOf: (key: string) => Omit<T, 'cost' | 'pct'>): T[] => {
@@ -285,7 +385,13 @@ export const buildQuotation = (input: {
       subtotal,
       taxAmount,
       total,
-      marginPct: percentage(subtotal - materialCost, subtotal),
+      // 毛利按总成本算：材料成本 + 加工费 + 可制造性调整（没有规则库时后两项是 0，与以前的算式相同）
+      marginPct: percentage(subtotal - (materialCost + processingFeeTotal + dfmAdjustmentTotal), subtotal),
+      processingFeeTotal,
+      dfmAdjustmentTotal,
+      feeUnresolvedCount,
+      // 评审记录里的合计用按行的口径（两位小数之和），与报价里实际加的钱一分不差
+      dfmReview: dfmReviewOf(fees, dfmAdjustmentTotal),
       costByCurrency: [...currencyTotals.entries()].map(([currency, cost]) => ({ currency, cost })).sort((a, b) => b.cost - a.cost),
       costByCategory: groupCost((item) => item.category || '未分类', (category) => ({ category })),
       costBySupplier: groupCost((item) => item.priceListCode, (priceListCode) => ({ priceListCode, priceListName: listNames.get(priceListCode) ?? priceListCode })),

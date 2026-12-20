@@ -62,6 +62,68 @@ export const Materials: CollectionConfig = {
     // 物料库行序（导入顺序）：旧系统同规格选料≈库序首选，作为候选决胜键（见 docs/fixture-comparison-report.md §7）
     { name: 'libraryOrder', label: L('库序', 'Library order'), type: 'number', index: true },
     { name: 'isActive', label: L('有效物料', 'Active material'), type: 'checkbox', defaultValue: true, index: true },
+    // 加工费与成本（第 197 节 A 路）：内部数据，由物料导入（splitMaterialCosts）与成本回填写入，后台表单放在「成本与加工」一页。
+    // 读取权限照物料集合的读取（不另设权限点）；工作台接口默认不带出 purchaseCost 与 libraryTotalCost（B 路做「内部列默认隐藏」时统一接）。
+    // processCategory 是导入时按安装方式归一的类别（口径在 @autobom/core 的 normalizeProcessCategory）；costBasis 是总成本拆分的
+    // 四种口径（核心包 splitTotalCost）：已拆开 / 对不上规则（采购成本先按总成本记）/ 总成本是占位 / 没有总成本
+    {
+      type: 'tabs',
+      tabs: [
+        {
+          label: L('成本与加工', 'Cost & processing'),
+          fields: [
+            {
+              name: 'processCategory',
+              label: L('工序类别', 'Process category'),
+              type: 'select',
+              options: [
+                { label: L('贴片', 'SMT (surface mount)'), value: 'smt' },
+                { label: L('机插', 'Machine insertion'), value: 'mi' },
+                { label: L('径向插件', 'Radial insertion'), value: 'ri' },
+                { label: L('轴向插件', 'Axial insertion'), value: 'ai' },
+                { label: L('铆钉', 'Rivet'), value: 'rivet' },
+                { label: L('其它', 'Other'), value: 'other' },
+                { label: L('认不出', 'Unknown'), value: 'unknown' },
+              ],
+            },
+            {
+              // packageFamilyOf(封装) 的族名：尺寸码（0402 这类）或字母族（SOT、QFN 这类），认不出是空串
+              name: 'packageFamily',
+              label: L('封装族', 'Package family'),
+              type: 'text',
+            },
+            {
+              // 工作簿「加工费用代码(第二页)」一列：原文照录，键是 normalizeFeeCode 的归一键（B 路按键对规则库的代码映射）
+              name: 'processingFeeCode',
+              label: L('加工费用代码', 'Processing fee code'),
+              type: 'group',
+              fields: [
+                { name: 'raw', label: L('原文', 'Raw'), type: 'text' },
+                { name: 'key', label: L('归一键', 'Normalized key'), type: 'text' },
+              ],
+            },
+            { name: 'libraryTotalCost', label: L('总成本原值', 'Library total cost'), type: 'number' },
+            { name: 'purchaseCost', label: L('采购成本', 'Purchase cost'), type: 'number' },
+            {
+              name: 'costBasis',
+              label: L('成本口径', 'Cost basis'),
+              type: 'select',
+              options: [
+                { label: L('已拆分', 'Cost split'), value: 'split' },
+                { label: L('无规则', 'No rule'), value: 'no-rule' },
+                { label: L('占位总成本', 'Placeholder total'), value: 'placeholder' },
+                { label: L('无总成本', 'No total cost'), value: 'none' },
+              ],
+            },
+            // 拆分依据的留痕（评审 P2-3）：用的是哪一版规则清单（成本口径为已拆分 / 无规则的行有值）；
+            // 拆分成功的行另记按哪条基线（规则 ID）与基线加工费（元/件）拆的，事后能复算采购成本
+            { name: 'costRuleVersion', label: L('规则清单版本', 'Rule list version'), type: 'text' },
+            { name: 'costSplitRuleId', label: L('拆分基线规则', 'Split baseline rule'), type: 'text' },
+            { name: 'costSplitFee', label: L('基线加工费', 'Baseline fee'), type: 'number' },
+          ],
+        },
+      ],
+    },
   ],
   hooks: {
     beforeDelete: [requireNoDependents([

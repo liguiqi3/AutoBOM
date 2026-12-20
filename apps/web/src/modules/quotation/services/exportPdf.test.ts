@@ -109,7 +109,7 @@ describe('报价单 PDF 的内容', () => {
       'DDP',
       'Net 60\nBank transfer',
     ])
-    // 与 Excel 客户版同一组列；单价与行金额两列的表头写明币种
+    // 与 Excel 客户版同一组列，另加加工费（单价）；单价与行金额两列的表头写明币种
     expect(titles(content)).toEqual([
       '序号',
       '位号',
@@ -124,6 +124,7 @@ describe('报价单 PDF 的内容', () => {
       '原币种',
       '原币单价',
       '单价 (CNY)',
+      '加工费（单价） (CNY)',
       '行金额 (CNY)',
       '备注',
     ])
@@ -141,6 +142,7 @@ describe('报价单 PDF 的内容', () => {
       'USD',
       '0.012',
       '0.0138',
+      '—',
       '0.06',
       '低于档位数量',
     ])
@@ -158,11 +160,12 @@ describe('报价单 PDF 的内容', () => {
       'CNY',
       '0.08',
       '0.10',
+      '—',
       '100.00',
       '',
     ])
     // 没有价格的行：后面的格子空着；数量的小数位按实际的留
-    expect(content.rows[2]).toEqual(['1,200', 'U90', 'MCU not in library', '', '', '', '', '2.5', '未匹配', '', '', '', '', '', ''])
+    expect(content.rows[2]).toEqual(['1,200', 'U90', 'MCU not in library', '', '', '', '', '2.5', '未匹配', '', '', '', '', '—', '', ''])
     expect(content.totals).toEqual([
       { label: '小计（税前）', amount: 'CNY 1,234.50', strong: false },
       { label: '税额', amount: 'CNY 160.49', strong: false },
@@ -213,13 +216,14 @@ describe('报价单 PDF 的内容', () => {
       'Source currency',
       'Unit price (source)',
       'Unit price (CNY)',
+      'Fee (unit) (CNY)',
       'Line amount (CNY)',
       'Comment',
     ])
     expect(values(content)).toContain('11/30/2026')
     expect(content.rows[0]?.[9]).toBe('ACME Supply (SUP-A)')
-    expect(content.rows[0]?.[14]).toBe('Below tier quantity')
-    expect(content.rows[1]?.[14]).toBe('')
+    expect(content.rows[0]?.[15]).toBe('Below tier quantity')
+    expect(content.rows[1]?.[15]).toBe('')
     expect(content.rows[2]?.[8]).toBe('Unmatched')
     expect(content.rows[3]?.[8]).toBe('No price')
     expect(content.incomplete).toBe('2 lines have no price; this quotation is incomplete.')
@@ -240,7 +244,7 @@ describe('报价单 PDF 的内容', () => {
         { ...items[1], flags: ['below_moq'] },
       ],
     })
-    expect(many.rows[0]?.[14]).toBe('Below tier quantity; custom_flag')
+    expect(many.rows[0]?.[15]).toBe('Below tier quantity; custom_flag')
   })
 
   it('数字与日期跟着语言走：德文是小数点与句点，法文是窄空格与斜杠', () => {
@@ -297,7 +301,7 @@ describe('报价单 PDF 的内容', () => {
       ],
       summary: { subtotal: 276.06, taxAmount: 35.89, total: 311.95, noPriceCount: 0, unmatchedCount: 0 },
     })
-    expect(content.rows.map((row) => [row[0], row[1], row[7], row[12], row[13]])).toEqual([
+    expect(content.rows.map((row) => [row[0], row[1], row[7], row[12], row[14]])).toEqual([
       ['1', 'R101-R104', '4', '0.0138', '0.06'],
       ['5', 'U1', '2', '138.00', '276.00'],
     ])

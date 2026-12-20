@@ -59,6 +59,11 @@ export default async function MaterialDetailPage({
   // 生命周期按物料库口径显示（量产/试产/停产），与列表页一致；未收录的取值回退原文
   const lifecycleKey = `mat.lifecycle.${material.lifecycleStatus}`
   const lifecycle = t(lifecycleKey) === lifecycleKey ? material.lifecycleStatus : t(lifecycleKey)
+  // 工序类别与成本口径同理走词典（matd.processCategory.* / matd.costBasis.*）；未收录的取值回退原文
+  const dictionaryValue = (prefix: string, value: string) => {
+    const dictionaryKey = `${prefix}.${value}`
+    return t(dictionaryKey) === dictionaryKey ? value : t(dictionaryKey)
+  }
   const record = (parameters ?? {}) as Record<string, unknown>
   const rows = parameterKeys
     .map((key) => [key, String(record[key] ?? '')] as const)
@@ -131,6 +136,20 @@ export default async function MaterialDetailPage({
             </Link>
           </div>
         )}
+      </section>
+
+      {/* 成本与加工（第 197 节 A 路）：导入/回填写入的字段，与参数 JSON 同一可见范围（有物料读权限就能看）。
+          存量行还没回填、或本来就这两项时显示「—」 */}
+      <section className="panel job-detail">
+        <h3>{t('matd.costSection')}</h3>
+        {field(t('matd.processCategory'), material.processCategory ? dictionaryValue('matd.processCategory', material.processCategory) : '—')}
+        {field(t('matd.packageFamily'), material.packageFamily || '—')}
+        {field(t('matd.feeCode'), material.processingFeeCode.raw || '—')}
+        {field(t('matd.feeCodeKey'), material.processingFeeCode.key || '—')}
+        {field(t('matd.costBasis'), material.costBasis ? dictionaryValue('matd.costBasis', material.costBasis) : '—')}
+        {field(t('matd.purchaseCost'), material.purchaseCost ?? '—')}
+        {field(t('matd.libraryTotalCost'), material.libraryTotalCost ?? '—')}
+        {field(t('matd.costRuleVersion'), material.costRuleVersion || '—')}
       </section>
 
       <section className="panel">

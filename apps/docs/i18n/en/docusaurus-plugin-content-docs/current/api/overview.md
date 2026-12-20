@@ -86,7 +86,7 @@ Every route **explicitly** performs three checks, in a fixed order:
 2. **Permission point**: for example, only an account holding `rules.publish` may publish rules → `403`. Permission is checked before the record is loaded
 3. **Customer scope**: regular users can only operate on data within their own customer scope → `403`, or, for records that are read by ID, `404` is returned directly (so that whether the record exists is not revealed)
 
-The complete set of permission points (38) is in `src/lib/access/permissions.ts`, and `src/lib/access/policy.ts` is the single entry point for checks. For the four preset roles and the full permission matrix, see [Roles and permissions](/user-guide/admin#roles); for how it is done, see [Permissions, access control and auditing](/dev/access-control). The scopes of the open API and the permission points are two different things: the scopes of a key decide which endpoints it may call, and the permission points and customer scope of the account it is bound to apply at the same time — the two are intersected.
+The complete set of permission points (40) is in `src/lib/access/permissions.ts`, and `src/lib/access/policy.ts` is the single entry point for checks. For the four preset roles and the full permission matrix, see [Roles and permissions](/user-guide/admin#roles); for how it is done, see [Permissions, access control and auditing](/dev/access-control). The scopes of the open API and the permission points are two different things: the scopes of a key decide which endpoints it may call, and the permission points and customer scope of the account it is bound to apply at the same time — the two are intersected.
 
 ## Requests and responses {#contract}
 

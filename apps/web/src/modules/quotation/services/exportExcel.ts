@@ -1,8 +1,12 @@
-// 报价单的 Excel：报价单页（表头信息 + 明细 + 合计）、汇率快照；内部版另带成本汇总、降本建议与其它来源。
+// 报价单的 Excel：报价单页（表头信息 + 明细 + 合计）、汇率快照；内部版另带成本汇总、降本建议、其它来源与「可制造性评审」页。
 // 只拿到已经算好的数据拼表，不碰数据库（存文件在 batch.ts）。
 // 表名、表头与写进去的叫法按导出语言取（词典 qd.* / qx.*，与报价单页同一个说法）；不传语言时是中文，与以前的导出逐字相同。
 // 多级 BOM（清单第 164 节）：内部版把子 BOM 的行一并列出，序号写成层级序号（2.1），引用子 BOM 的那一行在备注里写着是哪一份；
-// 客户版只列第一层（子装配是单独的一行）。单层 BOM 的导出与以前相同
+// 客户版只列第一层（子装配是单独的一行）。单层 BOM 的导出与以前相同。
+// 加工费与可制造性（清单第 197 节）：内部版的明细多出「加工费」「可制造性调整」各两列（单价与行金额）、合计多出两个合计，
+// 另有一张「可制造性评审」页（命中的检查项、风险、提示、涉及的行与数量）；客户版的明细列出「加工费（单价）」，
+// 另有一张「可制造性提示」页——只写检查项的标题与提示文字，不写内部的成本数字（调整额、合计都不写）。
+// 加上这几列之前的报价单（明细上没有这些字段）照常导出：加工费的格子里是「—」、评审页没有
 import { hierarchicalNumbers } from '@autobom/core'
 import ExcelJS from 'exceljs'
 
@@ -12,6 +16,7 @@ import { translatorFor } from '@/i18n/language'
 
 import { writeExcelTable } from '@/lib/utils/excel'
 
+import type { DfmReviewRecord } from './fees'
 import { levelOf } from './versionDiff'
 
 export type ExportItem = {
@@ -38,6 +43,12 @@ export type ExportItem = {
   unitPrice?: number | null
   costExtended?: number | null
   extendedPrice?: number | null
+  // 加工费与可制造性调整（清单第 197 节）：加上这几列之前的明细没有，格子里写「—」
+  processingFeePerPiece?: number | null
+  processingFeeExtended?: number | null
+  dfmAdjustmentPerPiece?: number | null
+  dfmExtended?: number | null
+  feeStatus?: string | null
   flags?: unknown
   alternatives?: unknown
   substitutes?: unknown
@@ -90,6 +101,11 @@ export const QUOTE_STATUS_TEXT: Record<string, string> = Object.fromEntries(Obje
 const listOf = (summary: Record<string, unknown>, key: string) => (Array.isArray(summary[key]) ? (summary[key] as Array<Record<string, unknown>>) : [])
 const recordsOf = (value: unknown) => (Array.isArray(value) ? (value as Array<Record<string, unknown>>) : [])
 const text = (value: unknown) => (value === null || value === undefined ? '' : String(value))
+// 报价单 summary 里存的可制造性评审结果（services/fees.ts 的 DfmReviewRecord；加上评审之前的报价单没有）
+const dfmReviewOf = (summary: Record<string, unknown>): DfmReviewRecord | null => {
+  const review = summary.dfmReview
+  return review !== null && typeof review === 'object' && !Array.isArray(review) ? (review as unknown as DfmReviewRecord) : null
+}
 
 // 从 startRow 起写一张表：表头 + 数据行；数字格用千分位。返回最后一行的行号（计价差异的表也用，见 exportDiff.ts）。
 // 表头的样式与「从某一行起写一张表」在平台层（lib/utils/excel.ts）：BOM 换版对比的导出也用同一份
@@ -144,6 +160,9 @@ export const createQuotationWorkbook = async (input: QuotationExportInput): Prom
     say('qx.col.sourceCurrency'),
     say('qd.col.sourcePrice'),
     ...(internal ? [say('qd.col.unitCost'), say('qd.col.unitPrice')] : [say('qd.col.unitPrice')]),
+    // 加工费与可制造性调整（清单第 197 节）：内部版单价与行金额各两列；客户版列出加工费的单价（价格的组成部分）
+    say('qd.col.feeUnit'),
+    ...(internal ? [say('qd.col.feeAmount'), say('qd.col.dfmUnit'), say('qd.col.dfmAmount')] : []),
     say('qd.col.extPrice'),
     say('exp.col.comment'),
   ]
@@ -191,6 +210,9 @@ export const createQuotationWorkbook = async (input: QuotationExportInput): Prom
     text(item.sourceCurrency),
     item.sourceUnitPrice ?? '',
     ...(internal ? [item.unitCost ?? '', item.unitPrice ?? ''] : [item.unitPrice ?? '']),
+    // 加工费与调整额：解析不出（或加上这几列之前算的）是空格子
+    item.processingFeePerPiece ?? '',
+    ...(internal ? [item.processingFeeExtended ?? '', item.dfmAdjustmentPerPiece ?? '', item.dfmExtended ?? ''] : []),
     item.extendedPrice ?? '',
     noteOf(item),
   ])
@@ -199,27 +221,32 @@ export const createQuotationWorkbook = async (input: QuotationExportInput): Prom
     tableStart,
     headers,
     rows,
-    [6, 18, 40, 18, 16, 22, 16, 8, 10, 22, 10, 12, ...(internal ? [12, 12] : [12]), 14, 14],
+    [6, 18, 40, 18, 16, 22, 16, 8, 10, 22, 10, 12, ...(internal ? [12, 12, 12, 12, 12, 12] : [12, 12]), 14, 14],
   )
 
   const summary = input.summary
-  const totals: Array<[string, unknown]> = [
-    ...(internal ? ([[say('qd.total.materialCost'), summary.materialCost]] as Array<[string, unknown]>) : []),
-    [say('qd.total.subtotal'), summary.subtotal],
-    [say('qd.total.tax'), summary.taxAmount],
-    [say('qd.total.total'), summary.total],
-    ...(internal ? ([[say('qx.total.marginRate'), summary.marginPct]] as Array<[string, unknown]>) : []),
+  // 列号：内部版行金额在第 19 列（加工费单价 15、加工费行金额 16、调整单价 17、调整行金额 18）；
+  // 客户版行金额在第 15 列（加工费单价 14）。合计写在自己那一列的下面
+  const amountColumn = internal ? 19 : 15
+  const feeTotalColumn = internal ? 16 : 14
+  const totals: Array<{ label: string; value: unknown; column: number }> = [
+    ...(internal ? [{ label: say('qd.total.materialCost'), value: summary.materialCost, column: amountColumn }] : []),
+    // 加工费与可制造性调整的合计（清单第 197 节）；调整合计只有内部版（客户版不写内部的成本数字）
+    { label: say('qd.total.feeTotal'), value: summary.processingFeeTotal ?? '', column: feeTotalColumn },
+    ...(internal ? [{ label: say('qd.total.dfmTotal'), value: summary.dfmAdjustmentTotal ?? '', column: 18 }] : []),
+    { label: say('qd.total.subtotal'), value: summary.subtotal, column: amountColumn },
+    { label: say('qd.total.tax'), value: summary.taxAmount, column: amountColumn },
+    { label: say('qd.total.total'), value: summary.total, column: amountColumn },
+    ...(internal ? [{ label: say('qx.total.marginRate'), value: summary.marginPct, column: amountColumn }] : []),
   ]
-  // 合计写在「行金额」那一列的下面
-  const amountColumn = internal ? 15 : 14
-  totals.forEach(([label, value], index) => {
+  totals.forEach((total, index) => {
     const row = sheet.getRow(tableStart + rows.length + 1 + index)
-    const labelCell = row.getCell(amountColumn - 1)
-    labelCell.value = label as string
+    const labelCell = row.getCell(total.column - 1)
+    labelCell.value = total.label
     labelCell.font = { bold: true }
     labelCell.alignment = { horizontal: 'right' }
-    const cell = row.getCell(amountColumn)
-    cell.value = (value ?? '') as ExcelJS.CellValue
+    const cell = row.getCell(total.column)
+    cell.value = (total.value ?? '') as ExcelJS.CellValue
     cell.numFmt = '#,##0.00'
     cell.font = { bold: true }
   })
@@ -239,6 +266,44 @@ export const createQuotationWorkbook = async (input: QuotationExportInput): Prom
     Object.entries(input.exchangeRates).map(([currency, entry]) => [currency, entry.rate ?? '', text(entry.effectiveOn)]),
     [10, 22, 14],
   )
+
+  // ---- 可制造性评审（清单第 197 节）----
+  // 内部版一整页：命中的检查项（id、风险、提示、每件调整额、涉及的行数与数量、调整合计），表下注明按哪一版规则库评的。
+  // 客户版只有提示（检查项与提示文字，没有金额）；没有评审结果的报价单（加上之前的、或当时没有现行规则库）没有这一页
+  const dfmReview = dfmReviewOf(summary)
+  if (dfmReview) {
+    if (internal) {
+      const dfmSheet = workbook.addWorksheet(say('qx.sheet.dfm'))
+      const lastRow = writeTable(
+        dfmSheet,
+        1,
+        [say('dfm.col.id'), say('dfm.col.check'), say('dfm.col.risk'), say('dfm.col.message'), say('dfm.col.adj'), say('dfm.col.lines'), say('dfm.col.qty'), say('dfm.col.adjTotal')],
+        dfmReview.findings.map((finding) => [
+          text(finding.checkId),
+          text(finding.title),
+          say(`dfm.risk.${finding.risk}`),
+          text(finding.message),
+          finding.adjustmentPerPieceCNY ?? 0,
+          finding.lineKeys.length,
+          finding.quantity,
+          finding.adjustmentCNY,
+        ]),
+        [16, 20, 12, 60, 12, 10, 12, 12],
+      )
+      const versionRow = dfmSheet.getRow(lastRow + 2)
+      versionRow.getCell(1).value = say('dfm.reviewedBy', { version: text(dfmReview.feeVersion) || '—' })
+      versionRow.getCell(1).font = { bold: true, color: { argb: 'FF176B87' } }
+    } else {
+      const hintsSheet = workbook.addWorksheet(say('qx.sheet.dfmHints'))
+      writeTable(
+        hintsSheet,
+        1,
+        [say('dfm.col.check'), say('dfm.col.message')],
+        dfmReview.findings.map((finding) => [text(finding.title), text(finding.message)]),
+        [24, 80],
+      )
+    }
+  }
 
   if (internal) {
     // ---- 成本汇总 ----

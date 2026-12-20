@@ -8,7 +8,7 @@ import { getPayloadClient } from '@/lib/payload'
 import { flushPendingOutboxJobs } from '@/lib/queue/outbox'
 import { getMaintenanceQueue, getNotificationQueue, getRedisConnection } from '@/lib/queue/queues'
 import { BOM_COMPARE_EXPORT_JOB, runBomCompareExportJob, type BomCompareExportJobData } from '@/modules/bom'
-import { performRollback, processMaterialImport, processPriceImport, processRuleImport, processTruthImport, runDueScheduledReports, type RollbackJobData } from '@/modules/conversion'
+import { backfillMaterialCosts, performRollback, processMaterialImport, processPriceImport, processRuleImport, processTruthImport, runDueScheduledReports, type RollbackJobData } from '@/modules/conversion'
 import { AUTO_SYNC_JOB, type AutoSyncJobData } from '@/modules/integrations'
 import {
   hasScheduledMaintenanceSince,
@@ -426,6 +426,19 @@ setTimeout(() => {
     }
   })()
 }, STARTUP_MAINTENANCE_DELAY_MS)
+
+// 存量物料的成本回填（第 197 节 A 路）：升级后 Worker 启动 45 秒补跑一轮（等迁移与依赖都就绪）。
+// 扫完就停、不排程下一轮：写 cost_basis 还空着的行；规则清单已发布时再把 no-rule 的行按现行清单重拆
+// （「等有了规则再拆」的兑现，同一版清单第二遍不再动），幂等；没扫完（到轮数上限）剩下的等下次重启
+// 或 pnpm materials:backfill-costs 手工补跑。失败只记日志——回填没完成不影响 Worker 的其它工作
+const STARTUP_COST_BACKFILL_DELAY_MS = 45_000
+setTimeout(() => {
+  void backfillMaterialCosts()
+    .then((result) => console.log(JSON.stringify({ level: 'info', message: 'material cost backfill finished', ...result })))
+    .catch((error: unknown) =>
+      console.error(JSON.stringify({ level: 'error', message: 'material cost backfill failed', error: error instanceof Error ? error.message : String(error) })),
+    )
+}, STARTUP_COST_BACKFILL_DELAY_MS)
 
 // Worker 心跳（v0.40.0）：立刻写一次、之后每 30 秒续期，指标端点据此数出 autobom_workers_alive；退出时删掉自己的键
 const stopHeartbeat = startWorkerHeartbeat()

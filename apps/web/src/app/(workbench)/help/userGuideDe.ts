@@ -527,6 +527,10 @@ export const userGuideDe: HelpPart = {
             },
             {
               type: 'note',
+              text: 'Zwei weitere Spalten der traditionellen 30 Spalten tragen Daten der Materialbibliothek: die Spalte „Gesamtkosten“ schreibt den ursprünglichen Wert aus der Materialbibliothek (zuvor stand dort der Rang des Kandidaten, das ist behoben), und die Spalte „Bearbeitungsgebühren-Code“ liest das Feld Bearbeitungsgebühren-Code des Materials (siehe den Abschnitt „Kosten und Bearbeitung“ unter Materialsuche in diesem Leitfaden). Nach einer Aktualisierung und bevor das Nachtragen der Bestandsmaterialien gelaufen ist, greifen diese zwei Spalten für noch nicht nachgetragene Datensätze auf das Parameter-JSON zurück (das alte Verhalten) und lesen danach die neuen Felder; die Spalte „Gesamtkosten“ schreibt immer den ursprünglichen Wert, nie die neu berechneten Gesamtkosten.',
+            },
+            {
+              type: 'note',
               text: 'Downloads werden zusammen mit Uploads und Prüfungen auditiert. Verlangt der Kunde eine Freigabe vor der Lieferung, bleiben Export und Download gesperrt, bis die Freigabe erteilt ist.',
             },
           ],
@@ -831,14 +835,49 @@ export const userGuideDe: HelpPart = {
               text: '„Neu parsen“ erzeugt eine neue Stückliste und lässt die ursprüngliche unverändert; die Verweise der Zeilen werden nach erneuter Prüfung nach denselben Regeln auf dieselbe Zeile (gleiches Blatt, gleiche Zeilennummer) der neuen Stückliste übernommen. Ein Verweis, der nicht übernommen werden kann (zum Beispiel weil seine Zeile in der neuen Stückliste fehlt oder sich keiner ihrer Zeilen eindeutig zuordnen lässt), wird mit dem Grund im Abschnitt „Unter-BOM-Verweise“ der Importauftrag-Detailseite aufgelistet und muss auf der neuen Stückliste neu gesetzt werden, wenn er noch gebraucht wird. Beim Hochladen einer neuen Version mit Übernahme der Entscheidungen werden nur die Prüfentscheidungen übernommen, nicht die Verweise.',
             },
             {
+              type: 'para',
+              text: 'Ein Angebot trägt auch die Bearbeitungsgebühren und die DFM-Prüfung (sie brauchen eine aktive Gebührenbibliothek, siehe Abschnitt 2.9): Die Positionstabelle gewinnt eine Spalte „Gebühr (Stück)“ — die aktive Bibliothek löst sie je Position aus dem bestätigten Material auf (manuelle Zuordnung zuerst, Pauschalaufschlag enthalten); Positionen, die sie nicht auflösen kann, zeigen „Ohne Regel“, und eine Notiz unter der Tabelle nennt die Anzahl. Die Summen gewinnen die Zeilen „Bearbeitungsgebühren“ und „DFM-Anpassungen“, und unter den Positionen listet der Block „Fertigungsprüfung (DFM)“ die getroffenen Prüfungen nach Risiko gruppiert mit ihren Hinweisen, Positionen, Mengen, Anpassungen pro Stück und Zwischensummen auf, überschrieben mit der Bibliotheksversion, gegen die geprüft wurde. Die Exporte folgen: Das interne Excel gewinnt vier Spalten (Gebühr und Anpassung, Einzelpreis und Positionssumme) und zwei Summenzeilen plus ein Blatt „DFM-Prüfung“; das Kunden-Excel gewinnt eine Spalte „Gebühr (Stück)“ und ein Blatt „Fertigungshinweise“ (nur Titel und Hinweise der Prüfungen, ohne interne Kostenzahlen); das Kunden-PDF gewinnt die Gebührenspalte. Vor diesen Ergänzungen erzeugte Angebote öffnen und exportieren sich wie bisher: Gebührenzellen zeigen „—“, Prüfblock und Prüfblatt fehlen.',
+            },
+            {
               type: 'note',
               text: 'Ein Angebot enthält Kosten und Marge: Zum Ansehen ist die Berechtigung „Angebote: Anzeigen“ nötig, und Anlegen und Ausstellen haben je eine eigene Berechtigung. Stapel und Export hängen am Hintergrund-Worker — läuft nur die App, bleibt das Panel auf „In Bearbeitung“. Hat eine BOM ein Angebot, lässt sich der Import, aus dem sie stammt, nicht zurückrollen.',
             },
           ],
         },
         {
+          id: 'ug-fee-library',
+          title: '2.9 Bearbeitungsgebühren-Bibliothek und DFM-Prüfung',
+          blocks: [
+            {
+              type: 'para',
+              text: 'Die Seite „Bearbeitungsgebühren“ in der Kostengruppe der Seitenleiste pflegt die Gebührenregeln. Jede Version speichert eine Basisgebührentabelle (Gebühren pro Stück nach Prozess und Gehäusefamilie), DFM-Prüfungen (jeweils mit Risikostufe, Hinweis und Anpassung pro Stück), öffentliche Quellen und einen Pauschalaufschlag. Angebote lösen für jede Position einen Gebührenpreis pro Stück gegen die aktive Version auf (manuelle Zuordnung zuerst, Aufschlag enthalten) und prüfen die gesamte BOM gegen die Prüfungen dieser Version; die Anpassungen werden im Angebot je Position addiert. Ohne aktive Version werden Angebote wie bisher kalkuliert, nur ohne Bearbeitungsgebühr und DFM-Anpassung.',
+            },
+            {
+              type: 'table',
+              head: ['Status', 'Bedeutung', 'Was möglich ist'],
+              rows: [
+                ['Entwurf', 'Eine Kopie einer Version, noch nicht veröffentlicht', 'Basisgebühren und Prüfungen als Ganzes ersetzen, Pauschalaufschlag anwenden; veröffentlichen, wenn fertig'],
+                ['Aktiv', 'Die Version, die Angebote und DFM-Prüfung derzeit nutzen (nur eine gleichzeitig)', 'Schreibgeschützt. Als Entwurf kopieren, um sie zu ändern'],
+                ['Archiviert', 'Eine durch eine neuere ersetzte Version', 'Schreibgeschützt, für die Rückverfolgbarkeit aufbewahrt'],
+              ],
+            },
+            {
+              type: 'para',
+              text: 'Änderungen folgen „in Entwurf kopieren → bearbeiten → veröffentlichen“: die Schaltfläche „Entwurf aus aktiver Version“ über der Liste oder „Als Entwurf kopieren“ an irgendeiner Version. Ein Entwurf wird als Ganzes bearbeitet — Basisgebühren, Prüfungen und die Versionsnotiz —, und „Pauschaler Aufschlag“ legt einen festen Betrag pro Stück oben auf die Basisgebühren (ein Grund ist Pflicht und bleibt in der Notiz). „Veröffentlichen“ fragt nach: Nach der Veröffentlichung lässt sich diese Version nicht mehr ändern, sie wird die aktive, und die bisher aktive wird automatisch archiviert. Die Schranke: mindestens eine Basisregel. Eine separate „Außerbetriebnahme“ gibt es nicht — die einzige Möglichkeit, wie eine aktive Version abtritt, ist die Veröffentlichung einer neuen Version, die die alte archiviert; um einen Posten zu entfernen, streichen Sie ihn aus einem Entwurf und veröffentlichen.',
+            },
+            {
+              type: 'para',
+              text: 'Der Reiter „Code-Zuordnungen“ verknüpft die „Bearbeitungsgebühren-Codes“ der Arbeitsmappe mit Basisregeln: Registrieren Sie die gesehenen Codes (idempotent; bereits registrierte werden übersprungen), und ordnen Sie jeden einer Regel der Basisgebühren der aktiven Version zu, oder wählen Sie „Ohne Treffer bestätigt“. Ein zugeordneter Code wird über seine Regel berechnet, ein nicht zugeordneter wird automatisch über Prozess und Gehäusefamilie aufgelöst, und ein „Ohne Treffer bestätigt“ wird nie automatisch aufgelöst. Nach Änderungen an Zuordnungen ein Angebot neu kalkulieren, damit es die neue Zuordnung übernimmt.',
+            },
+            {
+              type: 'note',
+              text: 'Bearbeitungsgebühren und Prüfungen sind Kostendaten: Zum Ansehen ist die Berechtigung „Bearbeitungsgebühren: ansehen“ nötig, für Entwürfe, Veröffentlichung und Zuordnungen „Bearbeitungsgebühren: bearbeiten“. Von den eingebauten Rollen besitzen Administratoren und Ingenieure beide, schreibgeschützte Auditoren nur das Ansehen, und normale Benutzer keine (sie bekommen auch keinen Seitenleisten-Einstieg). seed:demo erzeugt für die Demo-Bibliothek eine aktive Version „Basis + 0,30 CNY pro Stück“; die Beträge sind von der Entwicklung gewählte Größenordnungen, keine echten Angebote, und ein erneuter Demo-Seed baut sie nicht wieder auf.',
+            },
+          ],
+        },
+        {
           id: 'ug-deliveries',
-          title: '2.9 Lieferpakete, Berichte und geplante Berichte',
+          title: '2.10 Lieferpakete, Berichte und geplante Berichte',
           blocks: [
             {
               type: 'para',
@@ -918,7 +957,7 @@ export const userGuideDe: HelpPart = {
         {
           id: 'ug-integrations',
           title:
-            '2.10 Synchronisierung mit externen Systemen (Odoo / Jira / Confluence / Webhooks)',
+            '2.11 Synchronisierung mit externen Systemen (Odoo / Jira / Confluence / Webhooks)',
           blocks: [
             {
               type: 'para',
@@ -977,7 +1016,7 @@ export const userGuideDe: HelpPart = {
         },
         {
           id: 'ug-compare-records',
-          title: '2.11 Vergleichseinträge und Entscheidungen',
+          title: '2.12 Vergleichseinträge und Entscheidungen',
           blocks: [
             {
               type: 'para',
@@ -1025,6 +1064,10 @@ export const userGuideDe: HelpPart = {
             {
               type: 'para',
               text: 'Materialcodes sind AB-Codes (AB gefolgt von Ziffern, zum Beispiel AB00000000001, seit dem 19.12.2026): Beim Import einer Materialbibliothek wird die Materialcode-Spalte automatisch in AB-Codes umgewandelt — ein rein numerischer Code wird links mit Nullen auf 11 Stellen aufgefüllt (mehr als 11 Ziffern werden unverändert hinter AB angehängt); ein Code mit Buchstaben oder Symbolen wird zu einer elfstelligen Zahl beginnend mit AB9, vergeben in der Reihenfolge; ein bereits vorhandener AB-Code bleibt unverändert. Dieselbe Arbeitsmappe erneut zu importieren erzeugt keine neuen Materialien und ändert die Codes nicht; eine Zeile, deren umgewandelter Code mit einem anderen Material kollidieren würde, geht mit ihrem Grund in die Staging-Datensätze dieses Imports und überschreibt nie stillschweigend ein anderes Material. Eine bereits importierte Bibliothek wird bei der Aktualisierung auf diese Version durch eine Migration umgewandelt. Der ursprüngliche Code bleibt nur im internen Feld „ursprünglicher Materialcode“ (legacyCode) des Materialsatzes: Nur Konten mit der Berechtigung „Daten: pflegen“ können ihn im Admin-Panel sehen, und Seiten, Exporte und die offene API geben ihn nie zurück. Die Spalte für das erwartete Material des Wahrheitstabellen-Imports, die manuelle Zuordnung in der Prüf-Workbench und die Materialcode-Spalte des Preisdaten-Imports akzeptieren den neuen wie den ursprünglichen Code, und die Materialsuche findet ein Material auch über seinen ursprünglichen Code.',
+            },
+            {
+              type: 'para',
+              text: 'Die Detailseite enthält auch einen Bereich „Kosten und Bearbeitung“: Prozesskategorie, Gehäusefamilie, Bearbeitungsgebühren-Code (Originaltext und normalisierter Schlüssel), Kostenbasis, Einkaufskosten, ursprüngliche Gesamtkosten und Regellisten-Version. Sie werden aus drei Spalten der Arbeitsmappe (Bestückungsart, Bearbeitungsgebühren-Code, Gesamtkosten) berechnet; jeder, der das Material sehen kann, sieht auch diesen Bereich, mit derselben Sichtbarkeit wie die normalisierten Parameter. Ein noch nicht nachgetragener Bestandsdatensatz oder eine Arbeitsmappe ohne diese Spalten zeigt in den leeren Stellen einen Gedankenstrich. Die vier Werte der Kostenbasis: „Kosten gesplittet“ heißt, die Gesamtkosten wurden mit der zu diesem Zeitpunkt gültigen Regelliste aufgeteilt (Gesamtkosten minus Basisgebühr ergibt die Einkaufskosten; der Datensatz hält fest, welche Listenversion und welche Basisregel verwendet wurden); „Keine Regel“ heißt, es gab noch keine Regelliste oder keine Regel passte, und die Einkaufskosten werden vorerst als Gesamtkosten erfasst; „Platzhalter-Gesamtkosten“ und „Keine Gesamtkosten“ werden nicht aufgeteilt und lassen beide Felder leer. Nach einer Aktualisierung müssen die drei Zellen der Bestandsmaterialien (im Parameter-JSON) in die Felder übertragen werden: der Worker läuft 45 Sekunden nach dem Start automatisch einmal, oder führen Sie pnpm materials:backfill-costs auf dem Server aus. Datensätze ohne die drei Zellen werden als „Keine Gesamtkosten“ erfasst und nicht erneut gescannt; ein erneutes Lauf verarbeitet nur den Rest. Nach der Veröffentlichung der Regelliste noch einmal ausführen: die zuvor als „Keine Regel“ erfassten Datensätze werden mit der aktuellen Liste neu aufgeteilt (ein erneutes Lauf unter derselben Listenversion ändert nichts, und Datensätze mit anderen Basen wie „Kosten gesplittet“ bleiben unberührt).',
             },
           ],
         },

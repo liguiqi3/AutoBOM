@@ -54,6 +54,9 @@ import * as migration_materialLegacyCode from './20261219_010000_material_legacy
 import * as migration_materialUsage from './20261220_010000_material_usage';
 import * as migration_addTrgmIndexes from './add-trgm-indexes';
 import * as migration_sanitizeAuditSecrets from './sanitize-audit-secrets';
+import * as migration_materialCostFields from './20261221_010000_material_cost_fields';
+import * as migration_processingFeeLibrary from './20261221_010100_processing_fee_library';
+import * as migration_processingFeePermissionsData from './20261221_010200_processing_fee_permissions_data';
 
 // 注意：payload.config.ts 只给适配器传了 migrationDir、没有传 migrations 数组，
 // 所以 `payload migrate` 并不读取本文件，而是按 migrationDir 下文件名的字母序自动发现并执行迁移
@@ -340,5 +343,20 @@ export const migrations = [
     up: migration_materialUsage.up,
     down: migration_materialUsage.down,
     name: '20261220_010000_material_usage',
+  },
+  {
+    up: migration_materialCostFields.up,
+    down: migration_materialCostFields.down,
+    name: '20261221_010000_material_cost_fields',
+  },
+  {
+    up: migration_processingFeeLibrary.up,
+    down: migration_processingFeeLibrary.down,
+    name: '20261221_010100_processing_fee_library',
+  },
+  {
+    up: migration_processingFeePermissionsData.up,
+    down: migration_processingFeePermissionsData.down,
+    name: '20261221_010200_processing_fee_permissions_data',
   },
 ];

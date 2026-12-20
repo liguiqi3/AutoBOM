@@ -62,9 +62,9 @@ The <AppLink to="/quotations">quotation list</AppLink> has four cards on top: dr
 Open one quotation:
 
 - **Header**: customer, source BOM, markup, tax rate, rate date, valid until, incoterm and payment terms, who created it and when it was issued.
-- **Totals**: material cost, pre-tax, tax, total including tax, margin, and the savings potential.
+- **Totals**: material cost, pre-tax, tax, total including tax, margin, and the savings potential; with an active fee library also the "Processing fees" and "DFM adjustments" rows (see [Processing fees](/user-guide/processing-fees)).
 - **Six tabs**:
-  - Items: material, quantity, pricing result, price source, original unit price and tier, unit cost, unit price, line amount and flags (for example a quantity below the list's minimum order quantity) for every line. With a multi-level BOM the levels are listed parent first, with the extra columns "Total qty" and "Sub-BOM" and the "Top level only" switch, see [Quoting multi-level BOMs](#multi-level).
+  - Items: material, quantity, pricing result, price source, original unit price and tier, unit cost, unit price, line amount and flags (for example a quantity below the list's minimum order quantity) for every line. With an active fee library there is also a "Fee (unit)" column; lines that cannot be resolved show "No rule", and a "Design for manufacturability review" block follows the items. With a multi-level BOM the levels are listed parent first, with the extra columns "Total qty" and "Sub-BOM" and the "Top level only" switch, see [Quoting multi-level BOMs](#multi-level).
   - Summary: material cost and share by material category, by supplier (price list) and by original currency; with a multi-level BOM also the cost by level.
   - Gaps and savings: lines without a price, unmatched lines, and the **savings suggestions** — other candidates of the same line whose unit cost is lower (the total takes the best one per line).
   - Rates and sources: the exchange rate and its effective date for every currency used, and the other price sources of every line.
@@ -98,8 +98,8 @@ Batching relies on the Worker: with only the app running and no Worker, the task
 
 Three exports on the detail page:
 
-- **Internal version**: the quotation (with cost, unit price, margin), rates, cost summary, savings suggestions and other sources.
-- **Customer version**: selling prices only — no cost, margin, markup or savings suggestions.
+- **Internal version**: the quotation (with cost, unit price, margin), rates, cost summary, savings suggestions and other sources. With an active fee library, the items gain four columns (fee and DFM adjustment, unit and extended), the totals gain two rows, and there is a "DFM review" sheet.
+- **Customer version**: selling prices only — no cost, margin, markup or savings suggestions. With an active fee library, the items gain one "Fee (unit)" column (part of the price), and there is a "Manufacturability notes" sheet (check titles and hints only, no internal cost numbers); the customer PDF gains the same fee column.
 - **Customer version PDF**: chosen with the **Export customer PDF** button. The same content as the Excel customer version — header information, items, totals, notes and exchange rates — on A4 landscape; this is the copy sent to the customer. The internal version carries cost and margin and has no PDF.
 
 The file is produced by the Worker; **Download** appears once it is done. The filename, sheet names and headers follow the export language: the interface language by default, or another one chosen in the **Export language** select in the action bar. In the PDF the numbers and dates follow the export language too (`1,234.50` and `2026/12/30` in Chinese, `1.234,50` and `30.12.2026` in German). The glyphs of all six languages ship with the app (Noto Sans CJK SC and Noto Sans, under the SIL Open Font License), so the result does not depend on fonts installed on the server or on the computer, and only the glyphs actually used are embedded. Every export is kept: the **Export history** on the detail page lists which file is which version, Excel or PDF, in which language and when it was exported, and earlier files do not stop being downloadable because a later export happened.
@@ -153,6 +153,8 @@ Quotations created before this feature existed are single-level and open and exp
 | Quotations: view | View quotations, items, costs and margins; pricing records and the comparison of two pricing runs; export and download (including exported differences) | System administrator, Materials engineer, Read-only auditor |
 | Quotations: create and price | Create quotations from BOMs, reprice, quote in batches | System administrator, Materials engineer |
 | Quotations: issue | Issue quotations, and later accept, reject or cancel them | System administrator, Materials engineer |
+| Processing fees: view | View the processing fee library versions, their base fees and checks, and the fee code mappings (the library page itself needs it; the fee inside a quotation follows "Quotations: view") | System administrator, Materials engineer, Read-only auditor |
+| Processing fees: edit | Copy the active version into a draft, replace draft content, apply a uniform uplift, publish versions, register fee codes and set mappings | System administrator, Materials engineer |
 
 A quotation carries cost and margin, so the plain user role has none of these by default. Quotations are only visible within the allowed customer scope; outside the scope they are 404, same as non-existent. Quotations cannot be created, edited or deleted through the back office or Payload REST — status and items change only through the actions above.
 

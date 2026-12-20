@@ -322,6 +322,10 @@ export const userGuideEn: HelpPart = {
               type: 'para',
               text: 'Internal columns are hidden by default: the six internal columns of the legacy 30-column sheet (customer name, standardized performance parameters, manufacturer PN column, material code, material name (second sheet), brand/specification) are hidden in the export (since 2026-12-19). These are Excel hidden columns, not deletions - the data stays in the file, and you can unhide them by selecting the neighboring columns in Excel or by expanding the outline buttons above the columns. The material code column carries the AB code of the material library. The export panel gains a checkbox for showing the internal columns, unticked by default; when it is ticked the six columns appear as usual, and the per-layer export under the export scope follows the same toggle. The manual review results sheet is not affected and keeps showing every column; in export templates every column also has a hide-this-column toggle, and a column whose data source is an internal data source defaults to hidden when it is created.',
             },
+            {
+              type: 'note',
+              text: 'Two more columns of the legacy 30-column sheet carry material library data: the total cost column writes the original value from the material library (it used to write the candidate rank, which has been fixed), and the processing fee code column reads the material\'s processing fee code field (see the "Cost & processing" paragraph under Material search in this guide). After an upgrade and before the backfill of the existing materials has run, these two columns fall back to the parameter JSON for rows that have not been backfilled yet (the old behavior) and read the new fields afterwards; the total cost column always writes the original value, never the newly computed total cost.',
+            },
             { type: 'note', text: 'Downloads are audited together with uploads and reviews. When the customer requires approval before delivery, exporting and downloading stay blocked until the approval has passed.' },
           ],
         },
@@ -509,14 +513,49 @@ export const userGuideEn: HelpPart = {
               text: '"Re-parse" creates a new BOM and leaves the original unchanged; the references on the rows are carried over to the same row (same worksheet and row number) of the new BOM after being checked again by the same rules. A reference that cannot be carried over (for example because the new BOM has no such row, or the row cannot be matched to one row of the new BOM) is listed with the reason in the "Sub-BOM references" section of the import job detail page, and it has to be set again on the new BOM if it is still needed. When decisions are carried over on a version upload, only the review decisions are carried over, not the references.',
             },
             {
+              type: 'para',
+              text: 'A quotation also carries the processing fee and the DFM review (they need an active fee library, see section 2.9): the items table gains a "Fee (unit)" column — the active library resolves it per line from the confirmed material (manual mapping first, uplift included); lines it cannot resolve show "No rule", and a note below the table says how many there are. The totals gain "Processing fees" and "DFM adjustments" rows, and below the items a "Design for manufacturability review" block lists the hit checks grouped by risk with their hints, lines, quantities, per-piece adjustments and subtotals, headed by the library version the review used. Exports follow along: the internal Excel gains four columns (fee and adjustment, unit and extended) and two total rows plus a "DFM review" sheet; the customer Excel gains one "Fee (unit)" column and a "Manufacturability notes" sheet (check titles and hints only, no internal cost numbers); the customer PDF gains the fee column. Quotations created before these existed open and export as before: fee cells show "—", and the review block and sheet are absent.',
+            },
+            {
               type: 'note',
               text: 'A quotation carries cost and margin: the "Quotations: view" permission is needed to see it, and creating and issuing each have their own permission. Batching and export rely on the background Worker — with only the app running, the panel stays at "processing". Once a BOM has a quotation, the import it came from cannot be rolled back.',
             },
           ],
         },
         {
+          id: 'ug-fee-library',
+          title: '2.9 Processing fee library and DFM review',
+          blocks: [
+            {
+              type: 'para',
+              text: 'The "Processing fees" page in the sidebar\'s cost group maintains the processing fee rules. Each version stores a base fee table (per-piece fees by process and package family), design-for-manufacturability checks (each with a risk level, a hint and a per-piece adjustment), public references and a uniform uplift. Quotations resolve a per-piece fee for every line against the active version (manual mapping first, uplift included) and review the whole BOM against that version\'s checks; the adjustments are added per line in the quotation. Without an active version quotations are priced as before, just without the processing fee and the DFM adjustment.',
+            },
+            {
+              type: 'table',
+              head: ['Status', 'Meaning', 'What you can do'],
+              rows: [
+                ['Draft', 'A copy of some version, not published yet', 'Replace the base fees and checks wholesale, apply a uniform uplift; publish when ready'],
+                ['Active', 'The version quotations and the DFM review currently use (only one at a time)', 'Read-only. Copy it into a draft to change it'],
+                ['Archived', 'A version replaced by a newer one', 'Read-only, kept for traceability'],
+              ],
+            },
+            {
+              type: 'para',
+              text: 'Changes follow "copy into a draft → edit → publish": the "New draft from active" button above the list, or "Copy as draft" on any version. A draft is edited wholesale — base fees, checks and the version note — and "Uniform uplift" adds a fixed per-piece amount on top of the base fees (a reason is required and is kept in the note). "Publish" asks for confirmation: after publishing, this version can no longer be changed, it becomes the active one and the previous active version is archived automatically. The gate: at least one base fee rule. There is no separate "retire" action — the only way an active version steps down is publishing a new version, which archives the old one; to drop an item, remove it from a draft and publish.',
+            },
+            {
+              type: 'para',
+              text: 'The "Code mappings" tab maps the workbook\'s fee codes to base fee rules: register the codes you have seen (idempotent; already registered ones are skipped), then map each one to a rule of the active version\'s base fees, or pick "confirmed unmatched". A mapped code is priced by its rule, an unmapped one is resolved automatically by process and package family, and a confirmed-unmatched one is never resolved automatically. After changing mappings, reprice a quotation to pick up the new mapping.',
+            },
+            {
+              type: 'note',
+              text: 'Processing fee amounts and checks are cost data: viewing them needs the "Processing fees: view" permission, and drafts, publishing and mappings need "Processing fees: edit". Of the built-in roles, administrators and engineers hold both, read-only auditors hold view only, and normal users hold neither (they also get no sidebar entry). seed:demo generates an active version of the baseline plus 0.30 CNY per piece for the demo library; the amounts are developer-chosen magnitudes, not real quotes, and re-running the demo seed does not rebuild them.',
+            },
+          ],
+        },
+        {
           id: 'ug-deliveries',
-          title: '2.9 Delivery packages, reports and scheduled reports',
+          title: '2.10 Delivery packages, reports and scheduled reports',
           blocks: [
             {
               type: 'para',
@@ -571,7 +610,7 @@ export const userGuideEn: HelpPart = {
         },
         {
           id: 'ug-integrations',
-          title: '2.10 External system sync (Odoo / Jira / Confluence / webhooks)',
+          title: '2.11 External system sync (Odoo / Jira / Confluence / webhooks)',
           blocks: [
             {
               type: 'para',
@@ -614,7 +653,7 @@ export const userGuideEn: HelpPart = {
         },
         {
           id: 'ug-compare-records',
-          title: '2.11 Compare records and decisions',
+          title: '2.12 Compare records and decisions',
           blocks: [
             {
               type: 'para',
@@ -659,6 +698,10 @@ export const userGuideEn: HelpPart = {
             {
               type: 'para',
               text: 'Material codes are AB codes (AB followed by digits, for example AB00000000001, since 2026-12-19): importing a material library converts the material-code column to AB codes automatically - a purely numeric code is zero-padded to 11 places (more than 11 digits are appended after AB as they are), a code with letters or symbols becomes an 11-digit number starting with AB9 assigned in order, and an existing AB code is kept. Importing the same workbook again creates no new materials and keeps the codes; a row whose converted code would collide with another material goes to the staging records of that import with the reason and never overwrites another material. A library that was imported earlier is converted by a migration when you upgrade to this release. The original code is kept only in the internal legacy material code field (legacyCode) of the material record: only accounts holding the "Data: maintain" permission can see it in the admin panel, and pages, exports and the open API never return it. The expected-material column of the truth-table import, manual binding on the review workbench and the material-code column of the price data import accept the new code and the original code, and material search also finds a material by its original code.',
+            },
+            {
+              type: 'para',
+              text: 'The detail page also has a "Cost & processing" section: process category, package family, processing fee code (raw text and normalized key), cost basis, purchase cost, library total cost and rule list version. They are computed by the material library import from three columns of the workbook (installation method, processing fee code, total cost); everybody who can see the material can see the section, with the same visibility as the normalized parameters. A legacy row that has not been backfilled yet, or a workbook without these columns, shows an em dash in the empty spots. The four cost basis values: "Cost split" means the total cost was split with the rule list of that moment (total cost minus baseline processing fee gives the purchase cost; the row records which list version and which baseline rule were used); "No rule" means there was no rule list yet or no rule matched, so the purchase cost is recorded as the total cost for now; "Placeholder total" and "No total cost" are not split and leave both fields empty. After an upgrade the three cells of existing materials (in the parameter JSON) are moved onto the fields: the worker runs one backfill round 45 seconds after startup, or run pnpm materials:backfill-costs on the server. Rows without the three cells are recorded as "No total cost" and not scanned again; running it again only processes what is left. After the rule list has been published, run it once more and the rows recorded as "No rule" are re-split with the current list (running it again under the same list version changes nothing, and rows with other basis values such as "Cost split" are not touched).',
             },
           ],
         },

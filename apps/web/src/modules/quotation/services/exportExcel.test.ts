@@ -59,9 +59,9 @@ describe('报价单的 Excel', () => {
     expect(flat[headerIndex + 1]).toContain('已定价')
     expect(flat[headerIndex + 1]).toContain('低于档位数量')
     expect(flat[headerIndex + 2]).toContain('未匹配')
-    // 合计：材料成本、小计、税额、含税合计、毛利率，依次写在行金额那一列下面；最后一行提示有 1 行没有价格
+    // 合计：材料成本、加工费合计、可制造性调整合计、小计、税额、含税合计、毛利率，依次写在各自那一列下面；最后一行提示有 1 行没有价格
     const tail = flat.slice(headerIndex + 3).filter((line) => line.length > 0)
-    expect(tail.map((line) => line.split(' | ')[0])).toEqual(['材料成本', '小计（税前）', '税额', '含税合计', '毛利率（%）', '有 1 行没有价格，这份报价单不完整。'])
+    expect(tail.map((line) => line.split(' | ')[0])).toEqual(['材料成本', '加工费合计', '可制造性调整合计', '小计（税前）', '税额', '含税合计', '毛利率（%）', '有 1 行没有价格，这份报价单不完整。'])
 
     const rates = await sheetRows(buffer, '汇率')
     expect(rates[1]?.values).toEqual(expect.arrayContaining(['USD', 7.12, '2026-11-29']))
@@ -107,25 +107,26 @@ describe('报价单的 Excel', () => {
         const first = row.getCell(1).value
         // 明细的第一格是序号（数字，或 4.1 这样的层级序号）；合计的几行第一格空着
         if (typeof first !== 'number' && !/^\d+\.\d+$/.test(String(first))) break
-        found.push(Array.from({ length: 17 }, (_unused, column) => row.getCell(column + 1).value))
+        found.push(Array.from({ length: 20 }, (_unused, column) => row.getCell(column + 1).value))
       }
       return found
     }
-    // 客户版（没有成本一列）：子装配是单独的一行，它展开出来的行不给客户看，也不写它引用了哪一份
+    // 客户版（没有成本一列，多一列加工费单价）：子装配是单独的一行，它展开出来的行不给客户看，也不写它引用了哪一份
     const customer = await lines('customer')
-    expect(customer.map((cells) => [cells[0], cells[1], cells[7], cells[12], cells[13], cells[14]])).toEqual([
+    expect(customer.map((cells) => [cells[0], cells[1], cells[7], cells[12], cells[14], cells[15]])).toEqual([
       [1, 'R101-R104', 4, 0.0138, 0.06, '低于档位数量'],
       [4, 'U1', 2, 138, 276, ''],
     ])
     // 内部版：各层都列出来，子 BOM 里的行是 4.1、4.2；第 4 行的备注里写着子 BOM 的名字
+    // （加工费与可制造性调整的四个格子在这几行上是空——这些测试数据没有带加工费字段）
     const internal = await lines('internal')
-    expect(internal.map((cells) => [cells[0], cells[1], cells[7], cells[12], cells[13], cells[14]])).toEqual([
+    expect(internal.map((cells) => [cells[0], cells[1], cells[7], cells[12], cells[13], cells[18]])).toEqual([
       [1, 'R101-R104', 4, 0.012, 0.0138, 0.06],
       [4, 'U1', 2, 120, 138, 276],
       ['4.1', 'R1', 10, 10, 11.5, 230],
       ['4.2', 'R2', 5, 4, 4.6, 46],
     ])
-    expect(internal.map((cells) => cells[15])).toEqual(['低于档位数量', '子 BOM：POWER-R2', '', ''])
+    expect(internal.map((cells) => cells[19])).toEqual(['低于档位数量', '子 BOM：POWER-R2', '', ''])
   })
 
   it('升级前生成的报价单（明细上没有记层次）：客户版照常列出每一行，序号是自己的序号，不出现「子 BOM」的字样', async () => {

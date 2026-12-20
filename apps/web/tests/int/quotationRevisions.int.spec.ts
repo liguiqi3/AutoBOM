@@ -399,12 +399,13 @@ describe('计价记录与两次计价之间的差异', () => {
     const lines = workbook.getWorksheet('逐行差异') as ExcelJS.Worksheet
     // 第 1 次到第 3 次：数量改了的第一行（10 个卖 11.5 → 20 个按协议价 9.6）、被忽略掉的第二行（第 1 次时它还没有价，差额是 0）、没变的第三行
     expect(lines.rowCount).toBe(4)
-    expect([lines.getRow(2).getCell(8).value, lines.getRow(2).getCell(9).value, lines.getRow(2).getCell(18).value, lines.getRow(2).getCell(19).value, lines.getRow(2).getCell(20).value]).toEqual([10, 20, 115, 192, 77])
-    expect(String(lines.getRow(3).getCell(21).value)).toBe('移除')
-    expect([18, 19].map((column) => Boolean(lines.getRow(3).getCell(column).value))).toEqual([false, false])
-    expect(lines.getRow(3).getCell(20).value).toBe(0)
+    // 加工费两列（两版各一列加一列差）插在单位成本之后、行金额之前：数量在第 8/9 列，行金额移到第 21/22 列、差在第 23 列
+    expect([lines.getRow(2).getCell(8).value, lines.getRow(2).getCell(9).value, lines.getRow(2).getCell(21).value, lines.getRow(2).getCell(22).value, lines.getRow(2).getCell(23).value]).toEqual([10, 20, 115, 192, 77])
+    expect(String(lines.getRow(3).getCell(24).value)).toBe('移除')
+    expect([21, 22].map((column) => Boolean(lines.getRow(3).getCell(column).value))).toEqual([false, false])
+    expect(lines.getRow(3).getCell(23).value).toBe(0)
     // 第三行（现在排在第二）在第 2 次时有了价：从第 1 次看过来是计价结果变了
-    expect(String(lines.getRow(4).getCell(21).value)).toBe('计价结果')
+    expect(String(lines.getRow(4).getCell(24).value)).toBe('计价结果')
 
     // 历次导出与审计都记下对比的是哪两次；不是差异的导出没有这两个字段
     expect((await quotation(quotationId)).exportHistory?.at(-1)).toMatchObject({ audience: 'internal', format: 'xlsx', exportLocale: 'zh', compareFrom: 1, compareTo: 3 })

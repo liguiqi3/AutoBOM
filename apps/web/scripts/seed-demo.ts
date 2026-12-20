@@ -80,7 +80,8 @@ const main = async () => {
   )
 
   // 物料复用的演示数据（清单第 196 节，需求 R3）：先把示例 BOM 确认过的料按复核结论推导成使用现状，
-  // 再对演示客户与示例 BOM 用到的每只料补几条虚构的复用日志（source mock）。两步都可重复运行
+  // 再对演示客户与示例 BOM 用到的物料里入选的那一部分（按物料 ID 的散列，约四成）补几条虚构的复用日志（source mock）；
+  // 重跑时不再入选的会撤掉。两步都可重复运行
   const usageSync = await syncMaterialUsages(payload)
   const usageMock = await applyUsageMock(payload, { now: new Date() })
   console.log(JSON.stringify({ usageSync, usageMock }, null, 2))

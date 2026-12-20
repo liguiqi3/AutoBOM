@@ -29,6 +29,7 @@ const CHANGE_LABEL: Record<RevisionChange, string> = {
   cost: 'qd.diff.change.cost',
   price: 'qd.diff.change.price',
   amount: 'qd.diff.change.amount',
+  fee: 'qd.diff.change.fee',
   subBom: 'qd.diff.change.subBom',
 }
 // 怎么来的：没有登记的写法（以后的取值）按「重新计价」显示
@@ -88,6 +89,8 @@ const DiffRow = ({ row, numbers }: { row: QuotationDiffRow; numbers: Map<number,
       <td className="mono" style={{ maxWidth: 160 }} title={text(after?.priceListName ?? before?.priceListName)}><Changed after={after?.priceListCode} before={before?.priceListCode} changed={has('source')} /></td>
       <td className="mono-num"><Changed after={after?.unitPrice} before={before?.unitPrice} changed={has('price')} decimals={4} /></td>
       <td className="mono-num"><Changed after={after?.unitCost} before={before?.unitCost} changed={has('cost')} decimals={4} /></td>
+      {/* 加工费（清单第 197 节）：两次计价之间的变化；加上之前算的快照里没有，按「—」处理 */}
+      <td className="mono-num"><Changed after={after?.processingFeeExtended ?? null} before={before?.processingFeeExtended ?? null} changed={has('fee')} decimals={2} /></td>
       <td className="mono-num" style={{ fontWeight: 600 }}><Changed after={after?.extendedPrice} before={before?.extendedPrice} changed={has('amount')} decimals={2} /></td>
       <td className="mono-num">{deltaText(row.amountDelta)}</td>
     </tr>
@@ -129,6 +132,9 @@ export const QuotationComparePanel = ({
   const totals = diff
     ? ([
         [t('qd.total.materialCost'), diff.summary.materialCost],
+        // 加工费与可制造性调整（清单第 197 节）：加上之前算的快照里没有，两边都是 0、差也是 0
+        [t('qd.total.feeTotal'), diff.summary.processingFee],
+        [t('qd.total.dfmTotal'), diff.summary.dfmAdjustment],
         [t('qd.total.subtotal'), diff.summary.subtotal],
         [t('qd.total.tax'), diff.summary.taxAmount],
         [t('qd.total.total'), diff.summary.total],
@@ -173,6 +179,8 @@ export const QuotationComparePanel = ({
                 [t('qd.diff.kind.unchanged'), diff.summary.unchanged],
                 [t('qd.diff.change.price'), diff.summary.priceChanged],
                 [t('qd.diff.change.cost'), diff.summary.costChanged],
+                // 加工费变了多少行（清单第 197 节）
+                [t('qd.diff.change.fee'), diff.summary.feeChanged],
                 [t('qd.diff.priced'), diff.summary.priced],
                 [t('qd.diff.unpriced'), diff.summary.unpriced],
                 // 两版里有子 BOM 的行时才列出这一项
@@ -225,6 +233,7 @@ export const QuotationComparePanel = ({
                     <th>{t('qd.col.source')}</th>
                     <th>{t('qd.col.unitPrice')}</th>
                     <th>{t('qd.col.unitCost')}</th>
+                    <th>{t('qd.col.feeAmount')}</th>
                     <th>{t('qd.col.extPrice')}</th>
                     <th>{t('qd.diff.delta')}</th>
                   </tr>
@@ -232,7 +241,7 @@ export const QuotationComparePanel = ({
                 <tbody>
                   {rows.map((row) => <DiffRow key={row.key} numbers={row.after ? afterNumbers : beforeNumbers} row={row} />)}
                   {rows.length === 0 && (
-                    <tr><td className="muted" colSpan={12} style={{ padding: 16, textAlign: 'center' }}>{t('qd.diff.noChange')}</td></tr>
+                    <tr><td className="muted" colSpan={13} style={{ padding: 16, textAlign: 'center' }}>{t('qd.diff.noChange')}</td></tr>
                   )}
                 </tbody>
               </table>

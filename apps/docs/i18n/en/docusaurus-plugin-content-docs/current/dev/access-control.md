@@ -8,7 +8,7 @@ The permission model of AutoBOM has three layers, "permission points + roles + d
 
 ## Permission points {#permissions}
 
-The complete set of permission points (38) is defined in one file: `permissionCatalog` in `src/lib/access/permissions.ts`, named `domain.action`, with the types as the documentation. What an account may do depends only on whether it holds the matching permission point, no longer on "which role it is".
+The complete set of permission points (40) is defined in one file: `permissionCatalog` in `src/lib/access/permissions.ts`, named `domain.action`, with the types as the documentation. What an account may do depends only on whether it holds the matching permission point, no longer on "which role it is".
 
 | Domain | Permission points |
 | --- | --- |
@@ -21,7 +21,7 @@ The complete set of permission points (38) is defined in one file: `permissionCa
 | Row comments | `review.note` (see and write internal notes under a row; questions to the customer only need `bom.review`). The collection is written only through the review module's services |
 | Four-eyes approval | `review.approve` (approve or reject a BOM finished by someone else; neither the requester nor anyone who reviewed a row of the BOM can approve it). Status is written only through the review module's services |
 | Master data | `customers.read`, `customers.write`, `materials.read`, `materials.write` |
-| Cost and quotations | `prices.read`, `prices.manage` (price lists, price items, exchange rates and quotation terms), `quotes.read` (quotations, items, costs and margins, export and download), `quotes.create` (create, reprice, quote in batches), `quotes.issue` (issue, and later accept / reject / cancel) |
+| Cost and quotations | `prices.read`, `prices.manage` (price lists, price items, exchange rates and quotation terms), `quotes.read` (quotations, items, costs and margins, export and download), `quotes.create` (create, reprice, quote in batches), `quotes.issue` (issue, and later accept / reject / cancel), `fees.read` (processing fee library versions, base fees, checks and code mappings), `fees.manage` (copy drafts, replace draft content, uniform uplift, publish, register codes and set mappings) |
 | Files, audit and data | `files.read`, `audit.read`, `data.maintain` (update or delete BOMs, matching runs, import profiles, stored files and staging records; set or remove the sub-BOM reference of a BOM row) |
 
 ### Adding a permission point {#add-permission}
@@ -41,7 +41,7 @@ Roles are data, kept in the `roles` collection: a name in each language, a code,
 | System Administrator | `admin` | Everything. This role always holds every permission and cannot be weakened or deactivated | — | All data |
 | Material Engineer | `engineer` | Everything except the four on the right | Everything about accounts and roles except viewing (`users.read`, `users.manage`, `roles.manage`), rule version transitions (`rules.publish`) | All data |
 | User | `user` | Upload and convert, view, review, re-parse, export, re-run matching, view customers and materials, personal rules, view import jobs, claiming in the review queue | Everything else, including `admin.access`, assigning and triage | Data within the assigned customers |
-| Read-only Auditor | `auditor` | Open the admin panel; view roles, rules, import jobs, stored files, the audit log, BOMs, customers, materials, prices and quotations (`prices.read`, `quotes.read`) | Every write permission point | All data |
+| Read-only Auditor | `auditor` | Open the admin panel; view roles, rules, import jobs, stored files, the audit log, BOMs, customers, materials, prices, quotations and processing fees (`prices.read`, `quotes.read`, `fees.read`) | Every write permission point | All data |
 
 An account is linked to one role (the `role` relation field of `users`). When an account is read, the read hook of the collection fills in three fields that are not stored (`modules/identity/services/roleResolution.ts`). Permission checks look only at them:
 
@@ -89,6 +89,10 @@ The access policy = the permission point + a scope constraint. The scope sits on
 ### Quotations are a read-only collection {#quotations}
 
 `quotations` carries cost and margin: reading it needs `quotes.read` and is narrowed by the customer scope; **create, update and delete are all `() => false`** — closed to both the admin form and Payload REST. Status and items change only through the services of the `quotation` module (create, reprice, issue, decide; each checks the permission point and the customer scope first and then writes one semantic audit entry). `quotation-runs` (batch runs) is read-only in the same way and needs `quotes.create`. `quotation-revisions` (pricing records, one snapshot per calculation) is read-only too: reading it needs `quotes.read` and is narrowed by the customer scope, create, update and delete are all `() => false`, and records are only appended by creating and repricing through the Local API. Export files of a quotation go through the file download endpoint: allowed with `quotes.read` when the quotation's customer is in scope (looked up through `exportFile`, the latest, and `exportHistory`, every export).
+
+### The two processing fee collections are read-only too {#processing-fees}
+
+`processing-fee-lists` (versions of the processing fee library) carries cost data; reading it needs `fees.read`, and **create, update and delete are all `() => false`** — versions are written only by the services of the `processingFee` module (copy draft, replace draft content, uniform uplift, publish; each checks `fees.manage` and writes one semantic audit entry; publishing is append-only: a change is copied into a new draft and published, a published version is never modified in place). `processing-fee-code-maps` (fee code mappings) is read-only as well and needs `fees.read`; writes go only through the service's register and map operations (idempotent, an overwrite writes an audit entry with `previousRuleId`). The plain user role has no `fees.read` by default — cost data does not leak; the workbench page `/processing-fees` and its Server Actions each check these two permission points, so the page-level check cannot be bypassed at the action layer.
 
 ### Collections that belong to one account {#personal}
 

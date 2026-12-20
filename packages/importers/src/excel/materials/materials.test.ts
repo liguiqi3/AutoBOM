@@ -52,6 +52,58 @@ describe('materials importer', () => {
     expect(lettered[0].validationErrors).toContainEqual({ rowNo: 4, field: 'materialCode', message: '缺少物料编码' })
   })
 
+  it('reads the three processing-fee columns: installation, fee code (raw + key) and total cost', () => {
+    const records = normalize([
+      {
+        rowNo: 2,
+        raw: {
+          物料编号: '1712',
+          '物料名称(第二页)': '贴片电阻',
+          封装: '0805',
+          '安装方式(第二页)': ' 贴片 ',
+          '加工费用代码(第二页)': ' smt_0805 ',
+          总成本: 0.45,
+        },
+      },
+      {
+        rowNo: 3,
+        raw: {
+          物料编号: 'M-002',
+          '物料名称(第二页)': '机插二极管',
+          封装: 'SOT-23',
+          '安装方式(第二页)': '机插',
+          '加工费用代码(第二页)': '-',
+          总成本: '12.5',
+        },
+      },
+      { rowNo: 4, raw: { 物料编号: 'M-003', '物料名称(第二页)': '没有这几列' } },
+      { rowNo: 5, raw: { 物料编号: 'M-004', '物料名称(第二页)': '坏值', 总成本: '0.45元' } },
+      { rowNo: 6, raw: { 物料编号: 'M-005', '物料名称(第二页)': '千分位文本', 总成本: '1,234.56' } },
+    ])
+
+    // 工序类别由安装方式归一（六个类别之一或 unknown），封装族与代码键都用 @autobom/core 的同一份归一
+    expect(records.map((record) => record.normalized.processCategory)).toEqual(['smt', 'mi', 'unknown', 'unknown', 'unknown'])
+    expect(records.map((record) => record.normalized.packageFamily)).toEqual(['0805', 'SOT', '', '', ''])
+    // 原文去首尾空白后原样保留；全是分隔符的格子归一后是空串；没有这列是空串
+    expect(records.map((record) => record.normalized.processingFeeCode)).toEqual([
+      { raw: 'smt_0805', key: 'SMT-0805' },
+      { raw: '-', key: '' },
+      { raw: '', key: '' },
+      { raw: '', key: '' },
+      { raw: '', key: '' },
+    ])
+    // 总成本：数字与数字文字留原值（千分位逗号的文本格去掉逗号收下），带字的写法与空格子是 null
+    expect(records.map((record) => record.normalized.libraryTotalCost)).toEqual([0.45, 12.5, null, null, 1234.56])
+    // 表头候选用 shared 的同一份：工作簿第二页没有「(第二页)」后缀的列名也认得出（与存量回填的键一致）
+    const suffixless = normalize([
+      { rowNo: 2, raw: { 物料编号: 'M-006', '物料名称(第二页)': '无后缀列名', 安装方式: '贴片', 加工费用代码: ' smt_0603 ' } },
+    ])
+    expect(suffixless[0].normalized).toMatchObject({ processCategory: 'smt', processingFeeCode: { raw: 'smt_0603', key: 'SMT-0603' } })
+    // 安装方式原文进归一化载荷（不落物料表）
+    expect(records[0].normalized.installation).toBe('贴片')
+    expect(records[2].normalized.installation).toBeUndefined()
+  })
+
   it('parses the first worksheet with header on row 1', async () => {
     const tempDir = await mkdtemp(path.join(os.tmpdir(), 'autobom-materials-test-'))
     const filePath = path.join(tempDir, 'materials.xlsx')

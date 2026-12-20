@@ -10,6 +10,7 @@ import { getDbPool } from '@/lib/db/pool'
 import { transitionBomLifecycle } from '@/modules/bom'
 import { BUILT_IN_ROLES, type BuiltinRoleDefinition } from '@/modules/identity'
 import { ensureDefaultRuleVersion } from '@/modules/matching'
+import { setFeeCodeMap } from '@/modules/processingFee'
 import { createQuotation, issueQuotation } from '@/modules/quotation'
 import { addRowComment, assignReview, claimReview, decideApproval, decideRows, requestApproval, triageReview } from '@/modules/review'
 import { transitionRuleVersion } from '@/modules/rules'
@@ -55,6 +56,8 @@ type Track = {
   bomFiles: string[]
   storedFiles: string[]
   comments: string[]
+  // 加工费代码映射（权限核对写入的行）
+  feeCodeMaps: string[]
 }
 const ROUTE_ONLY = new Set<Permission>([
   'jobs.retry',
@@ -80,6 +83,7 @@ const emptyTrack = (): Track => ({
   bomFiles: [],
   storedFiles: [],
   comments: [],
+  feeCodeMaps: [],
 })
 
 // 一条受访问控制的操作。allow 情形下应当成功；deny 情形下它应当以 403 被拒
@@ -246,6 +250,7 @@ describe('权限点矩阵', () => {
     await pool.query('DELETE FROM audit_logs WHERE actor_id = ANY($1::uuid[]) OR target_id = ANY($2::text[])', [track.users, [...targets, ...track.bomFiles, ...track.storedFiles, ...track.comments]])
     await pool.query('DELETE FROM notifications WHERE recipient_id = ANY($1::uuid[])', [track.users])
     await pool.query('DELETE FROM bom_row_comments WHERE id = ANY($1::uuid[])', [track.comments])
+    await pool.query('DELETE FROM processing_fee_code_maps WHERE id = ANY($1::uuid[])', [track.feeCodeMaps])
     await pool.query('DELETE FROM user_regex_rules WHERE id = ANY($1::uuid[])', [track.personalRules])
     await pool.query('DELETE FROM truth_records WHERE id = ANY($1::uuid[])', [track.truth])
     await pool.query('DELETE FROM bom_import_profiles WHERE id = ANY($1::uuid[])', [track.profiles])
@@ -463,6 +468,17 @@ describe('权限点矩阵', () => {
     { permission: 'quotes.read', operations: [(actor) => payload.find({ collection: 'quotations', limit: 1, depth: 0, user: actor, overrideAccess: false })] },
     { permission: 'quotes.create', operations: [(actor, fixtures) => createQuotation(payload, { bomFileId: fixtures.quoteBom, user: actor })] },
     { permission: 'quotes.issue', operations: [(actor, fixtures) => issueQuotation(payload, { id: fixtures.quote, user: actor, allowUnpriced: true })] },
+    // 加工费规则库（清单第 197 节）：看版本与映射是一个权限点，建草稿 / 上调 / 发布 / 映射是另一个（映射是最轻的一个写动作）
+    { permission: 'fees.read', operations: [(actor) => payload.find({ collection: 'processing-fee-lists', limit: 1, depth: 0, user: actor, overrideAccess: false })] },
+    {
+      permission: 'fees.manage',
+      operations: [
+        async (actor, _fixtures, track) => {
+          const saved = await setFeeCodeMap(payload, { key: `${marker}-FEECODE-${counter}`, ruleId: '', note: '权限核对', user: actor })
+          track.feeCodeMaps.push(saved.id)
+        },
+      ],
+    },
   ]
 
   it('每个不在路由上单独守卫的权限点都在这张表里，表里没有多余的', () => {

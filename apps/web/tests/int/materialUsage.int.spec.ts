@@ -16,6 +16,7 @@ import { runInTransaction } from '@/lib/payload/transaction'
 import { createApiKey } from '@/modules/platform'
 import {
   applyUsageMock,
+  isMockReusedMaterial,
   loadBomReuseSummary,
   loadMaterialUsageProjects,
   loadMaterialUsageStats,
@@ -315,20 +316,49 @@ describe('物料复用统计：同步、撤销、幂等、回填、mock 与接�
     )
   })
 
-  it('mock 可重复运行：每一行现状造一条，已有的不重复写', async () => {
+  it('mock 可重复运行：入选的物料每一行现状造一条，已有的不重复写', async () => {
     // 此时 DEMO 客户名下的现状只有 rowA 这一行（rowB 还没确认）。mock 只按客户的 DEMO- 前缀圈范围：库里别的演示客户
-    // （演示数据、上一遍没收干净的用例）名下也可能有现状，所以全库的条数只断言「不少于这一行」，精确的条数数 materialB 自己的
+    // （演示数据、上一遍没收干净的用例）名下也可能有现状，所以全库的条数只断言「不少于这一行」，精确的条数数 materialB 自己的。
+    // materialB 入不入选由它的 ID 经散列决定：期望值用同一个函数算，不写死
+    const expected = isMockReusedMaterial(materialB) ? 1 : 0
     const first = await applyUsageMock(payload, { now: new Date() })
-    expect(first.drafted).toBeGreaterThanOrEqual(1)
-    expect(first.inserted).toBeGreaterThanOrEqual(1)
+    expect(first.drafted).toBeGreaterThanOrEqual(expected)
+    expect(first.inserted).toBeGreaterThanOrEqual(expected)
     const mockEvents = (await eventsOf(materialB)).filter((event) => event.source === 'mock')
-    expect(mockEvents).toHaveLength(1)
-    expect(mockEvents[0]!.kind).toBe('add')
+    expect(mockEvents).toHaveLength(expected)
+    if (expected === 1) expect(mockEvents[0]!.kind).toBe('add')
     // 再跑一遍：按 (material, bomFile, bomRow, source) 去重，已有的不重复写
     const second = await applyUsageMock(payload, { now: new Date() })
     expect(second.drafted).toBe(first.drafted)
     expect(second.inserted).toBe(0)
-    expect((await eventsOf(materialB)).filter((event) => event.source === 'mock')).toHaveLength(1)
+    expect((await eventsOf(materialB)).filter((event) => event.source === 'mock')).toHaveLength(expected)
+  })
+
+  it('mock 重跑时撤掉不再造的记录（现状已经不在的那一行），别的来源的日志不动', async () => {
+    // rowB 还没有确认、没有现状：给它直接写一条 mock 记录（相当于「原先造过、后来这一行现状没了」），重跑之后应该被撤掉；
+    // rowA 的 mock 记录（materialB 入选时才有）与别的来源的日志都照旧
+    await sqlRows(
+      `INSERT INTO material_usage_events (material_id, bom_file_id, bom_row_id, customer_id, project_name, quantity, kind, source, occurred_at, sync_batch)
+       VALUES ($1, $2, $3, $4, '示例-旧项目', 1, 'add', 'mock', now() - interval '3 days', 'mock')`,
+      [materialB, bomFileId, rowB, customerId],
+    )
+    const mine = async () =>
+      sqlRows<{ bom_row_id: string | null; source: string }>(
+        `SELECT bom_row_id, source::text AS source FROM material_usage_events WHERE material_id = $1`,
+        [materialB],
+      )
+    const before = await mine()
+    expect(before.filter((event) => event.source === 'mock' && event.bom_row_id === rowB)).toHaveLength(1)
+    const expectedOthers = before.filter((event) => event.source !== 'mock').length
+    const expectedRowA = before.filter((event) => event.source === 'mock' && event.bom_row_id === rowA).length
+    const result = await applyUsageMock(payload, { now: new Date() })
+    expect(result.removed).toBeGreaterThanOrEqual(1)
+    const after = await mine()
+    expect(after.filter((event) => event.source === 'mock' && event.bom_row_id === rowB)).toHaveLength(0)
+    expect(after.filter((event) => event.source === 'mock' && event.bom_row_id === rowA)).toHaveLength(expectedRowA)
+    expect(after.filter((event) => event.source !== 'mock')).toHaveLength(expectedOthers)
+    // 撤掉的只是 source = mock 的那一行：按主键删，别的行没有被带走
+    expect(after).toHaveLength(before.length - 1)
   })
 
   it('物料被使用现状引用时拒绝删除（删除守卫）', async () => {

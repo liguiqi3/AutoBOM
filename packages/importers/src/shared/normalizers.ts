@@ -53,6 +53,14 @@ export const normalizeNumber = (value: unknown): number | undefined => {
   return Number.isFinite(numeric) ? numeric : undefined
 }
 
+// 「总成本」一格 → 数字：空格子或不是数字（含 '0.35元' 这类带字的写法）→ null；文本格带千分位逗号时先去
+// 逗号（与 normalizeNumber 同一口径，评审 P3-7：此前按 null 记、状态记 none，原值也丢了）。导入器包的
+// 物料归一、应用侧的物料读取与成本回填都用这一份，三处口径一致
+export const totalCostOrNull = (value: unknown): number | null => {
+  const numeric = normalizeNumber(value)
+  return numeric === undefined ? null : numeric
+}
+
 export const firstText = (row: Record<string, unknown>, candidates: string[]): string | undefined => {
   for (const key of candidates) {
     const value = normalizeText(row[key])

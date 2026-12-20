@@ -30,6 +30,7 @@ The sidebar is organized in four groups, and **the entries change with the permi
 | Workbench | [Material Search](/user-guide/materials) | Users holding the **Materials: view** permission point (all four built-in roles) |
 | Workbench | [Projects](/user-guide/projects) | Users holding the **Customers: view** permission point |
 | Workbench | [Quotations](/user-guide/quotations) | Users holding the **Quotations: view** permission point (by default System Administrator, Material Engineer, Read-only Auditor) |
+| Workbench | [Processing fees](/user-guide/processing-fees) | Users holding the **Processing fees: view** permission point (by default System Administrator, Material Engineer, Read-only Auditor) |
 | Rules | [Export templates](/user-guide/bom-detail#export-templates), [Matching profiles](/user-guide/matching-runs#matching-profiles) | Users holding the **BOM: view** permission point |
 | Rules | [Import profiles](/user-guide/bom-import#preview-and-profiles), [Conversion profiles](/user-guide/bom-import#conversion-profiles) | Users holding the **Customers: view** permission point |
 | Rules | [Customer Truth Tables](/user-guide/rules#truth), [Regex Operators](/user-guide/rules#regex), [Rule Versions](/user-guide/rules#versions) (in the admin panel) | Users who can open the admin panel and hold the **Rules: view** permission point: administrators, Material Engineers, auditors (read-only) |

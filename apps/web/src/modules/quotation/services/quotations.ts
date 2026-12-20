@@ -9,6 +9,7 @@ import { recordAudit } from '@/modules/platform'
 
 import { allSourceLinesOf, assertRates, buildQuotation, type BuiltQuotation, currenciesNeeded, DEFAULT_PROFILE, type QuoteProfile } from './build'
 import { addDays, dayOf, dayStartIso, todayDay } from './dates'
+import { loadQuotationFeeContext } from './fees'
 import { roundAmount } from './money'
 import { loadOffers, loadRateSnapshot, nextQuoteNumber } from './priceBooks'
 import { isCurrency, QUOTE_TRANSITIONS, type QuoteStatus, type RateSnapshot } from './pricing'
@@ -57,11 +58,15 @@ type Computed = {
   profile: QuoteProfile
   quoteDate: string
   rates: RateSnapshot
+  // 加工费的上下文（现行版本、人工映射、每行解析结果与 DFM 评审）。没有现行规则库是 hasLibrary: false 的上下文
+  // （报价里没有加工费这一项，不是错误）；读取失败照常抛出，与其余读取一致，不吞成「没有规则库」
+  fees: Awaited<ReturnType<typeof loadQuotationFeeContext>>
   built: BuiltQuotation
 }
 
 // 给一份 BOM 计价：读来源行、条款、价格与汇率，算出明细与汇总。缺汇率、子 BOM 还不能报价时在这里就报出来，不会建出半份报价单。
-// 多级 BOM（清单第 164 节）：行上引用的子 BOM 一并读进来，成本按层级滚上来（buildQuotation）
+// 多级 BOM（清单第 164 节）：行上引用的子 BOM 一并读进来，成本按层级滚上来（buildQuotation）。
+// 加工费与可制造性评审（清单第 197 节）：现行规则库与人工映射在这里读（没有现行库时报价照常，只是没有加工费这一项）
 export const computeQuotation = async (payload: Payload, bomFileId: string, rateDate?: string | null): Promise<Computed> => {
   const sources = await loadQuotationSources(payload, bomFileId)
   if (!sources) throw new QuotationError('BOM 不存在。', 404)
@@ -82,7 +87,11 @@ export const computeQuotation = async (payload: Payload, bomFileId: string, rate
   })
   const rates = await loadRateSnapshot(payload, quoteDate)
   assertRates(currenciesNeeded(lines, books, profile), rates, quoteDate)
-  return { source, profile, quoteDate, rates, built: buildQuotation({ lines: source.lines, subs: sources.subs, books, rates, profile, quoteDate }) }
+  // 加工费的解析与可制造性评审按全部进报价的行（含子 BOM 的行；评审按一次生产算）。
+  // 没有现行规则库时上下文是 hasLibrary: false（报价照常算，只是没有加工费这一项）；读取失败不吞——
+  // 吞了会把数据库抖动算成「没有加工费」的更低价并写进计价历史，之后重新计价又变另一个数
+  const fees = await loadQuotationFeeContext(payload, lines)
+  return { source, profile, quoteDate, rates, fees, built: buildQuotation({ lines: source.lines, subs: sources.subs, books, rates, profile, quoteDate, fees }) }
 }
 
 // 计算结果落到报价单文档上的字段（新建与重新计价共用）
@@ -111,6 +120,11 @@ const quotationFields = (computed: Computed, userId: string) => {
     taxAmount: summary.taxAmount,
     totalAmount: summary.total,
     marginPct: summary.marginPct,
+    // 加工费与可制造性评审（清单第 197 节）：两个合计直接落列；评审结果整份存着（命中的检查项、风险、提示、涉及的行与调整额），
+    // 页面的「可制造性评审」块与导出按它画，不用再算
+    processingFeeTotal: summary.processingFeeTotal,
+    dfmAdjustmentTotal: summary.dfmAdjustmentTotal,
+    dfmReview: summary.dfmReview,
     summary,
     items: built.items.map((item) => ({
       lineNo: item.lineNo,
@@ -140,6 +154,12 @@ const quotationFields = (computed: Computed, userId: string) => {
       unitPrice: item.unitPrice,
       costExtended: item.costExtended,
       extendedPrice: item.extendedPrice,
+      // 加工费与可制造性调整（清单第 197 节）：单价、行金额与解析结果
+      processingFeePerPiece: item.processingFeePerPiece,
+      processingFeeExtended: item.processingFeeExtended,
+      dfmAdjustmentPerPiece: item.dfmAdjustmentPerPiece,
+      dfmExtended: item.dfmExtended,
+      feeStatus: item.feeStatus,
       flags: item.flags,
       alternatives: item.alternatives,
       substitutes: item.substitutes,

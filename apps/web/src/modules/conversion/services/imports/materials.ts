@@ -5,15 +5,31 @@ import {
   AB_MATERIAL_CODE_SEQUENTIAL_PATTERN,
   abMaterialCodeOf,
   isAbMaterialCode,
+  normalizeFeeCode,
+  normalizeProcessCategory,
+  packageFamilyOf,
   packageKeyOf,
+  resolveBaseFee,
   sequentialAbMaterialCode,
+  splitTotalCost,
+  type ProcessCategoryOrUnknown,
+  type ProcessingFeeList,
+  type SplitTotalCostStatus,
 } from '@autobom/core'
-import { cellValueToPrimitive, normalizeHeader } from '@autobom/importers/shared'
+import {
+  cellValueToPrimitive,
+  MATERIAL_FEE_CODE_HEADERS,
+  MATERIAL_INSTALLATION_HEADERS,
+  MATERIAL_TOTAL_COST_HEADER,
+  normalizeHeader,
+  totalCostOrNull,
+} from '@autobom/importers/shared'
 import ExcelJS from 'exceljs'
 import type { Job } from 'bullmq'
 import { Client } from 'pg'
 
 import { getPayloadClient } from '@/lib/payload'
+import { loadProcessingFeeListForImport, registerSeenFeeCodes } from './materialFees'
 import { markImportCompleted, markImportFailed, markImportRunning, materializeStoredFile } from './shared'
 import type { AdminImportJobData } from './rules'
 
@@ -37,6 +53,24 @@ export type MaterialRecord = {
   manufacturerPN?: string
   defaultPackage?: string
   lifecycleStatus: 'active' | 'trial' | 'eol' | 'unknown'
+  // 加工费与成本（第 197 节 A 路）：读取时由三个列名原样保留的工作簿列算出，规则在 @autobom/core 的 processingFee/
+  //   installation：工作簿「安装方式(第二页)」一列的原文（不落物料表，只进归一化载荷）
+  //   processCategory：normalizeProcessCategory(安装方式原文)，六个类别之一或 'unknown'
+  //   packageFamily：packageFamilyOf(封装) 的族名（认不出时是空串）
+  //   processingFeeCode：工作簿「加工费用代码(第二页)」一列的原文与归一键
+  //   libraryTotalCost：工作簿「总成本」一列的原值（空格子或不是数字 → null）
+  installation?: string
+  processCategory?: ProcessCategoryOrUnknown
+  packageFamily?: string
+  processingFeeCode: { raw: string; key: string }
+  libraryTotalCost?: number | null
+  // 总成本拆分的结果（splitMaterialCosts 在读取之后填，见它的注释）
+  purchaseCost?: number | null
+  costBasis?: SplitTotalCostStatus
+  // 拆分依据的留痕（评审 P2-3）：用的是哪一版规则清单；拆分成功的行另记按哪条基线（规则 ID 与基线加工费）
+  costRuleVersion?: string | null
+  costSplitRuleId?: string | null
+  costSplitFee?: number | null
   parameters: {
     category?: string
     package?: string
@@ -142,6 +176,10 @@ export const readMaterialSource = async (file: string): Promise<{ records: Mater
       first(raw, ['封装描述(第二页)', '电阻封装标准化', '电容封装标准化', '分立式封装标准化', '电感封装标准化']) ??
       first(raw, ['封装', '客户封装', 'Package'])
     const tolerance = first(raw, ['电阻公差标准化', '电容公差标准化', '电感公差标准化'])
+    // 加工费与成本（第 197 节 A 路）：三个列名的候选清单用导入器包 shared 的同一份（存量回填的键也是它），
+    // 归一规则与总成本的读法用 @autobom/core 与 shared 的同一份，不在这里另写
+    const installation = first(raw, [...MATERIAL_INSTALLATION_HEADERS])
+    const processingFeeCodeRaw = first(raw, [...MATERIAL_FEE_CODE_HEADERS])
 
     const record: MaterialRecord = {
       materialCode: (abMaterialCodeOf(sourceMaterialCode) ?? ''),
@@ -152,6 +190,11 @@ export const readMaterialSource = async (file: string): Promise<{ records: Mater
       manufacturerPN: first(raw, ['制造商零件编号', '厂商PN列', '制造商PN', 'MPN']),
       defaultPackage: packageValue,
       lifecycleStatus: statusFromLifecycle(raw['生命周期阶段']),
+      installation,
+      processCategory: normalizeProcessCategory(installation),
+      packageFamily: packageFamilyOf(packageValue).family,
+      processingFeeCode: { raw: processingFeeCodeRaw ?? '', key: normalizeFeeCode(processingFeeCodeRaw) },
+      libraryTotalCost: totalCostOrNull(raw[MATERIAL_TOTAL_COST_HEADER]),
       parameters: {
         category,
         package: packageValue,
@@ -181,6 +224,35 @@ export const readMaterialSource = async (file: string): Promise<{ records: Mater
 }
 
 export const readMaterialRecords = async (file: string): Promise<MaterialRecord[]> => (await readMaterialSource(file)).records
+
+// 总成本拆分（第 197 节 A 路，纯函数便于单测）：物料库工作簿的「总成本」= 采购成本 + 加工费（维护人 2026-12-19 的读法），
+// 采购成本 = 总成本 − 基线加工费（不含上调），加工费本身落在规则库与报价那边（B 路），物料上只记拆出来的采购成本与口径。
+// 输入的规则清单由 materialFees.loadProcessingFeeListForImport 给出（现行发布的规则库）：
+//   - 取不到清单（还没有发布过规则库）时按没有规则拆：状态记 'no-rule'、采购成本先按总成本记，等有了规则再拆
+//     ——与 splitTotalCost(total, null) 的结果一致；
+//   - 取费输入是 { processCategory, packageKey: 封装原文, feeCodeKey: 加工费用代码键 }，加工费用代码最贴近本意、
+//     它拆得出的工序与封装优先（@autobom/core resolveBaseFee 的同一口径）。
+// 四种口径直接用核心包 splitTotalCost 的状态：split / no-rule / placeholder / none。逐条原地填 purchaseCost 与 costBasis，
+// 并留下拆分依据：costRuleVersion 记用的是哪一版规则清单（成本口径为 split / no-rule 的行才有——这两档真的用过清单；
+// none / placeholder 不记），拆分成功的行另记 costSplitRuleId 与 costSplitFee（按哪条基线、基线多少钱拆的），事后能复算。
+export const splitMaterialCosts = (records: MaterialRecord[], feeList: ProcessingFeeList | null): void => {
+  for (const record of records) {
+    const resolved = feeList
+      ? resolveBaseFee(feeList, {
+          processCategory: record.processCategory,
+          packageKey: record.defaultPackage,
+          feeCodeKey: record.processingFeeCode.key,
+        })
+      : null
+    const split = splitTotalCost(record.libraryTotalCost, resolved?.feeCNY ?? null)
+    record.purchaseCost = split.purchaseCost
+    record.costBasis = split.status
+    const consultedList = feeList !== null && (split.status === 'split' || split.status === 'no-rule')
+    record.costRuleVersion = consultedList ? feeList.version : null
+    record.costSplitRuleId = split.status === 'split' ? resolved?.ruleId ?? null : null
+    record.costSplitFee = split.status === 'split' ? resolved?.feeCNY ?? null : null
+  }
+}
 
 // 物料库导入的会话级咨询锁（整份导入按 material_code upsert，「查库有没有 → 写入」必须串行，两个导入同时跑会
 // 各自看到旧库、各写各的——顺序号的起点与唯一性核对都要对着最新的库做）。Worker 与命令行两个入口都走下面两个函数，
@@ -358,6 +430,9 @@ export const insertImportJobRow = async (client: Client, sourceHash: string) => 
 // 在调用方事务内批量 upsert 物料 + 重建参数；库序从 1 起（导入行序，决胜键）
 // legacy_code 写工作簿原文（原编号）；原文本身就是 AB 编号时写 null，coalesce 保住库里已有的原编号不被覆盖
 // （撞号行在 assignMaterialCodes 里已经剔除，走到这里的 on conflict 都是同一只物料的幂等更新）
+// 加工费与成本十列（第 197 节 A 路）随导入覆盖：process_category / package_family / processing_fee_code_raw /
+// processing_fee_code_key / library_total_cost / purchase_cost / cost_basis / cost_rule_version /
+// cost_split_rule_id / cost_split_fee——拆分状态与依据在 splitMaterialCosts 里算好
 export const upsertMaterialsWithParams = async (client: Client, records: MaterialRecord[], importJobId: string) => {
   const materialIds = new Map<string, string>()
   for (const group of chunk(records, 800)) {
@@ -377,14 +452,26 @@ export const upsertMaterialsWithParams = async (client: Client, records: Materia
         true,
         // 库序全局递增（跨批次不重置）：已完成数量 + 批内序号
         materialIds.size + index + 1,
+        record.processCategory ?? null,
+        record.packageFamily ?? '',
+        record.processingFeeCode.raw ?? '',
+        record.processingFeeCode.key ?? '',
+        record.libraryTotalCost ?? null,
+        record.purchaseCost ?? null,
+        record.costBasis ?? null,
+        record.costRuleVersion ?? null,
+        record.costSplitRuleId ?? null,
+        record.costSplitFee ?? null,
       )
-      return `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}, $${base + 7}, $${base + 8}::enum_materials_lifecycle_status, $${base + 9}, $${base + 10}, $${base + 11}, now(), now())`
+      return `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}, $${base + 7}, $${base + 8}::enum_materials_lifecycle_status, $${base + 9}, $${base + 10}, $${base + 11}, $${base + 12}::enum_materials_process_category, $${base + 13}, $${base + 14}, $${base + 15}, $${base + 16}, $${base + 17}, $${base + 18}::enum_materials_cost_basis, $${base + 19}, $${base + 20}, $${base + 21}, now(), now())`
     })
 
     const result = await client.query<{ id: string; material_code: string }>(
       `insert into materials (
         material_code, legacy_code, normalized_name, category, manufacturer, manufacturer_p_n, default_package,
-        lifecycle_status, source_import_job_id, is_active, library_order, created_at, updated_at
+        lifecycle_status, source_import_job_id, is_active, library_order,
+        process_category, package_family, processing_fee_code_raw, processing_fee_code_key, library_total_cost,
+        purchase_cost, cost_basis, cost_rule_version, cost_split_rule_id, cost_split_fee, created_at, updated_at
       )
       values ${placeholders.join(',')}
       on conflict (material_code) do update set
@@ -398,6 +485,16 @@ export const upsertMaterialsWithParams = async (client: Client, records: Materia
         source_import_job_id = excluded.source_import_job_id,
         is_active = excluded.is_active,
         library_order = excluded.library_order,
+        process_category = excluded.process_category,
+        package_family = excluded.package_family,
+        processing_fee_code_raw = excluded.processing_fee_code_raw,
+        processing_fee_code_key = excluded.processing_fee_code_key,
+        library_total_cost = excluded.library_total_cost,
+        purchase_cost = excluded.purchase_cost,
+        cost_basis = excluded.cost_basis,
+        cost_rule_version = excluded.cost_rule_version,
+        cost_split_rule_id = excluded.cost_split_rule_id,
+        cost_split_fee = excluded.cost_split_fee,
         updated_at = now()
       returning id, material_code`,
       values,
@@ -470,6 +567,10 @@ export const upsertMaterialsWithParams = async (client: Client, records: Materia
   return materialIds
 }
 
+// 这次导入见过的加工费用代码归一键（去重、去空）：交给 materialFees.registerSeenFeeCodes 登记（失败只记日志，不影响导入）
+export const seenFeeKeysOf = (records: MaterialRecord[]): string[] =>
+  [...new Set(records.map((record) => record.processingFeeCode.key).filter((key) => key !== ''))]
+
 // Worker 入口：对象存储取文件 → 直连 PG 批量写入（幂等 upsert）
 export const processMaterialImport = async (job: Job<AdminImportJobData>) => {
   const payload = await getPayloadClient()
@@ -485,7 +586,14 @@ export const processMaterialImport = async (job: Job<AdminImportJobData>) => {
       const client = new Client({ connectionString: process.env.DATABASE_URL })
       await client.connect()
       let committed = 0
+      let writable: MaterialRecord[] = []
       try {
+        // 总成本拆分在读取之后、写库之前做；规则清单与登记见过的代码走 materialFees（两路的接缝，
+        // client 是这里直连 PG 的同一个连接）。清单取不到、或取清单时查询抛错，都在接缝里兜成 null
+        // （记一条日志），导入照常按 no-rule 拆，见 splitMaterialCosts 的注释
+        const feeList = await loadProcessingFeeListForImport(client)
+        splitMaterialCosts(records, feeList)
+
         // 会话级咨询锁：两个导入同时写物料表时，后到的等先到的写完再查「已有没有」，
         // 否则两边都按旧库分配顺序号、核对唯一性，各写各的（命令行入口与这里同一把锁）
         await lockMaterialImport(client)
@@ -493,7 +601,7 @@ export const processMaterialImport = async (job: Job<AdminImportJobData>) => {
           await client.query('begin')
           await client.query('delete from staging_material_records where import_job_id = $1', [importJobId])
           // 顺序号分配与唯一性核对在事务内、staging 写入之前：撞号的行带着原因进暂存，不参与 upsert
-          const writable = await assignMaterialCodes(client, records, staging)
+          writable = await assignMaterialCodes(client, records, staging)
           await insertMaterialStagingRows(client, staging, importJobId, storedFileId)
           const materialIds = await upsertMaterialsWithParams(client, writable, importJobId)
           committed = materialIds.size
@@ -505,20 +613,26 @@ export const processMaterialImport = async (job: Job<AdminImportJobData>) => {
         } finally {
           await unlockMaterialImport(client)
         }
+
+        // 导入提交之后登记见过的加工费用代码（规则库那边攒「工作簿里出现过、规则里还没有的代码」）：
+        // 幂等，失败只在接缝里记日志，不影响导入结果
+        await registerSeenFeeCodes(client, seenFeeKeysOf(writable))
+
+        const finalStats = {
+          committed,
+          total: staging.length,
+          invalid: staging.filter((record) => record.validationStatus === 'invalid').length,
+          skipped: staging.filter((record) => record.validationStatus === 'skipped').length,
+          sha256,
+          mode: 'pg-fast-upsert',
+          // 拆分依据留痕（评审 P2-3）：这次导入用的是哪一版规则清单（null = 还没有发布过规则库，按 no-rule 拆）
+          feeListVersion: feeList?.version ?? null,
+        }
+        await markImportCompleted(importJobId, finalStats)
+        return finalStats
       } finally {
         await client.end()
       }
-
-      const finalStats = {
-        committed,
-        total: staging.length,
-        invalid: staging.filter((record) => record.validationStatus === 'invalid').length,
-        skipped: staging.filter((record) => record.validationStatus === 'skipped').length,
-        sha256,
-        mode: 'pg-fast-upsert',
-      }
-      await markImportCompleted(importJobId, finalStats)
-      return finalStats
     } finally {
       await materialized.cleanup()
     }

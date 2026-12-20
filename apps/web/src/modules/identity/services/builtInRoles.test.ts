@@ -44,12 +44,14 @@ describe('内置角色', () => {
       'materials.read',
       'prices.read',
       'quotes.read',
+      // 加工费规则库（清单第 197 节）：审计员只读
+      'fees.read',
     ])
     expect(auditor.dataScope).toBe('all')
   })
 
   it('成本与报价的权限默认不给普通用户：成本与毛利是敏感数据', () => {
-    const quotationPoints: Permission[] = ['prices.read', 'prices.manage', 'quotes.read', 'quotes.create', 'quotes.issue']
+    const quotationPoints: Permission[] = ['prices.read', 'prices.manage', 'quotes.read', 'quotes.create', 'quotes.issue', 'fees.read', 'fees.manage']
     expect(roleWith('user').permissions.filter((permission) => quotationPoints.includes(permission))).toEqual([])
     expect(roleWith('auditor').permissions).toEqual(expect.arrayContaining(['prices.read', 'quotes.read']))
     expect(roleWith('auditor').permissions).not.toContain('quotes.create')

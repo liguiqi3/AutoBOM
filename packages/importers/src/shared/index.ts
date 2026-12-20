@@ -1,6 +1,7 @@
 export * from './excel'
 export * from './hashing'
 export * from './importSpec'
+export * from './materialColumns'
 export * from './normalizers'
 export * from './paramTypes'
 export * from './types'

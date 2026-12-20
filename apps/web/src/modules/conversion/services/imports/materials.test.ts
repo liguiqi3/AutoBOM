@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'fs/promises'
 import os from 'os'
 import path from 'path'
 
-import { abMaterialCodeOf, sequentialAbMaterialCode } from '@autobom/core'
+import { abMaterialCodeOf, generateBaselineFeeList, sequentialAbMaterialCode } from '@autobom/core'
 import ExcelJS from 'exceljs'
 import type { Client } from 'pg'
 import { describe, expect, it, vi } from 'vitest'
@@ -15,6 +15,7 @@ import {
   MATERIAL_IMPORT_LOCK,
   MATERIAL_IMPORT_LOCK_CLASS_ID,
   readMaterialSource,
+  splitMaterialCosts,
   unlockMaterialImport,
   upsertMaterialsWithParams,
 } from './materials'
@@ -39,10 +40,49 @@ describe('快速物料导入暂存', () => {
       // 带字母的原编号规则换不出 AB 编号：materialCode 留空（事务内分配顺序号），原文留在 legacyCode
       expect(records[0].materialCode).toBe('')
       expect(records[0].legacyCode).toBe('M-001')
+      // 工作簿里没有加工费与成本三列：安装方式认不出、封装族空、代码原文与键都空、总成本空
+      expect(records[0].installation).toBeUndefined()
+      expect(records[0].processCategory).toBe('unknown')
+      expect(records[0].packageFamily).toBe('')
+      expect(records[0].processingFeeCode).toEqual({ raw: '', key: '' })
+      expect(records[0].libraryTotalCost).toBeNull()
       expect(staging.map((row) => row.validationStatus)).toEqual(['valid', 'skipped', 'invalid', 'invalid'])
       expect(staging[0].rawPayload).toMatchObject({ 物料编号: 'M-001', 制造商零件编号: 'PN-A' })
       expect(staging[0].normalizedPayload).toMatchObject({ legacyCode: 'M-001', normalizedName: '贴片电阻' })
       expect(staging[2].validationErrors[0].message).toContain('物料名称为空')
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('多读三列：安装方式归一成工序类别、封装归成族、加工费用代码留原文与键、总成本留原值', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'autobom-material-fees-'))
+    const file = path.join(dir, 'materials.xlsx')
+    try {
+      const workbook = new ExcelJS.Workbook()
+      const sheet = workbook.addWorksheet('物料库')
+      sheet.addRow(['物料编号', '物料名称(第二页)', '封装描述(第二页)', '安装方式(第二页)', '加工费用代码(第二页)', '总成本'])
+      sheet.addRow(['M-101', '贴片电阻', '0603_06', ' 贴片 ', ' smt_0603 ', 0.35])
+      sheet.addRow(['M-102', '机插二极管', 'SOT-23', '机插', 'SMT0603', '12.5'])
+      sheet.addRow(['M-103', '铆钉件', '', '铆钉', '-', '0.35元'])
+      sheet.addRow(['M-104', '没有这几列的', '', '', '', ''])
+      sheet.addRow(['M-105', '千分位文本', '', '', '', '1,234.56'])
+      await workbook.xlsx.writeFile(file)
+
+      const { records } = await readMaterialSource(file)
+      expect(records.map((record) => record.processCategory)).toEqual(['smt', 'mi', 'rivet', 'unknown', 'unknown'])
+      // 封装族与键的归一都在核心包：0603_06 吞掉厚度码是尺寸码 0603；SOT-23 是字母族 SOT；没有封装是空串
+      expect(records.map((record) => record.packageFamily)).toEqual(['0603', 'SOT', '', '', ''])
+      // 代码原文去首尾空白后原样保留，键统一大写与分隔符；全是分隔符的格子归一后是空串
+      expect(records.map((record) => record.processingFeeCode)).toEqual([
+        { raw: 'smt_0603', key: 'SMT-0603' },
+        { raw: 'SMT0603', key: 'SMT0603' },
+        { raw: '-', key: '' },
+        { raw: '', key: '' },
+        { raw: '', key: '' },
+      ])
+      // 总成本是数字或数字文字时留原值（千分位逗号的文本格去掉逗号收下），带字的写法与空格子是 null
+      expect(records.map((record) => record.libraryTotalCost)).toEqual([0.35, 12.5, null, null, 1234.56])
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
@@ -90,6 +130,15 @@ describe('快速物料导入暂存', () => {
       legacyCode: materialCode,
       normalizedName: `${materialCode} 的名称`,
       lifecycleStatus: 'active' as const,
+      processCategory: 'smt' as const,
+      packageFamily: '0603',
+      processingFeeCode: { raw: 'SMT-0603', key: 'SMT-0603' },
+      libraryTotalCost: 0.45,
+      purchaseCost: 0.35,
+      costBasis: 'split' as const,
+      costRuleVersion: 'generated-1',
+      costSplitRuleId: 'smt-0603',
+      costSplitFee: 0.1,
       parameters: { category: '稳压二极管', package: pack, voltage: '5.6000VDC', extraParameters: {} },
     })
     const records = [record('M-001', 'SOD-323'), record('M-002', ' sod323 '), record('M-003'), record('M-004', '0603_06')]
@@ -116,7 +165,82 @@ describe('快速物料导入暂存', () => {
     const materialsInsert = calls.find((call) => /insert into materials/i.test(call.sql))
     expect(materialsInsert?.sql).toContain('material_code, legacy_code')
     expect(materialsInsert?.sql).toContain('legacy_code = coalesce(excluded.legacy_code, materials.legacy_code)')
+    // 加工费与成本十列随导入写进物料表（第 197 节 A 路）：冲突时 excluded 的值覆盖，与现有列同一写法
+    expect(materialsInsert?.sql).toContain('process_category, package_family, processing_fee_code_raw, processing_fee_code_key, library_total_cost')
+    expect(materialsInsert?.sql).toContain('purchase_cost, cost_basis, cost_rule_version, cost_split_rule_id, cost_split_fee, created_at, updated_at')
+    expect(materialsInsert?.sql).toContain('process_category = excluded.process_category')
+    expect(materialsInsert?.sql).toContain('processing_fee_code_key = excluded.processing_fee_code_key')
+    expect(materialsInsert?.sql).toContain('cost_basis = excluded.cost_basis')
+    expect(materialsInsert?.sql).toContain('cost_rule_version = excluded.cost_rule_version')
+    expect(materialsInsert?.sql).toContain('cost_split_fee = excluded.cost_split_fee')
+    // 每条物料 21 个值：第 12 个起依次是工序类别、封装族、代码原文、代码键、总成本、采购成本、拆分口径、清单版本、基线规则、基线加工费
+    expect(materialsInsert?.values).toHaveLength(4 * 21)
+    expect(materialsInsert?.values.filter((_, index) => index % 21 === 11)).toEqual(['smt', 'smt', 'smt', 'smt'])
+    expect(materialsInsert?.values.filter((_, index) => index % 21 === 12)).toEqual(['0603', '0603', '0603', '0603'])
+    expect(materialsInsert?.values.filter((_, index) => index % 21 === 15)).toEqual([0.45, 0.45, 0.45, 0.45])
+    expect(materialsInsert?.values.filter((_, index) => index % 21 === 16)).toEqual([0.35, 0.35, 0.35, 0.35])
+    expect(materialsInsert?.values.filter((_, index) => index % 21 === 17)).toEqual(['split', 'split', 'split', 'split'])
+    // 拆分依据的留痕（评审 P2-3）：清单版本、按哪条基线拆的与基线加工费随行写入
+    expect(materialsInsert?.values.filter((_, index) => index % 21 === 18)).toEqual(['generated-1', 'generated-1', 'generated-1', 'generated-1'])
+    expect(materialsInsert?.values.filter((_, index) => index % 21 === 19)).toEqual(['smt-0603', 'smt-0603', 'smt-0603', 'smt-0603'])
+    expect(materialsInsert?.values.filter((_, index) => index % 21 === 20)).toEqual([0.1, 0.1, 0.1, 0.1])
   })
+
+  it('总成本拆分：四种口径按核心包 resolveBaseFee + splitTotalCost，取不到清单按 no-rule', () => {
+    const record = (over: Partial<MaterialRecord> = {}): MaterialRecord => ({
+      materialCode: 'M-001',
+      legacyCode: 'M-001',
+      normalizedName: '贴片电阻',
+      lifecycleStatus: 'active',
+      processCategory: 'unknown',
+      packageFamily: '',
+      processingFeeCode: { raw: '', key: '' },
+      libraryTotalCost: null,
+      parameters: { extraParameters: {} },
+      ...over,
+    })
+    // 规则清单用核心包生成的基线（不依赖应用里的另一份规则）
+    const feeList = generateBaselineFeeList()
+
+    const records = [
+      // 没有总成本：none，两项都空
+      record({ libraryTotalCost: null }),
+      // 占位大数：placeholder，两项都空
+      record({ libraryTotalCost: 1_000_000 }),
+      // 有总成本、规则对得上（费用代码 SMT-0603 → 贴片 + 尺寸码 0603 的基线 0.1）：split，采购成本 = 0.5 − 0.1
+      record({ libraryTotalCost: 0.5, defaultPackage: '0603', processingFeeCode: { raw: 'SMT-0603', key: 'SMT-0603' } }),
+      // 有总成本、规则对不上（工序认不出、封装也没有尺寸码，代码是空的）：no-rule，采购成本先按总成本记
+      record({ libraryTotalCost: 2 }),
+    ]
+    splitMaterialCosts(records, feeList)
+    expect(records.map((row) => row.costBasis)).toEqual(['none', 'placeholder', 'split', 'no-rule'])
+    expect(records.map((row) => row.purchaseCost)).toEqual([null, null, 0.4, 2])
+    // 拆分依据留痕：split 记清单版本与按哪条基线拆的（规则 ID 与基线加工费）；no-rule 也记清单版本
+    // （对不上规则同样用过清单，换版后要重拆）；none / placeholder 没有真的用规则，不记
+    expect(records[2].costRuleVersion).toBe(feeList.version)
+    expect(typeof records[2].costSplitRuleId).toBe('string')
+    expect(records[2].costSplitFee).toBe(0.1)
+    expect(records[3].costRuleVersion).toBe(feeList.version)
+    expect(records[3].costSplitRuleId).toBeNull()
+    expect(records[3].costSplitFee).toBeNull()
+    expect(records[0].costRuleVersion).toBeNull()
+    expect(records[1].costRuleVersion).toBeNull()
+
+    // 取不到规则清单（还没有发布过规则库）：与 splitTotalCost(total, null) 一致——有总成本的记 no-rule，
+    // 清单版本没有可记的，留空
+    const withoutList = [record({ libraryTotalCost: 0.5 }), record({ libraryTotalCost: null })]
+    splitMaterialCosts(withoutList, null)
+    expect(withoutList.map((row) => row.costBasis)).toEqual(['no-rule', 'none'])
+    expect(withoutList.map((row) => row.purchaseCost)).toEqual([0.5, null])
+    expect(withoutList.map((row) => row.costRuleVersion)).toEqual([null, null])
+
+    // 加工费用代码里的工序与封装优先于散传的字段：安装方式没填（unknown）也能按代码拆出贴片 0603
+    const byCode = [record({ libraryTotalCost: 0.5, processingFeeCode: { raw: 'smt_0603', key: 'SMT-0603' } })]
+    splitMaterialCosts(byCode, feeList)
+    expect(byCode[0].costBasis).toBe('split')
+    expect(byCode[0].purchaseCost).toBe(0.4)
+  })
+
 })
 
 describe('assignMaterialCodes：顺序号分配与撞号核对', () => {
@@ -125,6 +249,7 @@ describe('assignMaterialCodes：顺序号分配与撞号核对', () => {
     legacyCode,
     normalizedName,
     lifecycleStatus: 'active',
+    processingFeeCode: { raw: '', key: '' },
     parameters: { extraParameters: {} },
   })
   const stagingRow = (record: MaterialRecord, rowNo: number): MaterialStagingRecord => ({
@@ -137,7 +262,8 @@ describe('assignMaterialCodes：顺序号分配与撞号核对', () => {
   })
   // 替身连接的 query 对每次调用都返回同一组行：认领查询按 legacy_code 取行、顺序号起点查询按 max_code 取行，
   // 两个查询各读各的字段，互不干扰。替身的形状与真实连接一致（query 是连接上的一个方法）
-  const clientWith = (rows: Array<Record<string, unknown>>) => ({ query: vi.fn(async (_sql: string, _params?: unknown[]) => ({ rows })) })
+  // 替身的形状与真实连接一致（query 是连接上的一个方法，收语句与参数）；替身要按参数位置断言，签名不能是零参
+  const clientWith = (rows: Array<Record<string, unknown>>) => ({ query: vi.fn(async (_text?: string, _values?: unknown[]) => ({ rows })) })
 
   it('规则换不出编号的行按库里最大 AB9 的下一个分配顺序号', async () => {
     const records = [record('AB10100001712', '10100001712'), record('', 'M-001')]
@@ -255,7 +381,7 @@ describe('assignMaterialCodes：顺序号分配与撞号核对', () => {
 
 describe('物料库导入的会话级咨询锁', () => {
   it('按「类号 + 键的哈希」取与放；Worker 与命令行两个入口都走这两个函数，不自己写锁语句', async () => {
-    const client = { query: vi.fn(async (_sql: string, _params?: unknown[]) => ({ rows: [] })) }
+    const client = { query: vi.fn(async (_text?: string, _values?: unknown[]) => ({ rows: [] })) }
     await lockMaterialImport(client as unknown as Pick<Client, 'query'>)
     await unlockMaterialImport(client as unknown as Pick<Client, 'query'>)
     expect(client.query.mock.calls.map((call) => [call[0], call[1]])).toEqual([

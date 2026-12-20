@@ -44,8 +44,13 @@ const englishTables = (): { english: Map<string, string>; patternEnglish: Map<st
 // 「回给调用方的原因」怎么认（与 handleRouteError 的三类一致，见 lib/utils/http.ts；说明见下面那一组用例）
 const THROWERS = new Set(['jsonError', 'APIError', 'PublicError'])
 // 抛出去的原因会回给调用方、但不是上面三种写法的小函数：lib/messaging/imWebhook.ts 的 fail 抛 ProviderDeliveryError，
-// 经「测试推送」接口（api/notifications/test-im）带着 code 回给管理员
-const NAMED_THROWERS: Record<string, string[]> = { 'src/lib/messaging/imWebhook.ts': ['fail'] }
+// 经「测试推送」接口（api/notifications/test-im）带着 code 回给管理员；
+// processingFee 模块的 ProcessingFeeError 的 4xx 原因经加工费页面的 Server Actions 回给操作人
+// （actions.ts 的 failureOf 按语言取词），按文件点名
+const NAMED_THROWERS: Record<string, string[]> = {
+  'src/lib/messaging/imWebhook.ts': ['fail'],
+  'src/modules/processingFee/services/library.ts': ['ProcessingFeeError'],
+}
 // 失败响应只从这里出去：jsonError 与 internalErrorResponse 自己拼响应是应当的，别的文件不行
 const UNIFIED_EXIT = 'src/lib/utils/http.ts'
 const SKIPPED_SOURCES = /\.test\.tsx?$|payload-types\.ts$|dictionaries\.ts$|helpContent\.ts$|userGuide[A-Z][a-z]\.ts$|apiMessages(Four)?\.ts$|labelTranslations\.ts$/
@@ -652,7 +657,7 @@ describe('接口报错本地化', () => {
           if (!/\.(ts|tsx)$/.test(entry.name) || SKIPPED_SOURCES.test(entry.name)) continue
           const source = readFileSync(full, 'utf8')
           // 没有这几个名字就不进 TypeScript 语法树解析，避免在覆盖率插桩 + 并行负载下超过默认超时
-          if (!/\b(?:jsonError|APIError|PublicError)\s*\(|\b(?:Next)?Response\.json\s*\(|\bfail\s*\(/.test(source)) continue
+          if (!/\b(?:jsonError|APIError|PublicError)\s*\(|\b(?:Next)?Response\.json\s*\(|\bfail\s*\(|\bProcessingFeeError\s*\(/.test(source)) continue
           const rel = path.relative(process.cwd(), full).split(path.sep).join('/')
           sites.push(...collect(ts.createSourceFile(full, source, ts.ScriptTarget.Latest, true), rel))
         }

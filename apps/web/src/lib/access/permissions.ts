@@ -114,6 +114,18 @@ export const permissionCatalog = {
     '发布报价单，以及之后的接受、拒绝与作废',
     'Issue quotations, and later accept, reject or cancel them',
   ),
+  'fees.read': entry(
+    '加工费：查看',
+    'Processing fees: view',
+    '查看加工费规则库的版本、基线与检查项，以及加工费代码的映射',
+    'View processing fee versions, their base fees and checks, and the fee code mappings',
+  ),
+  'fees.manage': entry(
+    '加工费：维护',
+    'Processing fees: edit',
+    '从现行版本复制草稿、整份替换草稿内容、统一上调、发布版本，登记加工费代码并设置映射',
+    'Copy the active version into a draft, replace draft content, apply a uniform uplift, publish versions, register fee codes and set mappings',
+  ),
 } satisfies Record<string, PermissionEntry>
 
 export type Permission = keyof typeof permissionCatalog
@@ -135,6 +147,7 @@ const GROUP_OF_DOMAIN: Record<string, string> = {
   materials: 'master',
   prices: 'quotation',
   quotes: 'quotation',
+  fees: 'quotation',
   files: 'platform',
   audit: 'platform',
   data: 'platform',

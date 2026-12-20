@@ -32,10 +32,24 @@ export type RevisionItem = {
   unitPrice: number | null
   costExtended: number | null
   extendedPrice: number | null
+  // 加工费与可制造性调整的行金额（清单第 197 节）：加上这几列之前的快照里没有（undefined），对比时按「没有」处理
+  processingFeeExtended?: number | null
+  dfmExtended?: number | null
   flags: string[]
 }
 
-export type RevisionTotals = { materialCost: number; subtotal: number; taxAmount: number; total: number; itemCount: number; noPriceCount: number; unmatchedCount: number }
+export type RevisionTotals = {
+  materialCost: number
+  subtotal: number
+  taxAmount: number
+  total: number
+  itemCount: number
+  noPriceCount: number
+  unmatchedCount: number
+  // 加工费与可制造性调整的合计（清单第 197 节）：加上之前的快照里没有，按 0 计
+  processingFeeTotal?: number
+  dfmAdjustmentTotal?: number
+}
 
 // 一份计价快照里对比用得到的部分
 export type RevisionSnapshot = {
@@ -53,7 +67,7 @@ export type RevisionSnapshot = {
 export type RevisionHead = Omit<RevisionSnapshot, 'items'>
 
 // 一行里哪些方面变了。从缺价变成有价（或反过来）只记 status：单价、成本、金额与价格来源跟着从无到有，不算「价格变了」「来源变了」
-export type RevisionChange = 'material' | 'qty' | 'status' | 'source' | 'cost' | 'price' | 'amount' | 'subBom'
+export type RevisionChange = 'material' | 'qty' | 'status' | 'source' | 'cost' | 'price' | 'amount' | 'fee' | 'subBom'
 export type RevisionRowKind = 'added' | 'removed' | 'changed' | 'unchanged'
 
 export type QuotationDiffRow = {
@@ -68,6 +82,8 @@ export type QuotationDiffRow = {
   // 新版减旧版，按分计；没有金额的那一边按 0 计（新增的行是新版的全额，移除的行是旧版全额的负数）。两版币种不同时是空值
   amountDelta: number | null
   costDelta: number | null
+  // 加工费的差（行金额，按分计，同一套口径）
+  feeDelta: number | null
 }
 
 export type StatusMove = { from: string; to: string; count: number }
@@ -87,6 +103,8 @@ export type QuotationDiffSummary = {
   // 两版都有单价、单价不一样的行数；两版都有成本、成本不一样的行数
   priceChanged: number
   costChanged: number
+  // 两版都有加工费、加工费不一样的行数（清单第 197 节）
+  feeChanged: number
   // 计价结果从一种变成另一种的行数，多的在前
   statusMoves: StatusMove[]
   // 原先缺价或未匹配、现在有价的行数；原先有价、现在缺价或未匹配的行数
@@ -96,6 +114,9 @@ export type QuotationDiffSummary = {
   subtotal: AmountChange
   taxAmount: AmountChange
   total: AmountChange
+  // 加工费与可制造性调整的合计变化（清单第 197 节）
+  processingFee: AmountChange
+  dfmAdjustment: AmountChange
   // 逐行金额的差加起来（按分），与小计的差相等时 balanced 为 true；两版币种不同时都是空值与 false
   rowSum: number | null
   balanced: boolean
@@ -133,6 +154,9 @@ const changesOf = (before: RevisionItem, after: RevisionItem): RevisionChange[] 
   if (before.unitCost !== null && after.unitCost !== null && !nearlyEqual(before.unitCost, after.unitCost)) changes.push('cost')
   if (before.unitPrice !== null && after.unitPrice !== null && !nearlyEqual(before.unitPrice, after.unitPrice)) changes.push('price')
   if (before.extendedPrice !== null && after.extendedPrice !== null && !nearlyEqual(before.extendedPrice, after.extendedPrice)) changes.push('amount')
+  // 加工费变了（清单第 197 节）：规则版本换发布、人工映射改过，重新计价后行上的加工费金额不一样。
+  // 从没有加工费到有（或反过来）不算——那跟着 status 走（从缺价到有价的那几列本来就从无到有）；undefined（旧快照）按「没有」算
+  if (before.processingFeeExtended != null && after.processingFeeExtended != null && !nearlyEqual(before.processingFeeExtended, after.processingFeeExtended)) changes.push('fee')
   if (before.subBom !== after.subBom) changes.push('subBom')
   return changes
 }
@@ -179,6 +203,7 @@ export const diffQuotationRevisions = (before: RevisionSnapshot, after: Revision
     after: next,
     amountDelta: deltaOf(old?.extendedPrice ?? null, next?.extendedPrice ?? null),
     costDelta: deltaOf(old?.costExtended ?? null, next?.costExtended ?? null),
+    feeDelta: deltaOf(old?.processingFeeExtended ?? null, next?.processingFeeExtended ?? null),
   })
 
   const rows: QuotationDiffRow[] = []
@@ -211,6 +236,7 @@ export const diffQuotationRevisions = (before: RevisionSnapshot, after: Revision
     subBomChanged: 0,
     priceChanged: 0,
     costChanged: 0,
+    feeChanged: 0,
     statusMoves: [],
     priced: 0,
     unpriced: 0,
@@ -218,6 +244,8 @@ export const diffQuotationRevisions = (before: RevisionSnapshot, after: Revision
     subtotal: amountChange(before.totals.subtotal, after.totals.subtotal),
     taxAmount: amountChange(before.totals.taxAmount, after.totals.taxAmount),
     total: amountChange(before.totals.total, after.totals.total),
+    processingFee: amountChange(before.totals.processingFeeTotal ?? 0, after.totals.processingFeeTotal ?? 0),
+    dfmAdjustment: amountChange(before.totals.dfmAdjustmentTotal ?? 0, after.totals.dfmAdjustmentTotal ?? 0),
     rowSum: null,
     balanced: false,
   }
@@ -232,6 +260,7 @@ export const diffQuotationRevisions = (before: RevisionSnapshot, after: Revision
       else if (change === 'subBom') summary.subBomChanged += 1
       else if (change === 'price') summary.priceChanged += 1
       else if (change === 'cost') summary.costChanged += 1
+      else if (change === 'fee') summary.feeChanged += 1
     }
     if (!row.changes.includes('status')) continue
     const from = row.before!.pricingStatus

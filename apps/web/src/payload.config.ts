@@ -25,6 +25,7 @@ import * as matching from '@/modules/matching'
 import * as materials from '@/modules/materials'
 import * as notify from '@/modules/notify'
 import * as platform from '@/modules/platform'
+import * as processingFee from '@/modules/processingFee'
 import * as quotation from '@/modules/quotation'
 import * as review from '@/modules/review'
 import * as rules from '@/modules/rules'
@@ -135,6 +136,9 @@ export default buildConfig({
     quotation.Quotations,
     // 计价记录（清单第 163 节）：报价单每算一次留一份快照，只追加；重新计价之后逐行对比两次计价
     quotation.QuotationRevisions,
+    // 加工费规则库（清单第 197 节）：版本化的规则与「加工费用代码」的映射都在工作台的 /processing-fees 维护，后台里只读
+    processingFee.ProcessingFeeLists,
+    processingFee.ProcessingFeeCodeMaps,
     // 组织
     identity.Users,
     identity.Roles,

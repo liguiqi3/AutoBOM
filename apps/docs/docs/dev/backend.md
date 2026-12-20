@@ -1,6 +1,6 @@
 ---
 title: 后端架构
-description: 后端的总体形态与一次请求的路径、12 个业务模块与依赖规则、平台层 lib 的分工、三层接口、错误契约、认证与权限、Worker 与队列、事务与锁、审计与存储、配置启动与已知限制
+description: 后端的总体形态与一次请求的路径、13 个业务模块与依赖规则、平台层 lib 的分工、三层接口、错误契约、认证与权限、Worker 与队列、事务与锁、审计与存储、配置启动与已知限制
 sidebar_position: 1.6
 ---
 
@@ -44,7 +44,7 @@ flowchart TB
 
 业务代码按域组织在 `apps/web/src/modules/<域>/`，每个模块三件套：
 
-- `collections/`：Payload 集合配置（字段、访问控制、钩子）。全仓库共 62 个业务集合加 1 个全局配置 `system-settings`，全部定义在各模块里（其中 5 个 `staging-*` 暂存集合由 `StagingRecords.ts` 的工厂函数生成），`src/payload.config.ts` 只做汇总。
+- `collections/`：Payload 集合配置（字段、访问控制、钩子）。全仓库共 64 个业务集合加 1 个全局配置 `system-settings`，全部定义在各模块里（其中 5 个 `staging-*` 暂存集合由 `StagingRecords.ts` 的工厂函数生成），`src/payload.config.ts` 只做汇总。
 - `services/`：领域逻辑。路由与 Worker 只做编排，业务规则都在这里。
 - `index.ts`：对外的唯一入口（服务端用，带着集合配置）；有浏览器也要用的类型与纯函数的模块另有 `client.ts`（12 个模块里有 8 个）。客户端组件引用 `index.ts` 会把 Payload 拉进浏览器包，所以守护强制客户端只能引 `client.ts`。
 
@@ -57,7 +57,7 @@ flowchart TB
 - 模块入口之间不得成环；守护还会按七种顺序把各模块入口与配置真的求值一遍。
 - **`platform` 与 `notify` 是叶子模块**，不引用任何业务模块：audit、媒体、站内通知被所有模块引用，通知的内容由调用方给，它们一旦反向引用很快成环。
 
-12 个模块的总览：
+13 个模块的总览：
 
 | 模块 | 职责 | 集合 | 主要服务 | 对应页面与接口 | 被谁依赖 |
 | --- | --- | --- | --- | --- | --- |
@@ -70,11 +70,12 @@ flowchart TB
 | `materials` | 物料库、参数、别名与数据治理、变更申请 | `materials`、`material-categories`、`manufacturers`、`material-parameters`、`material-aliases`、`material-change-requests` | `detail`、`governance`、`changeRequests` | `/materials`、`/materials/governance`；`api/materials`（7 个） | 页面与路由（变更申请经 notify 发通知） |
 | `notify` | 站内通知与邮件出口（叶子模块） | `notifications` | `notifications`（`notifyRecipients`）、`describe`、`recipientLocale` | `/notifications`、页头铃铛；`api/notifications`（5 个） | review、materials、integrations、Worker |
 | `platform` | 平台设施（叶子模块）：审计、API 密钥与用量、任务外箱、Webhook、数据维护、媒体、系统设置 | `audit-logs`、`api-keys`、`api-usage-daily`、`job-outbox`、`maintenance-runs`、`webhooks`、`webhook-deliveries`、`scheduled-reports`、`media`；全局 `system-settings` | `audit/*`、`apiKeys`、`apiUsage`、`apiUsageAlerts`、`webhooks`、`storageMaintenance`、`dataRetention` | 后台 `/admin/ops`、`/admin/integrations`、`/admin/maintenance` 与审计日志页；`api/admin`（17 个）、`api/reports` | 几乎所有业务模块与 Worker |
-| `quotation` | 价格表、汇率、报价单、计价记录与批量报价；多级 BOM 按层级滚动成本 | `price-lists`、`price-items`、`exchange-rates`、`quotation-profiles`、`quotations`、`quotation-revisions`、`quotation-runs` | `pricing`、`source`、`quotations`、`build`、`revisions`、`compare`、`versionDiff`、`batch`、`exportExcel`、`exportPdf`、`exportDiff`、`priceImport`、`query` | `/quotations`；`api/quotations`（9 个）、`api/quotation-runs` | conversion（价格数据导入） |
+| `quotation` | 价格表、汇率、报价单、计价记录与批量报价；多级 BOM 按层级滚动成本；加工费与可制造性评审跟着计价走（经 processingFee 取现行库与映射） | `price-lists`、`price-items`、`exchange-rates`、`quotation-profiles`、`quotations`、`quotation-revisions`、`quotation-runs` | `pricing`、`source`、`quotations`、`build`、`revisions`、`compare`、`versionDiff`、`batch`、`exportExcel`、`exportPdf`、`exportDiff`、`priceImport`、`query`、`fees` | `/quotations`；`api/quotations`（9 个）、`api/quotation-runs` | conversion（价格数据导入） |
+| `processingFee` | 加工费规则库：版本（草稿 / 现行 / 归档，发布后不可改）、可制造性检查项、加工费用代码的登记与人工映射、按 BOM 的 DFM 评审、seed:demo 的生成库 | `processing-fee-lists`、`processing-fee-code-maps` | `feeModel`（纯函数）、`library`（连库服务）、`sqlClient`（命令行导入与物料侧的 SQL 接缝） | `/processing-fees` | quotation（取现行库与映射）、页面与路由 |
 | `review` | 复核队列、行结论、四眼审批、行评论、沿用 | `bom-row-reviews`、`bom-row-comments` | `decisions`、`queue`、`approval`、`carryOver`、`reminders`、`lock`、`workbenchQuery` | `/review`、`/review/[bomId]`；`api/review`、`api/bom-rows`、`api/bom-row-comments` | conversion（沿用、重试、回滚）、Worker |
 | `rules` | 规则版本、分类/封装规则、正则算子、客户真值表、个人规则、发布前仿真的留档与发布门槛 | `rule-versions`、`classification-rules`、`package-rules`、`regex-patterns`、`user-regex-rules`、`truth-records`、`rule-simulations`、`rule-simulation-rows` | `versions/*`、`regex/*`（安全与性能限制）、`truth/*`、`simulations/*`（发起、执行、规则指纹、门槛判定）、`effectiveness`、`ruleLock` | 后台规则分组页面（规则版本、仿真记录、仿真逐行差异）、工作台 `/my-rules`；`api/rule-versions`、`api/rule-simulations`、`api/rules`、`api/user-regex-rules` | conversion（回滚删草稿）、matching（基准） |
 
-模块之间的引用方向（都经对方入口；2026-12-09 按 `src/modules` 里实际的 import 统计）：`integrations → bom、conversion、matching、notify、platform`；`conversion → bom、identity、matching、platform、quotation、review、rules`；`rules → matching、platform`；`bom → matching、platform`；`materials → notify、platform`；`review → notify、platform`；`customers`、`identity`、`matching`、`quotation` 只引 `platform`。没有被别的模块引用的是 `customers`、`integrations`、`materials`——它们只被页面、路由与 Worker 使用。
+模块之间的引用方向（都经对方入口；2026-12-09 按 `src/modules` 里实际的 import 统计，2026-12-19 随加工费模块更新）：`integrations → bom、conversion、matching、notify、platform`；`conversion → bom、identity、matching、platform、quotation、review、rules`；`rules → matching、platform`；`bom → matching、platform`；`materials → notify、platform`；`review → notify、platform`；`quotation → platform、processingFee`（计价取现行规则库与人工映射）；`customers`、`identity`、`matching`、`processingFee` 只引 `platform`。没有被别的模块引用的是 `customers`、`integrations`、`materials`——它们只被页面、路由与 Worker 使用。
 
 ## 平台层 lib 的分工 {#lib}
 
@@ -147,7 +148,7 @@ flowchart TB
 
 ## 权限点、角色与数据范围 {#permissions}
 
-权限模型是「权限点 + 角色 + 数据范围」，全集只在一处定义：`src/lib/access/permissions.ts` 的 `permissionCatalog`，共 **38 个权限点**。判断入口只有 `lib/access/policy.ts`：集合 access、路由、页面、后台组件都调它。
+权限模型是「权限点 + 角色 + 数据范围」，全集只在一处定义：`src/lib/access/permissions.ts` 的 `permissionCatalog`，共 **40 个权限点**。判断入口只有 `lib/access/policy.ts`：集合 access、路由、页面、后台组件都调它。
 
 按后台角色表单的分组列全（`permissionGroups`）：
 
@@ -230,7 +231,7 @@ Worker 进程里还有几个不走队列的定时循环：任务外箱中继（�
 ## 配置与启动 {#config}
 
 - **必填项只有两个**：`PAYLOAD_SECRET` 与 `DATABASE_URL`（`lib/env.ts` 的 `assertRequiredEnv`，`payload.config.ts` 在构建配置时调用）——缺失时启动直接失败，不带空配置静默运行。可选项缺失与可疑值走降级告警：`REDIS_URL`（队列不可用）、`S3_ENDPOINT`（退本地存储）、`PAYLOAD_SECRET` 少于 16 位、生产环境没配 `PAYLOAD_SERVER_URL`、生产环境邮件/短信提供方还是 mock、用量时区不合法（回退 UTC）。全部变量见[配置项](/dev/configuration)。
-- 表结构只经迁移创建与升级（56 条迁移，`pnpm migrate`）；按配置推送结构只在 `PAYLOAD_DB_PUSH=true` 且库名以 `_push` 结尾时生效。数据库要事先建好：Payload 默认的「连不上就自己建空库」被关掉了，库名写错时启动直接失败。
+- 表结构只经迁移创建与升级（59 条迁移，`pnpm migrate`）；按配置推送结构只在 `PAYLOAD_DB_PUSH=true` 且库名以 `_push` 结尾时生效。数据库要事先建好：Payload 默认的「连不上就自己建空库」被关掉了，库名写错时启动直接失败。
 - 邮件、短信、IM 群机器人与验证码的提供方在 `apps/web/config/messaging.json` 里选，仓库默认全部 mock（消息记进程内发件箱，不联网）；口令与密钥只放环境变量。
 - **`payload.config` 懒加载**（`lib/payload.ts`）：配置引用全部模块的集合，任何模块或平台文件在顶层引入它都会形成「模块 → 配置 → 模块」的初始化环；`getPayloadClient` 在第一次真正用到 Payload 时才 `import()` 配置并缓存，此后所有模块都已加载完。
 - Web 进程启动时 `src/instrumentation.ts` 只挂 HTTP 指标采集（动态引入，不拖进 Payload 与 BullMQ）。
@@ -253,7 +254,7 @@ Worker 进程里还有几个不走队列的定时循环：任务外箱中继（�
 ## 相关页面 {#see-also}
 
 - [系统架构](/dev/architecture)：全局分层、运行拓扑与端到端主流程
-- [数据模型](/dev/data-model)：62 个业务集合按域分组、实体关系与状态机
+- [数据模型](/dev/data-model)：64 个业务集合按域分组、实体关系与状态机
 - [导入流水线](/dev/import-pipeline)与[导入文件的格式](/dev/import-formats)：解析与暂存的细节
 - [匹配引擎](/dev/matching-engine)：匹配策略管线
 - [队列与 Worker](/dev/queues)：每条任务的幂等、重试与外箱

@@ -467,13 +467,19 @@ describe('成本与报价', () => {
       return ''
     }
     const internalBook = await read(internal.storedFileId)
-    expect(internalBook.worksheets.map((sheet) => sheet.name)).toEqual(['报价单（内部）', '汇率', '成本汇总', '降本建议', '其它来源'])
+    // 「可制造性评审」页跟着评审结果走：报价单带上评审结果（现行规则库评过）才有这一页，否则没有
+    const dfmSheet = (locale: string) => (locale === 'en' ? 'DFM review' : '可制造性评审')
+    const hintsSheet = (locale: string) => (locale === 'en' ? 'Manufacturability notes' : '可制造性提示')
+    const reviewed = Boolean((after as { dfmReview?: unknown }).dfmReview)
+    expect(internalBook.worksheets.map((sheet) => sheet.name)).toEqual(
+      reviewed ? ['报价单（内部）', '汇率', dfmSheet('zh'), '成本汇总', '降本建议', '其它来源'] : ['报价单（内部）', '汇率', '成本汇总', '降本建议', '其它来源'],
+    )
     expect(headerOf(internalBook.getWorksheet('报价单（内部）') as ExcelJS.Worksheet)).toContain('单位成本')
 
     const customer = await processQuotationExport(payload, fakeJob({ quotationId, triggeredBy: String(engineer.id), audience: 'customer' }))
     track.stored.push(customer.storedFileId)
     const customerBook = await read(customer.storedFileId)
-    expect(customerBook.worksheets.map((sheet) => sheet.name)).toEqual(['报价单', '汇率'])
+    expect(customerBook.worksheets.map((sheet) => sheet.name)).toEqual(reviewed ? ['报价单', '汇率', hintsSheet('zh')] : ['报价单', '汇率'])
     // 第二次导出之后第一份文件仍在历次导出里（之后的下载鉴权按它来找），最近的一份是客户版
     const twice = await quotation(quotationId)
     expect((twice.exportHistory || []).map((entry) => entry.audience)).toEqual(['internal', 'customer'])
@@ -486,7 +492,7 @@ describe('成本与报价', () => {
     track.stored.push(english.storedFileId)
     expect(english.filename).toMatch(/-Customer version\.xlsx$/)
     const englishBook = await read(english.storedFileId)
-    expect(englishBook.worksheets.map((sheet) => sheet.name)).toEqual(['Quotation', 'Exchange rates'])
+    expect(englishBook.worksheets.map((sheet) => sheet.name)).toEqual(reviewed ? ['Quotation', 'Exchange rates', hintsSheet('en')] : ['Quotation', 'Exchange rates'])
     const englishSheet = englishBook.getWorksheet('Quotation') as ExcelJS.Worksheet
     expect(String(englishSheet.getRow(1).getCell(1).value)).toBe('Quotation no.')
     const thrice = await quotation(quotationId)

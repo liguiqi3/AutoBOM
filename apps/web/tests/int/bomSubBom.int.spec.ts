@@ -662,9 +662,10 @@ describe('多级 BOM：子 BOM 的引用与成本滚动', () => {
       const storedFile = await payload.findByID({ collection: 'stored-files', id: exported.storedFileId, depth: 0, overrideAccess: true })
       const workbook = new ExcelJS.Workbook()
       await workbook.xlsx.load(await getObjectBuffer(storedFile.bucket, storedFile.storageKey))
-      // 明细表：表头那一行的第一格是「序号」，下面到第一格空出来为止是明细
+      // 明细表：表头那一行的第一格是「序号」，下面到第一格空出来为止是明细。
+      // 内部版在单价之后多了加工费与可制造性调整各两列，明细宽到 20 列（备注是最后一列）
       const sheet = workbook.getWorksheet(say(audience === 'internal' ? 'qx.sheet.internal' : 'qx.sheet.quote')) as ExcelJS.Worksheet
-      const rows = (sheet.getRows(1, sheet.rowCount) ?? []).map((row) => Array.from({ length: 17 }, (_unused, column) => row.getCell(column + 1).value))
+      const rows = (sheet.getRows(1, sheet.rowCount) ?? []).map((row) => Array.from({ length: 20 }, (_unused, column) => row.getCell(column + 1).value))
       const headerAt = rows.findIndex((cells) => cells[0] === say('qd.col.line'))
       expect(headerAt, '找不到明细的表头').toBeGreaterThan(0)
       const lines: unknown[][] = []
@@ -675,17 +676,19 @@ describe('多级 BOM：子 BOM 的引用与成本滚动', () => {
       return lines
     }
 
-    // 客户版（没有成本一列）：子装配是单独的一行，它展开出来的行不给客户看
+    // 客户版（没有成本一列）：子装配是单独的一行，它展开出来的行不给客户看。
+    // 明细在单价之后多了一列加工费单价（价格的组成部分）：第 13 列（cells[13]）是它，行金额移到 cells[14]
     const customer = await exportExcel('customer')
     expect(customer.map((cells) => [cells[0], cells[1], cells[7], cells[12], cells[13], cells[14]])).toEqual([
-      [1, 'R101', 10, 11.5, 115, ''],
+      [1, 'R101', 10, 11.5, '', 115],
       [2, 'R102', 5, '', '', ''],
       [3, 'R103', 3, '', '', ''],
-      [4, 'U1', 20, 115, 2300, ''],
+      [4, 'U1', 20, 115, '', 2300],
     ])
-    // 内部版：各层都列出来，子 BOM 里的行是 4.1、4.2；第 4 行的备注里写着子 BOM 的版本标识
+    // 内部版：各层都列出来，子 BOM 里的行是 4.1、4.2；第 4 行的备注里写着子 BOM 的版本标识。
+    // 内部版在单价之后多了加工费与可制造性调整各两列：单位成本仍在 cells[12]、单价在 cells[13]、行金额移到 cells[18]，备注在 cells[19]
     const internal = await exportExcel('internal')
-    expect(internal.map((cells) => [cells[0], cells[1], cells[7], cells[12], cells[13], cells[14]])).toEqual([
+    expect(internal.map((cells) => [cells[0], cells[1], cells[7], cells[12], cells[13], cells[18]])).toEqual([
       [1, 'R101', 10, 10, 11.5, 115],
       [2, 'R102', 5, '', '', ''],
       [3, 'R103', 3, '', '', ''],
@@ -693,8 +696,8 @@ describe('多级 BOM：子 BOM 的引用与成本滚动', () => {
       ['4.1', 'R101', 10, 8, 9.2, 1840],
       ['4.2', 'R102', 5, 4, 4.6, 460],
     ])
-    expect(internal[3][15]).toBe(`子 BOM：${subLabel()}`)
-    expect(internal[4][15]).toBe('')
+    expect(internal[3][19]).toBe(`子 BOM：${subLabel()}`)
+    expect(internal[4][19]).toBe('')
   })
 
   it('同一份子 BOM 用在两处：两处的行各算各的，配对的键带着上面各行；子 BOM 里的一行不进报价之后两处都少一行', async () => {

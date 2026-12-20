@@ -69,6 +69,9 @@ export const BUILT_IN_ROLES: BuiltinRoleDefinition[] = [
       'quotes.read',
       'quotes.create',
       'quotes.issue',
+      // 加工费规则库（清单第 197 节）：工程师建草稿、上调、发布与映射（照 prices.* 的给法）
+      'fees.read',
+      'fees.manage',
     ],
     dataScope: 'all',
   },
@@ -90,6 +93,8 @@ export const BUILT_IN_ROLES: BuiltinRoleDefinition[] = [
       'materials.read',
       'prices.read',
       'quotes.read',
+      // 加工费规则库与映射只读（照 prices.read 的给法）
+      'fees.read',
     ],
     dataScope: 'all',
   },

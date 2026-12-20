@@ -527,6 +527,10 @@ export const userGuideFr: HelpPart = {
             },
             {
               type: 'note',
+              text: "Deux autres colonnes de la disposition traditionnelle à 30 colonnes portent des données de la bibliothèque de composants : la colonne du coût total écrit la valeur d'origine de la bibliothèque (elle écrivait auparavant le rang du candidat, c'est corrigé), et la colonne du code de frais de transformation lit le champ code de frais de transformation du composant (voir la section « Coût et transformation » sous Recherche de composants dans ce guide). Après une mise à niveau et avant que le remplissage des composants existants ait tourné, ces deux colonnes retombent sur le JSON de paramètres pour les lignes pas encore ventilées (l'ancien comportement) et lisent ensuite les nouveaux champs ; la colonne du coût total écrit toujours la valeur d'origine, jamais le coût total nouvellement calculé.",
+            },
+            {
+              type: 'note',
               text: "Les téléchargements sont audités au même titre que les téléversements et les revues. Quand le client exige une approbation avant livraison, l'export et le téléchargement restent bloqués jusqu'à ce que l'approbation soit passée.",
             },
           ],
@@ -831,14 +835,49 @@ export const userGuideFr: HelpPart = {
               text: "« Réanalyser » crée une nouvelle nomenclature et laisse l’originale inchangée ; les références des lignes sont reportées sur la même ligne (même feuille, même numéro de ligne) de la nouvelle nomenclature, après un nouveau contrôle selon les mêmes règles. Une référence qui ne peut pas être reportée (par exemple parce que la ligne manque dans la nouvelle nomenclature, ou parce qu’elle ne peut pas être rattachée à une seule ligne de celle-ci) est listée avec la raison dans la rubrique « Références de sous-BOM » de la page de détail de la tâche d’import, et il faut la définir à nouveau sur la nouvelle nomenclature si elle est toujours nécessaire. Lors d’un import de nouvelle version avec reprise des décisions, seules les décisions de relecture sont reprises, pas les références.",
             },
             {
+              type: 'para',
+              text: "Un devis embarque aussi les frais de traitement et la revue DFM (ils exigent une bibliothèque de frais active, voir la section 2.9) : le tableau des lignes gagne une colonne « Frais (unitaire) » — la bibliothèque active la résout pour chaque ligne à partir du composant confirmé (mappage manuel prioritaire, surcoût inclus) ; les lignes qu'elle ne peut pas résoudre affichent « Sans règle », et une note sous le tableau en donne le nombre. Les totaux gagnent les lignes « Frais de traitement » et « Ajustements DFM », et sous les lignes un bloc « Revue de fabricabilité » groupe les contrôles touchés par risque avec leurs messages, leurs lignes, leurs quantités, leurs ajustements unitaires et leurs sous-totaux, surmonté de la version de la bibliothèque utilisée. Les exports suivent : l'Excel interne gagne quatre colonnes (frais et ajustement, unitaire et étendu) et deux lignes de totaux plus une feuille « Revue DFM » ; l'Excel client gagne une colonne « Frais (unitaire) » et une feuille « Notes de fabricabilité » (titres et messages des contrôles seulement, sans les chiffres de coûts internes) ; le PDF client gagne la colonne de frais. Les devis créés avant ces ajouts s'ouvrent et s'exportent comme avant : les cellules de frais montrent « — », et le bloc comme la feuille de revue sont absents.",
+            },
+            {
               type: 'note',
               text: "Un devis porte coût et marge : l'autorisation « Devis : consultation » est nécessaire pour le voir, et la création et l'émission ont chacune leur propre autorisation. Le chiffrage en lot et l'export s'appuient sur le Worker en arrière-plan — si seule l'application tourne, le panneau reste à « Traitement ». Dès qu'un BOM a un devis, l'import d'où il vient ne peut plus être annulé.",
             },
           ],
         },
         {
+          id: 'ug-fee-library',
+          title: '2.9 Bibliothèque de frais de traitement et revue DFM',
+          blocks: [
+            {
+              type: 'para',
+              text: "La page « Frais de traitement » du groupe coûts de la barre latérale entretient les règles de frais de traitement. Chaque version stocke une table de frais de base (frais unitaires par procédé et famille de boîtier), des contrôles de fabricabilité (chacun avec un niveau de risque, un message et un ajustement unitaire), des références publiques et un surcoût uniforme. Le devis résout un frais unitaire pour chaque ligne d'après la version active (mappage manuel prioritaire, surcoût inclus) et passe en revue tout le BOM au regard des contrôles de cette version ; les ajustements s'ajoutent ligne par ligne dans le devis. Sans version active, les devis se calculent comme avant, simplement sans les frais de traitement ni l'ajustement DFM.",
+            },
+            {
+              type: 'table',
+              head: ['Statut', 'Signification', 'Ce qu’on peut faire'],
+              rows: [
+                ['Brouillon', 'Une copie d’une version, pas encore publiée', 'Remplacer les frais de base et les contrôles en bloc, appliquer un surcoût uniforme ; publier quand c’est prêt'],
+                ['Active', 'La version qu’utilisent actuellement les devis et la revue DFM (une seule à la fois)', 'Lecture seule. Copiez-la en brouillon pour la modifier'],
+                ['Archivée', 'Une version remplacée par une plus récente', 'Lecture seule, conservée pour la traçabilité'],
+              ],
+            },
+            {
+              type: 'para',
+              text: "Les modifications suivent « copier en brouillon → modifier → publier » : le bouton « Nouveau brouillon depuis la version active » au-dessus de la liste, ou « Copier en brouillon » sur n'importe quelle version. Un brouillon s'édite en bloc — frais de base, contrôles et note de version — et « Surcoût uniforme » ajoute un montant unitaire fixe par-dessus les frais de base (le motif est obligatoire et conservé dans la note). « Publier » demande confirmation : après publication, cette version ne peut plus être modifiée, elle devient la version active et la précédente est archivée automatiquement. Le garde-fou : au moins une règle de base. Il n'y a pas d'action « retirer » séparée — la seule façon pour une version active de descendre est de publier une nouvelle version, ce qui archive l'ancienne ; pour retirer un élément, supprimez-le d'un brouillon et publiez.",
+            },
+            {
+              type: 'para',
+              text: "L'onglet « Correspondances de codes » relie les « codes de frais » du classeur aux règles de frais de base : enregistrez les codes vus (idempotent ; ceux déjà enregistrés sont ignorés), puis mappez chacun à une règle des frais de base de la version active, ou choisissez « Confirmé sans correspondance ». Un code mappé est tarifé selon sa règle, un code non mappé est résolu automatiquement par procédé et famille de boîtier, et un « confirmé sans correspondance » n'est jamais résolu automatiquement. Après avoir changé des correspondances, rechiffrez un devis pour qu'il les prenne en compte.",
+            },
+            {
+              type: 'note',
+              text: "Les montants des frais de traitement et les contrôles sont des données de coûts : les voir demande l'autorisation « Frais de traitement : consultation », et les brouillons, la publication et les correspondances demandent « Frais de traitement : modification ». Parmi les rôles prédéfinis, les administrateurs et les ingénieurs détiennent les deux, les auditeurs en lecture seule détiennent la consultation seulement, et les utilisateurs ordinaires aucune (ils n'ont pas non plus d'entrée dans la barre latérale). seed:demo génère pour la bibliothèque de démonstration une version active « base + 0,30 CNY par pièce » ; les montants sont des ordres de grandeur choisis par les développeurs, pas de vrais chiffrages, et relancer la graine de démo ne les reconstruit pas.",
+            },
+          ],
+        },
+        {
           id: 'ug-deliveries',
-          title: '2.9 Paquets de livraison, rapports et rapports planifiés',
+          title: '2.10 Paquets de livraison, rapports et rapports planifiés',
           blocks: [
             {
               type: 'para',
@@ -917,7 +956,7 @@ export const userGuideFr: HelpPart = {
         },
         {
           id: 'ug-integrations',
-          title: '2.10 Synchronisation des systèmes externes (Odoo / Jira / Confluence / webhooks)',
+          title: '2.11 Synchronisation des systèmes externes (Odoo / Jira / Confluence / webhooks)',
           blocks: [
             {
               type: 'para',
@@ -972,7 +1011,7 @@ export const userGuideFr: HelpPart = {
         },
         {
           id: 'ug-compare-records',
-          title: '2.11 Enregistrements de comparaison et décisions',
+          title: '2.12 Enregistrements de comparaison et décisions',
           blocks: [
             {
               type: 'para',
@@ -1020,6 +1059,10 @@ export const userGuideFr: HelpPart = {
             {
               type: 'para',
               text: "Les codes composants sont des codes AB (AB suivi de chiffres, par exemple AB00000000001, depuis le 2026-12-19) : l'import d'une bibliothèque de composants convertit automatiquement la colonne du code composant en codes AB — un code purement numérique est complété par des zéros à gauche jusqu'à 11 chiffres (au-delà de 11 chiffres, le nombre d'origine est collé après AB tel quel) ; un code contenant des lettres ou des symboles devient un numéro à 11 chiffres commençant par AB9, attribué dans l'ordre ; un code déjà au format AB reste inchangé. Réimporter le même classeur ne crée aucun nouveau composant et garde les codes ; une ligne dont le code converti entrerait en collision avec un autre composant part dans les enregistrements de pré-stockage de cet import avec sa raison, sans jamais écraser un autre composant. Une bibliothèque déjà importée est convertie par une migration lors de la mise à niveau vers cette version. Le code d'origine n'est conservé que dans le champ interne « ancien code composant » (legacyCode) de la fiche du composant : seuls les comptes détenant l'autorisation « Données : maintenance » peuvent le voir dans le panneau d'administration, et les pages, les exports et l'API ouverte ne le renvoient jamais. La colonne du composant attendu de l'import de table de vérité, la liaison manuelle dans l'atelier de revue et la colonne du code composant de l'import de données de prix acceptent le nouveau code comme le code d'origine, et la recherche de composants trouve aussi un composant par son code d'origine.",
+            },
+            {
+              type: 'para',
+              text: "La page de détail contient aussi une section « Coût et transformation » : catégorie de processus, famille de boîtiers, code de frais de transformation (texte brut et clé normalisée), base de coût, coût d'achat, coût total d'origine et version de la liste de règles. Ils sont calculés par l'import de la bibliothèque de composants à partir de trois colonnes du classeur (méthode d'insertion, code de frais de transformation, coût total) ; quiconque peut voir le composant peut voir cette section, avec la même visibilité que les paramètres normalisés. Une ligne existante pas encore ventilée, ou un classeur sans ces colonnes, affiche un tiret cadratin dans les emplacements vides. Les quatre valeurs de la base de coût : « Coût scindé » signifie que le coût total a été ventilé avec la liste de règles de ce moment-là (coût total moins frais de base donne le coût d'achat ; la ligne enregistre quelle version de liste et quelle règle de base ont été utilisées) ; « Aucune règle » signifie qu'il n'y avait pas encore de liste de règles ou qu'aucune règle ne correspondait, et le coût d'achat est alors enregistré comme coût total en attendant ; « Coût total fictif » et « Pas de coût total » ne ventilent pas et laissent les deux champs vides. Après une mise à niveau, les trois cellules des composants existants (dans le JSON de paramètres) doivent être déplacées vers les champs : le worker exécute un tour de remplissage 45 secondes après le démarrage, ou lancez pnpm materials:backfill-costs sur le serveur. Les lignes sans les trois cellules sont enregistrées « Pas de coût total » et ne sont plus scannées ; relancer ne traite que ce qui reste. Après la publication de la liste de règles, relancez une fois : les lignes enregistrées « Aucune règle » avant sont reventilées avec la liste en cours (relancer sous la même version de liste ne change rien, et les lignes d'autres bases comme « Coût scindé » ne sont pas touchées).",
             },
           ],
         },

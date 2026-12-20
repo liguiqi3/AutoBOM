@@ -1,8 +1,9 @@
 import path from 'path'
 
-import { abMaterialCodeOf } from '@autobom/core'
+import { abMaterialCodeOf, normalizeFeeCode, normalizeProcessCategory, packageFamilyOf } from '@autobom/core'
 
-import { firstText, summarizeRecords } from '../../shared/normalizers'
+import { firstText, summarizeRecords, totalCostOrNull } from '../../shared/normalizers'
+import { MATERIAL_FEE_CODE_HEADERS, MATERIAL_INSTALLATION_HEADERS, MATERIAL_TOTAL_COST_HEADER } from '../../shared/materialColumns'
 import { readWorkbook, worksheetToRecords } from '../../shared/excel'
 import { getFileExtension, isSupportedWorkbookExtension } from '../../shared/workbookSupport'
 import type { MaterialNormalizedRow, NormalizedRecord, ParsedRecord, ProbeResult } from '../../shared/types'
@@ -30,6 +31,11 @@ export const normalize = (records: ParsedRecord[]): NormalizedRecord<MaterialNor
     const materialCode = (sourceMaterialCode && abMaterialCodeOf(sourceMaterialCode)) || ''
     const normalizedName = firstText(record.raw, ['物料名称(第二页)', '物料名称', '标准名称', 'MaterialName']) ?? ''
     const manufacturerPN = firstText(record.raw, ['制造商零件编号', '厂商PN列', '制造商PN', 'MPN'])
+    // 加工费与成本（第 197 节 A 路）：三个列名的候选清单与总成本的读法用 shared 的同一份，归一规则用
+    // @autobom/core 的同一份，不在这里另写
+    const defaultPackage = firstText(record.raw, ['封装', '客户封装', 'Package'])
+    const installation = firstText(record.raw, [...MATERIAL_INSTALLATION_HEADERS])
+    const processingFeeCodeRaw = firstText(record.raw, [...MATERIAL_FEE_CODE_HEADERS])
 
     return {
       ...record,
@@ -40,8 +46,13 @@ export const normalize = (records: ParsedRecord[]): NormalizedRecord<MaterialNor
         category: firstText(record.raw, ['物料组(第三页)', '类别识别结果', '类别', 'Category']),
         manufacturer: firstText(record.raw, ['制造厂名称(第二页)', '制造厂名称', 'Manufacturer']),
         manufacturerPN,
-        defaultPackage: firstText(record.raw, ['封装', '客户封装', 'Package']),
+        defaultPackage,
         lifecycleStatus: firstText(record.raw, ['生命周期阶段', 'Lifecycle']) ?? 'unknown',
+        installation,
+        processCategory: normalizeProcessCategory(installation),
+        packageFamily: packageFamilyOf(defaultPackage).family,
+        processingFeeCode: { raw: processingFeeCodeRaw ?? '', key: normalizeFeeCode(processingFeeCodeRaw) },
+        libraryTotalCost: totalCostOrNull(record.raw[MATERIAL_TOTAL_COST_HEADER]),
         rawParameters: record.raw,
       },
       // 去重仍按工作簿原文：两行原文相同才是同一只物料

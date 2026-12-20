@@ -80,6 +80,9 @@ const WIRED_FILES = [
   // 主题三选一的按钮与首屏内联脚本（清单第 195 节；脚本是复刻 lib/theme.ts 口径的字符串，同样无界面中文）
   'components/ThemeToggle.tsx',
   'components/ThemeScript.tsx',
+  // 加工费规则库：版本、明细编辑与代码映射（清单第 197 节）
+  'app/(workbench)/processing-fees/page.tsx',
+  'app/(workbench)/processing-fees/ProcessingFeeWorkbench.tsx',
 ]
 
 // 清单里的文件中，这几句中文字面量是数据、不是界面文字：导入任务上存的取值（排列方式、匹配模式）、

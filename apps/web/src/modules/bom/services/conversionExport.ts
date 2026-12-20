@@ -1,3 +1,4 @@
+import { MATERIAL_FEE_CODE_HEADERS, MATERIAL_TOTAL_COST_HEADER } from '@autobom/importers/shared'
 import ExcelJS from 'exceljs'
 import type { Payload } from 'payload'
 
@@ -64,6 +65,9 @@ type MaterialExportData = {
   manufacturer?: string | null
   lifecycleStatus?: string | null
   category?: string | null
+  // 加工费与成本（第 197 节 A 路）：传统 30 列的「加工费用代码」「总成本」两列按物料上的字段写
+  processingFeeCode?: { raw?: string | null; key?: string | null } | null
+  libraryTotalCost?: number | null
 }
 
 type CreateConversionExportInput = {
@@ -310,10 +314,16 @@ const appendLegacySheet = async (payload: Payload, workbook: ExcelJS.Workbook, i
           [LEGACY_COLUMN_OF['exp.col.mfrName2']]: material.manufacturer || text(parameters['制造厂名称(第二页)']),
           [LEGACY_COLUMN_OF['exp.col.lifecycle']]: material.lifecycleStatus || text(parameters['生命周期阶段']),
           [LEGACY_COLUMN_OF['exp.col.aml']]: text(parameters['AML等级(第二页)']),
-          [LEGACY_COLUMN_OF['exp.col.totalCost']]: candidate.rank,
+          // 「总成本」写物料库里的原值（libraryTotalCost；没有就留空）。之前这里写的是候选名次（rank），是错的。
+          // 不要写「采购成本 + 加工费」：这份导出是拿来回灌物料库的，写拆完的新总成本会让采购成本每回灌一次涨 0.3 元。
+          // 升级窗口的退路（评审 P2-5）：迁移之后、成本回填跑完之前，存量行的新字段还是空——这两列退回读
+          // 参数 JSON（旧行为），回填之后读新字段。列名候选与读取器、回填是同一份（导入器包 shared）
+          [LEGACY_COLUMN_OF['exp.col.totalCost']]: material.libraryTotalCost ?? sourceValue(parameters, [MATERIAL_TOTAL_COST_HEADER]),
           [LEGACY_COLUMN_OF['exp.col.substituteGroup']]: text(parameters['替代组编号(第二页)']),
           [LEGACY_COLUMN_OF['exp.col.materialGroup']]: material.category || text(parameters['物料组(第三页)']),
-          [LEGACY_COLUMN_OF['exp.col.processingCode']]: text(parameters['加工费用代码(第二页)']),
+          // 「加工费用代码」读物料上的 processingFeeCode.raw（第 197 节 A 路；之前读的是参数 JSON，
+          // 存量行由成本回填把那一格搬到字段上）；存量行还没回填时同样退回参数 JSON
+          [LEGACY_COLUMN_OF['exp.col.processingCode']]: material.processingFeeCode?.raw || sourceValue(parameters, [...MATERIAL_FEE_CODE_HEADERS]),
           [LEGACY_COLUMN_OF['exp.col.projectType']]: 'L',
           [LEGACY_COLUMN_OF['exp.col.itemVersion']]: say('exp.value.noData'),
           [LEGACY_COLUMN_OF['exp.col.substituteRate']]: candidate.rank === 1 ? '100' : '',

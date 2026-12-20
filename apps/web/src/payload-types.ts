@@ -106,6 +106,8 @@ export interface Config {
     'quotation-profiles': QuotationProfile;
     quotations: Quotation;
     'quotation-revisions': QuotationRevision;
+    'processing-fee-lists': ProcessingFeeList;
+    'processing-fee-code-maps': ProcessingFeeCodeMap;
     users: User;
     roles: Role;
     'audit-logs': AuditLog;
@@ -175,6 +177,8 @@ export interface Config {
     'quotation-profiles': QuotationProfilesSelect<false> | QuotationProfilesSelect<true>;
     quotations: QuotationsSelect<false> | QuotationsSelect<true>;
     'quotation-revisions': QuotationRevisionsSelect<false> | QuotationRevisionsSelect<true>;
+    'processing-fee-lists': ProcessingFeeListsSelect<false> | ProcessingFeeListsSelect<true>;
+    'processing-fee-code-maps': ProcessingFeeCodeMapsSelect<false> | ProcessingFeeCodeMapsSelect<true>;
     users: UsersSelect<false> | UsersSelect<true>;
     roles: RolesSelect<false> | RolesSelect<true>;
     'audit-logs': AuditLogsSelect<false> | AuditLogsSelect<true>;
@@ -391,6 +395,8 @@ export interface User {
         | 'quotes.read'
         | 'quotes.create'
         | 'quotes.issue'
+        | 'fees.read'
+        | 'fees.manage'
       )[]
     | null;
   dataScope?: ('all' | 'customers' | 'own') | null;
@@ -477,6 +483,8 @@ export interface Role {
     | 'quotes.read'
     | 'quotes.create'
     | 'quotes.issue'
+    | 'fees.read'
+    | 'fees.manage'
   )[];
   /**
    * The "customers" and "own" scopes also depend on the customers assigned to each account
@@ -978,6 +986,18 @@ export interface Material {
   sourceImportJob?: (string | null) | ImportJob;
   libraryOrder?: number | null;
   isActive?: boolean | null;
+  processCategory?: ('smt' | 'mi' | 'ri' | 'ai' | 'rivet' | 'other' | 'unknown') | null;
+  packageFamily?: string | null;
+  processingFeeCode?: {
+    raw?: string | null;
+    key?: string | null;
+  };
+  libraryTotalCost?: number | null;
+  purchaseCost?: number | null;
+  costBasis?: ('split' | 'no-rule' | 'placeholder' | 'none') | null;
+  costRuleVersion?: string | null;
+  costSplitRuleId?: string | null;
+  costSplitFee?: number | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1594,6 +1614,20 @@ export interface Quotation {
   noPriceCount?: number | null;
   unmatchedCount?: number | null;
   materialCost?: number | null;
+  processingFeeTotal?: number | null;
+  dfmAdjustmentTotal?: number | null;
+  /**
+   * DFM review of this pricing run: rule version, findings (risk, message, lines and amounts)
+   */
+  dfmReview?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   subtotal?: number | null;
   taxAmount?: number | null;
   totalAmount?: number | null;
@@ -1639,6 +1673,14 @@ export interface Quotation {
         unitPrice?: number | null;
         costExtended?: number | null;
         extendedPrice?: number | null;
+        processingFeePerPiece?: number | null;
+        processingFeeExtended?: number | null;
+        dfmAdjustmentPerPiece?: number | null;
+        dfmExtended?: number | null;
+        /**
+         * resolved / unmapped / no-rule / no-library / sub (rolled up from children)
+         */
+        feeStatus?: string | null;
         flags?:
           | {
               [k: string]: unknown;
@@ -1739,6 +1781,99 @@ export interface QuotationRevision {
     | number
     | boolean
     | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "processing-fee-lists".
+ */
+export interface ProcessingFeeList {
+  id: string;
+  version: string;
+  /**
+   * Only one version is active at a time; publishing switches it in the service
+   */
+  status: 'draft' | 'active' | 'archived';
+  /**
+   * What this version is and where its numbers and checks come from
+   */
+  note?: string | null;
+  source: 'generated' | 'referenced' | 'manual' | 'import';
+  /**
+   * Public references for the checks (url, title, date, what they support)
+   */
+  sources?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * Per-piece base fees: each entry is { id, processCategory, packageFamily?, feeCNY } (process × package family; empty family is the default); uplift not included
+   */
+  baseFees?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * DFM checks: each entry is { id, risk, title, message, adjustmentPerPieceCNY? }; the id maps to the check condition; checks without an amount adjust nothing
+   */
+  dfmChecks?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * Uniform uplift on top of the base fees: { perPieceCNY, reason }; fees are quoted as base + uplift
+   */
+  uplift?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  publishedAt?: string | null;
+  publishedBy?: (string | null) | User;
+  /**
+   * Which version this draft was copied from (versions are traceable)
+   */
+  createdFrom?: (string | null) | ProcessingFeeList;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "processing-fee-code-maps".
+ */
+export interface ProcessingFeeCodeMap {
+  id: string;
+  /**
+   * The workbook value normalized: trimmed, upper-cased, separators unified to "-"
+   */
+  feeCodeKey: string;
+  /**
+   * A rule id in the active version’s base fees; empty means confirmed unmatched
+   */
+  ruleId?: string | null;
+  note?: string | null;
+  mappedBy?: (string | null) | User;
+  mappedAt?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -2626,6 +2761,14 @@ export interface PayloadLockedDocument {
         value: string | QuotationRevision;
       } | null)
     | ({
+        relationTo: 'processing-fee-lists';
+        value: string | ProcessingFeeList;
+      } | null)
+    | ({
+        relationTo: 'processing-fee-code-maps';
+        value: string | ProcessingFeeCodeMap;
+      } | null)
+    | ({
         relationTo: 'users';
         value: string | User;
       } | null)
@@ -3290,6 +3433,20 @@ export interface MaterialsSelect<T extends boolean = true> {
   sourceImportJob?: T;
   libraryOrder?: T;
   isActive?: T;
+  processCategory?: T;
+  packageFamily?: T;
+  processingFeeCode?:
+    | T
+    | {
+        raw?: T;
+        key?: T;
+      };
+  libraryTotalCost?: T;
+  purchaseCost?: T;
+  costBasis?: T;
+  costRuleVersion?: T;
+  costSplitRuleId?: T;
+  costSplitFee?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -3513,6 +3670,9 @@ export interface QuotationsSelect<T extends boolean = true> {
   noPriceCount?: T;
   unmatchedCount?: T;
   materialCost?: T;
+  processingFeeTotal?: T;
+  dfmAdjustmentTotal?: T;
+  dfmReview?: T;
   subtotal?: T;
   taxAmount?: T;
   totalAmount?: T;
@@ -3548,6 +3708,11 @@ export interface QuotationsSelect<T extends boolean = true> {
         unitPrice?: T;
         costExtended?: T;
         extendedPrice?: T;
+        processingFeePerPiece?: T;
+        processingFeeExtended?: T;
+        dfmAdjustmentPerPiece?: T;
+        dfmExtended?: T;
+        feeStatus?: T;
         flags?: T;
         alternatives?: T;
         substitutes?: T;
@@ -3595,6 +3760,38 @@ export interface QuotationRevisionsSelect<T extends boolean = true> {
   totalAmount?: T;
   totals?: T;
   items?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "processing-fee-lists_select".
+ */
+export interface ProcessingFeeListsSelect<T extends boolean = true> {
+  version?: T;
+  status?: T;
+  note?: T;
+  source?: T;
+  sources?: T;
+  baseFees?: T;
+  dfmChecks?: T;
+  uplift?: T;
+  publishedAt?: T;
+  publishedBy?: T;
+  createdFrom?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "processing-fee-code-maps_select".
+ */
+export interface ProcessingFeeCodeMapsSelect<T extends boolean = true> {
+  feeCodeKey?: T;
+  ruleId?: T;
+  note?: T;
+  mappedBy?: T;
+  mappedAt?: T;
   updatedAt?: T;
   createdAt?: T;
 }

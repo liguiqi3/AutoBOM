@@ -1,10 +1,10 @@
 ---
 title: 数据模型与追溯链
-description: 62 个业务集合与 1 个全局配置按域分组、从原始文件到审计日志的追溯链、各实体的状态机、数据不变量、索引与迁移
+description: 64 个业务集合与 1 个全局配置按域分组、从原始文件到审计日志的追溯链、各实体的状态机、数据不变量、索引与迁移
 sidebar_position: 2
 ---
 
-AutoBOM 的数据都在 PostgreSQL 里，由 Payload CMS 的集合（collection）定义表结构与访问控制。截至 2026-12-20，业务代码里共定义 **62 个业务集合**：57 个直接写明 slug 的集合，加 5 个由工厂函数生成的 `staging-*` 暂存集合；它们全部定义在 `apps/web/src/modules/<业务域>/collections/` 下，`src/payload.config.ts` 只做汇总。此外还有 Payload 自带的 4 个内部集合与 1 个全局配置 `system-settings`。
+AutoBOM 的数据都在 PostgreSQL 里，由 Payload CMS 的集合（collection）定义表结构与访问控制。截至 2026-12-20，业务代码里共定义 **64 个业务集合**：59 个直接写明 slug 的集合，加 5 个由工厂函数生成的 `staging-*` 暂存集合；它们全部定义在 `apps/web/src/modules/<业务域>/collections/` 下，`src/payload.config.ts` 只做汇总。此外还有 Payload 自带的 4 个内部集合与 1 个全局配置 `system-settings`。
 
 设计上的核心要求是**可追溯**：任何一行匹配结果都能回答「来自哪份文件、哪次导入、用的哪个规则版本、谁确认的」；任何一份报价单都能回答「按哪天的价格与汇率算的、每一次计价时每一行是多少、谁在什么时候发布、导出过哪几份文件」。本页讲集合、关系、状态与不变量；模块怎么组织见[后端架构](/dev/backend)，队列怎么消化这些表见[队列与 Worker](/dev/queues)。
 
@@ -12,7 +12,7 @@ AutoBOM 的数据都在 PostgreSQL 里，由 Payload CMS 的集合（collection�
 
 三种口径不要混：
 
-- **业务集合 62 个**：57 个直接写名的 + 5 个 `staging-*`（`modules/conversion/collections/StagingRecords.ts` 的 `makeStagingCollection` 工厂生成，后台导航里隐藏）。
+- **业务集合 64 个**：59 个直接写名的 + 5 个 `staging-*`（`modules/conversion/collections/StagingRecords.ts` 的 `makeStagingCollection` 工厂生成，后台导航里隐藏）。
 - **Payload 内部集合 4 个**：`payload-kv`、`payload-locked-documents`、`payload-preferences`、`payload-migrations`，由 Payload 自建自管，业务代码不直接读写。
 - **全局配置 1 个**：`system-settings`（`modules/platform/globals/SystemSettings.ts`），站点名、复核时限默认值、保留期等系统级设置。
 
@@ -61,6 +61,8 @@ AutoBOM 的数据都在 PostgreSQL 里，由 Payload CMS 的集合（collection�
 | 报价 | `quotations` | 报价单：明细是计算结果数组（多级 BOM 时每一行带着层级、父行、累计数量与引用的子 BOM），发布后不再改动 | `customer`、`bomFile`、`createdBy`、`exportFile`→stored-files；明细里的 `subBom`→bom-files（外键删除即置空） | `quotation/collections/Quotations.ts` |
 | 报价 | `quotation-revisions` | 计价记录：每算一次留一条明细与合计的快照，只追加，用来对比任意两次计价 | `quotation`、`customer`、`pricedBy`→users | `quotation/collections/Quotations.ts` |
 | 报价 | `quotation-runs` | 批量报价任务：范围、进度、每份结果 | `customer`、`triggeredBy` | `quotation/collections/Quotations.ts` |
+| 加工费 | `processing-fee-lists` | 加工费规则库的版本：基线、可制造性检查项、出处、统一上调；draft / active / archived，同一时间只有一个现行（partial unique index 兜底），发布后不可改、只追加新版本 | `publishedBy`→users、`createdFrom`→自身 | `processingFee/collections/ProcessingFee.ts` |
+| 加工费 | `processing-fee-code-maps` | 工作簿「加工费用代码」的人工映射：归一键 → 基线规则 id（空串是人工确认对不上），只由服务登记与覆盖 | `mappedBy`→users | `processingFee/collections/ProcessingFee.ts` |
 | 平台 | `audit-logs` | 审计日志，只追加，写入前脱敏 | `actor`→users | `platform/collections/AuditLogs.ts` |
 | 平台 | `api-keys` | 开放 API 密钥：库里只有哈希与前缀 | `owner`→users、`allowedCustomers`→customers | `platform/collections/ApiKeys.ts` |
 | 平台 | `api-usage-daily` | 每密钥每日用量一行 | `key`→api-keys | `platform/collections/ApiUsageDaily.ts` |
@@ -251,7 +253,7 @@ draft → issued → accepted | rejected
 
 ## 迁移 {#migrations}
 
-- **位置与命名**：`apps/web/src/migrations/`，`index.ts` 里登记了 56 条迁移（2026-12-20），目录里是 56 个迁移文件与 3 份 Payload 生成的结构快照（`.json`）。Payload 生成的结构迁移形如 `20260915_171949.ts` 并带同名 `.json` 逻辑快照；数据迁移（`*_data.ts`、`20261125_013500_backfill_import_job_params.ts`）与手写的特殊迁移（`add-trgm-indexes.ts`、`sanitize-audit-secrets.ts`、`20261210_110000_rule_simulation_truth_rows.ts`、`20261211_010000_request_errors.ts`、`20261211_020000_material_change_request_previous.ts`、`20261213_020000_bom_sub_bom_and_quotation_levels.ts`、`20261217_010000_compare_sessions_and_decisions.ts`、`20261220_010000_material_usage.ts`）用语义名。
+- **位置与命名**：`apps/web/src/migrations/`，`index.ts` 里登记了 59 条迁移（2026-12-20），目录里是 59 个迁移文件与 3 份 Payload 生成的结构快照（`.json`）。Payload 生成的结构迁移形如 `20260915_171949.ts` 并带同名 `.json` 逻辑快照；数据迁移（`*_data.ts`、`20261125_013500_backfill_import_job_params.ts`）与手写的特殊迁移（`add-trgm-indexes.ts`、`sanitize-audit-secrets.ts`、`20261210_110000_rule_simulation_truth_rows.ts`、`20261211_010000_request_errors.ts`、`20261211_020000_material_change_request_previous.ts`、`20261213_020000_bom_sub_bom_and_quotation_levels.ts`、`20261217_010000_compare_sessions_and_decisions.ts`、`20261219_010000_material_legacy_code.ts`、`20261220_010000_material_usage.ts`、`20261221_010000_material_cost_fields.ts`、`20261221_010100_processing_fee_library.ts`、`20261221_010200_processing_fee_permissions_data.ts`）用语义名。
 - **执行**：`pnpm migrate`（根 `package.json` 转到 apps/web 的 `scripts/migrate.ts`）。人在交互终端里跑会先弹确认；非交互终端（CI、脚本）自动带 `--force`。执行完成后脚本会整理迁移批次号（`lib/db/migrationBatches.ts`），否则 `migrate:down` 会一次退掉此后的全部迁移。生成新迁移用 `pnpm migrate:create`。
 - **结构推送的口子收得很窄**：`PAYLOAD_DB_PUSH=true` 只在连接串指向名字以 `_push` 结尾的一次性库时生效（`lib/env.ts` 的 `schemaPushEnabled`），其余情况启动时告警并忽略。生产环境一律走迁移。
 - **数据库要事先建好**：适配器配了 `disableCreateDatabase: true`——Payload 默认「连不上就自己建空库」被关掉，连接串里库名写错时启动直接失败，不会静默把表结构推进一个空库。

@@ -62,6 +62,8 @@ const navGroups: Array<{ labelKey: string; items: NavItem[] }> = [
     items: [
       // 成本与报价的主数据在后台里维护；报价单本身在工作台
       ['nav.priceLists', ADMIN_ROUTES.priceLists, ['admin.access', 'prices.read'], 'table'],
+      // 加工费规则库（清单第 197 节）：版本、基线、可制造性检查项与加工费用代码的映射
+      ['nav.processingFees', '/processing-fees', ['fees.read'], 'table'],
       ['nav.exchangeRates', ADMIN_ROUTES.exchangeRates, ['admin.access', 'prices.read'], 'globe'],
     ],
   },
@@ -152,6 +154,7 @@ const rootTitles: Record<string, string> = {
   '/review': 'nav.reviewQueue',
   '/projects': 'nav.projects',
   '/quotations': 'nav.quotations',
+  '/processing-fees': 'nav.processingFees',
   '/reports': 'nav.reports',
   '/export-templates': 'nav.exportTemplates',
   '/import-profiles': 'nav.importProfiles',

@@ -1,6 +1,6 @@
 ---
 title: 系统架构
-description: AutoBOM 是什么、总体分层与运行拓扑、仓库布局、12 个业务模块与依赖方向、端到端主流程、贯穿全局的设计原则，以及从哪里开始读代码
+description: AutoBOM 是什么、总体分层与运行拓扑、仓库布局、13 个业务模块与依赖方向、端到端主流程、贯穿全局的设计原则，以及从哪里开始读代码
 sidebar_position: 1
 ---
 
@@ -19,7 +19,7 @@ import { AppLink } from '@site/src/components/AppLink';
 
 它是一个**自己部署的 Web 应用**：数据在自己的 PostgreSQL 与对象存储里；界面、后台、导出文件与接口报错有六种语言；给外部程序留了带密钥、限流与用量统计的开放 API；仓库里的规则库可以直接用，物料库、真值表与示例 BOM 属于部署方自己的数据。
 
-规模（2026-12-20 按仓库统计）：12 个业务模块、62 个业务集合、162 个路由处理文件、47 个页面、6 条队列、38 个权限点、56 条迁移；测试方面有 172 个单元与回归用例文件、89 个集成用例文件、63 个端到端用例文件。
+规模（2026-12-20 按仓库统计）：13 个业务模块、64 个业务集合、162 个路由处理文件、48 个页面、6 条队列、40 个权限点、59 条迁移；测试方面有 186 个单元与回归用例文件、91 个集成用例文件、64 个端到端用例文件。
 
 ## 一张图看完 {#at-a-glance}
 
@@ -79,7 +79,7 @@ flowchart TB
 | 层 | 技术 |
 | --- | --- |
 | 前端 | Next.js 16（App Router，React 19，TypeScript 严格模式）；不使用 UI 组件框架，样式是一份手写的 CSS |
-| 应用与后台 | Payload CMS 3：数据建模（62 个业务集合、1 个全局配置）、Local API、`/admin` 管理面板；`@payloadcms/db-postgres` 与 `@payloadcms/richtext-lexical` 同版本 |
+| 应用与后台 | Payload CMS 3：数据建模（64 个业务集合、1 个全局配置）、Local API、`/admin` 管理面板；`@payloadcms/db-postgres` 与 `@payloadcms/richtext-lexical` 同版本 |
 | 数据库 | PostgreSQL 16（`pg_trgm` 扩展），经 `pg` 连接；表结构只经迁移创建与升级 |
 | 队列 | Redis 7 加 BullMQ，六条队列：import、matching、export、notification、quotation、maintenance |
 | 对象存储 | 标准 S3 接口（自带的 Compose 文件提供 RustFS，任何 S3 兼容服务都可以）；未配置时退回本地目录 `storage/objects/` |
@@ -134,10 +134,10 @@ AutoBOM/
 │  │  ├─ src/app/
 │  │  │  ├─ (site)/          # 官网：首页、产品、解决方案、部署与支持、在线演示
 │  │  │  ├─ (auth)/          # 登录、注册、找回密码
-│  │  │  ├─ (workbench)/     # 工作台的 37 个页面（登录后使用）
+│  │  │  ├─ (workbench)/     # 工作台的 38 个页面（登录后使用）
 │  │  │  ├─ (payload)/       # Payload 后台（/admin）与自定义组件的挂载点
 │  │  │  └─ api/             # 应用自己的接口：页面用的公共 API 与 /api/v1 开放 API
-│  │  ├─ src/modules/<域>/    # 12 个业务模块：collections/ 集合配置，services/ 领域逻辑，index.ts 公开入口
+│  │  ├─ src/modules/<域>/    # 13 个业务模块：collections/ 集合配置，services/ 领域逻辑，index.ts 公开入口
 │  │  ├─ src/lib/            # 平台层：数据库、队列、存储、权限、环境、国际化等
 │  │  ├─ src/i18n/           # 六种语言的词典、接口报错译文
 │  │  ├─ src/components/     # 跨页面复用的组件（含 admin/ 下后台的自定义组件）
@@ -176,7 +176,7 @@ AutoBOM/
 
 依赖只能自上而下：页面、路由、Worker 与后台组件依赖模块，模块依赖平台层与共享包，平台层依赖共享包，共享包不依赖应用里的任何东西。
 
-## 十二个业务模块 {#modules}
+## 十三个业务模块 {#modules}
 
 一个业务域的集合与领域服务放在同一个模块目录里，改一件事不用跨目录找代码。
 
@@ -189,7 +189,8 @@ AutoBOM/
 | `review` | 复核队列、行结论、四眼审批、行评论、结论沿用 | 复核队列、复核台 |
 | `materials` | 物料库、参数、别名、数据治理、变更申请 | 物料检索、物料详情、数据治理 |
 | `customers` | 客户、客户编码与偏好、项目 | 项目 |
-| `quotation` | 价格表、汇率、报价条款、报价单、批量报价与导出 | 报价单 |
+| `quotation` | 价格表、汇率、报价条款、报价单、批量报价与导出；加工费与可制造性评审跟着计价走 | 报价单 |
+| `processingFee` | 加工费规则库的版本（草稿 / 现行 / 归档）、可制造性检查项、加工费用代码的人工映射 | 加工费规则库 |
 | `identity` | 账号、角色、登录加固、两步验证、单点登录 | 登录、账号安全 |
 | `integrations` | 开放 API 的转化、外部连接、Odoo / Jira / Confluence 连接器、自动联动、遥测 | 后台的开放集成台 |
 | `notify` | 站内通知与邮件出口（叶子模块） | 通知中心 |

@@ -82,14 +82,14 @@ describe('报价单 Excel 的导出语言', () => {
     const headerIndex = flat.findIndex((line) => line.startsWith('Line | Refdes'))
     expect(headerIndex).toBe(14)
     expect(flat[headerIndex]).toBe(
-      'Line | Refdes | Description | Customer PN | Material code | Manufacturer PN | Manufacturer | Qty | Pricing | Price source | Source currency | Unit price (source) | Unit cost | Unit price | Line amount | Comment',
+      'Line | Refdes | Description | Customer PN | Material code | Manufacturer PN | Manufacturer | Qty | Pricing | Price source | Source currency | Unit price (source) | Unit cost | Unit price | Fee (unit) | Fee (extended) | DFM adj. (unit) | DFM adj. (extended) | Line amount | Comment',
     )
     expect(flat[headerIndex + 1]).toContain('ACME Supply (SUP-A)')
     expect(flat[headerIndex + 1]).toContain('Below tier quantity')
     expect(flat[headerIndex + 2]).toContain('Unmatched')
     const tail = flat.slice(headerIndex + 3).filter((line) => line.length > 0)
     // 这份报价单只有 1 行没有价格：英文用单数（2026-12-11 之前是「1 lines have no price」）
-    expect(tail.map((line) => line.split(' | ')[0])).toEqual(['Material cost', 'Subtotal (before tax)', 'Tax', 'Total (incl. tax)', 'Gross margin (%)', '1 line has no price; this quotation is incomplete.'])
+    expect(tail.map((line) => line.split(' | ')[0])).toEqual(['Material cost', 'Processing fees', 'DFM adjustments', 'Subtotal (before tax)', 'Tax', 'Total (incl. tax)', 'Gross margin (%)', '1 line has no price; this quotation is incomplete.'])
     for (const sheet of workbook.worksheets) {
       sheet.eachRow((row) => {
         row.eachCell((cell) => {

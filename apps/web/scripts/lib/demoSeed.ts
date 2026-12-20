@@ -8,6 +8,7 @@ import { ensureBuiltInRoles, roleIdByCode } from '../../src/modules/identity'
 import { ensureDefaultRuleVersion } from '../../src/modules/matching'
 import { decideRows, REVIEW_BATCH_LIMIT } from '../../src/modules/review'
 import { createDraftFromVersions, parseTruthSignature } from '../../src/modules/rules'
+import { seedGeneratedLibrary } from '../../src/modules/processingFee'
 import { putObject } from '../../src/lib/storage/objectStorage'
 import { ensureStoredFileRecord } from '../../src/lib/storage/storedFiles'
 import { type BomImportJobData, processBomImport } from '../../src/worker/importWorker'
@@ -180,7 +181,15 @@ export const seedDemo = async (options: DemoSeedOptions): Promise<DemoSeedResult
     return { id: String(bundle.id), versionCode: String(bundle.versionCode) }
   })
 
-  // 3. 物料库与真值表（文件不在就跳过：镜像默认不带它们）
+  // 3. 加工费规则库（清单第 197 节）：库里没有现行版本时，建「生成的基线（归档）+ 基线加 0.3 元（现行）」两份；
+  //    幂等，重跑演示库不会重建。没有操作人：它是系统的规则库，不属于试用账号
+  await step(state, 'fees', async () => {
+    const seeded = await seedGeneratedLibrary(payload)
+    if (seeded.created) log(`[seed:demo] 加工费规则库：现行版本 ${seeded.activeVersion}`)
+    return seeded
+  })
+
+  // 4. 物料库与真值表（文件不在就跳过：镜像默认不带它们）
   if (options.materialsFile) {
     await step(state, 'materials', async () => {
       if (await readFile(options.materialsFile as string).catch(() => null)) {
@@ -209,7 +218,7 @@ export const seedDemo = async (options: DemoSeedOptions): Promise<DemoSeedResult
     })
   }
 
-  // 4. 项目：一份 BOM 一个演示项目，按（客户，编码）查到了就复用
+  // 5. 项目：一份 BOM 一个演示项目，按（客户，编码）查到了就复用
   const projectIds = new Map<string, string>()
   await step(state, 'projects', async () => {
     for (const bom of boms) {
@@ -226,7 +235,7 @@ export const seedDemo = async (options: DemoSeedOptions): Promise<DemoSeedResult
     }
   })
 
-  // 5. 示例 BOM：走真实的导入与匹配。同一份文件给同一个客户只导一次（按文件哈希判断，与上传接口的重复判断一致）
+  // 6. 示例 BOM：走真实的导入与匹配。同一份文件给同一个客户只导一次（按文件哈希判断，与上传接口的重复判断一致）
   const results: DemoSeedBomResult[] = []
   for (const bom of boms) {
     results.push(
@@ -279,7 +288,7 @@ export const seedDemo = async (options: DemoSeedOptions): Promise<DemoSeedResult
     )
   }
 
-  // 6. 复核：reviewed 的那几份把匹配上的行确认掉（每个批次不超过复核接口的上限）。已经确认过的行再跑一次不会有变化
+  // 7. 复核：reviewed 的那几份把匹配上的行确认掉（每个批次不超过复核接口的上限）。已经确认过的行再跑一次不会有变化
   for (const [index, bom] of boms.entries()) {
     if (bom.review !== 'reviewed') continue
     const bomFileId = results[index]?.bomFileId

@@ -89,6 +89,15 @@ export const Quotations: CollectionConfig = {
     { name: 'noPriceCount', label: L('缺价行数', 'Items without price'), type: 'number', defaultValue: 0 },
     { name: 'unmatchedCount', label: L('未匹配行数', 'Unmatched items'), type: 'number', defaultValue: 0 },
     { name: 'materialCost', label: L('材料成本', 'Material cost'), type: 'number' },
+    // 加工费与可制造性调整的合计（清单第 197 节）：明细算出来之后写在这里；评审结果整份在 dfmReview 里
+    { name: 'processingFeeTotal', label: L('加工费合计', 'Processing fee total'), type: 'number' },
+    { name: 'dfmAdjustmentTotal', label: L('可制造性调整合计', 'DFM adjustment total'), type: 'number' },
+    {
+      name: 'dfmReview',
+      label: L('可制造性评审', 'DFM review'),
+      type: 'json',
+      admin: { description: L('这次计价的可制造性评审结果：规则版本、命中的检查项（风险、提示、涉及的行与调整额）', 'DFM review of this pricing run: rule version, findings (risk, message, lines and amounts)') },
+    },
     { name: 'subtotal', label: L('小计（税前）', 'Subtotal (before tax)'), type: 'number' },
     { name: 'taxAmount', label: L('税额', 'Tax'), type: 'number' },
     { name: 'totalAmount', label: L('含税合计', 'Total'), type: 'number', index: true },
@@ -141,6 +150,17 @@ export const Quotations: CollectionConfig = {
         { name: 'unitPrice', label: L('单价（报价币种）', 'Unit price (quotation currency)'), type: 'number' },
         { name: 'costExtended', label: L('行成本', 'Extended cost'), type: 'number' },
         { name: 'extendedPrice', label: L('行金额', 'Extended price'), type: 'number' },
+        // 加工费与可制造性调整（清单第 197 节）：单价、行金额与解析结果（行成本合计 = costExtended + processingFeeExtended + dfmExtended）
+        { name: 'processingFeePerPiece', label: L('单件加工费', 'Processing fee per piece'), type: 'number' },
+        { name: 'processingFeeExtended', label: L('加工费行金额', 'Processing fee extended'), type: 'number' },
+        { name: 'dfmAdjustmentPerPiece', label: L('可制造性调整（每件）', 'DFM adjustment per piece'), type: 'number' },
+        { name: 'dfmExtended', label: L('可制造性调整行金额', 'DFM adjustment extended'), type: 'number' },
+        {
+          name: 'feeStatus',
+          label: L('加工费解析结果', 'Fee resolution'),
+          type: 'text',
+          admin: { description: L('resolved 取到 / unmapped 人工确认对不上 / no-rule 解析不出 / no-library 没有现行规则库 / sub 子装配行', 'resolved / unmapped / no-rule / no-library / sub (rolled up from children)') },
+        },
         { name: 'flags', label: L('标记', 'Flags'), type: 'json', admin: { hidden: true } },
         // 其它来源的报价（降本建议用）：供应商、原币单价、折算后的单价
         { name: 'alternatives', label: L('其它来源', 'Alternatives'), type: 'json', admin: { hidden: true } },

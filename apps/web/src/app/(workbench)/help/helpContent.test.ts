@@ -27,6 +27,7 @@ const NOT_UI_LABELS = new Set([
   'Merge into …',
   'Notifications and reminders',
   'a match with little confidence',
+  'copy into a draft → edit → publish',
   'how good are the rules',
   'issue with unpriced lines',
 ])

@@ -1,3 +1,5 @@
+import type { ProcessCategoryOrUnknown } from '@autobom/core'
+
 export type ImportIssue = {
   rowNo?: number
   field?: string
@@ -56,6 +58,17 @@ export type MaterialNormalizedRow = {
   manufacturerPN?: string
   defaultPackage?: string
   lifecycleStatus?: string
+  // 加工费与成本（第 197 节 A 路，列名原样保留；归一规则都在 @autobom/core 的 processingFee/）：
+  //   installation：工作簿「安装方式(第二页)」一列的原文
+  //   processCategory：normalizeProcessCategory(安装方式原文) 的结果（六个类别之一或 'unknown'）
+  //   packageFamily：packageFamilyOf(封装) 的族名（认不出时是空串）
+  //   processingFeeCode：工作簿「加工费用代码(第二页)」一列的原文（raw）与 normalizeFeeCode 的归一键（key）
+  //   libraryTotalCost：工作簿「总成本」一列的原值（空格子或不是数字 → null）
+  installation?: string
+  processCategory?: ProcessCategoryOrUnknown
+  packageFamily?: string
+  processingFeeCode?: { raw: string; key: string }
+  libraryTotalCost?: number | null
   rawParameters: Record<string, unknown>
 }
 

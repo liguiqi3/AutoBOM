@@ -1,6 +1,6 @@
 ---
 title: System architecture
-description: What AutoBOM is, the overall layering and runtime topology, the repository layout, the 12 business modules and their dependency directions, the end-to-end flows, the principles that run through the whole system, and where to start reading
+description: What AutoBOM is, the overall layering and runtime topology, the repository layout, the 13 business modules and their dependency directions, the end-to-end flows, the principles that run through the whole system, and where to start reading
 sidebar_position: 1
 ---
 
@@ -19,7 +19,7 @@ Companies in hardware development and electronics manufacturing receive BOM spre
 
 It is a **self-hosted web application**: the data lives in your own PostgreSQL and object storage; the interface, the admin panel, exported files and API errors come in six languages; external programs get an open API with keys, rate limiting and usage accounting; the rule library in the repository can be used as is, while the material library, truth table and sample BOMs are the deployer's own data.
 
-Scale (counted in the repository on 2026-12-20): 12 business modules, 62 business collections, 162 route handler files, 47 pages, 6 queues, 38 permission points, 56 migrations; on the test side 172 unit and regression spec files, 89 integration spec files and 63 end-to-end spec files.
+Scale (counted in the repository on 2026-12-20): 13 business modules, 64 business collections, 162 route handler files, 48 pages, 6 queues, 40 permission points, 59 migrations; on the test side 186 unit and regression spec files, 91 integration spec files and 64 end-to-end spec files.
 
 ## One diagram {#at-a-glance}
 
@@ -79,7 +79,7 @@ Three sentences:
 | Layer | Technology |
 | --- | --- |
 | Frontend | Next.js 16 (App Router, React 19, strict TypeScript); no UI component framework, styling is one hand-written CSS file |
-| Application and admin | Payload CMS 3: data modelling (62 business collections, 1 global config), Local API, the `/admin` panel; `@payloadcms/db-postgres` and `@payloadcms/richtext-lexical` at the same version |
+| Application and admin | Payload CMS 3: data modelling (64 business collections, 1 global config), Local API, the `/admin` panel; `@payloadcms/db-postgres` and `@payloadcms/richtext-lexical` at the same version |
 | Database | PostgreSQL 16 (`pg_trgm` extension) through `pg`; the schema is created and upgraded only by migrations |
 | Queues | Redis 7 with BullMQ, six queues: import, matching, export, notification, quotation, maintenance |
 | Object storage | Standard S3 interface (the bundled Compose files provide RustFS; any S3-compatible service works); falls back to the local directory `storage/objects/` when not configured |
@@ -134,10 +134,10 @@ AutoBOM/
 │  │  ├─ src/app/
 │  │  │  ├─ (site)/          # website: home, product, solutions, deployment and support, online demo
 │  │  │  ├─ (auth)/          # login, registration, password recovery
-│  │  │  ├─ (workbench)/     # the 37 workbench pages (used after login)
+│  │  │  ├─ (workbench)/     # the 38 workbench pages (used after login)
 │  │  │  ├─ (payload)/       # Payload admin (/admin) and the mount points of custom components
 │  │  │  └─ api/             # the application's own APIs: public APIs for the pages and the /api/v1 open API
-│  │  ├─ src/modules/<domain>/ # 12 business modules: collections/ configs, services/ domain logic, index.ts public entry
+│  │  ├─ src/modules/<domain>/ # 13 business modules: collections/ configs, services/ domain logic, index.ts public entry
 │  │  ├─ src/lib/            # platform layer: database, queues, storage, permissions, environment, i18n and more
 │  │  ├─ src/i18n/           # dictionaries in six languages, translations of API errors
 │  │  ├─ src/components/     # components shared across pages (admin/ holds the admin panel customizations)
@@ -176,7 +176,7 @@ The sample data pack (`samples/`) is fictional: every customer, manufacturer, pa
 
 Dependencies only point downwards: pages, routes, the worker and admin components depend on modules; modules depend on the platform layer and the shared packages; the platform layer depends on the shared packages; the shared packages depend on nothing in the app.
 
-## The twelve business modules {#modules}
+## The thirteen business modules {#modules}
 
 The collections and the domain services of one business domain live in the same module directory, so changing one thing does not mean hunting across directories.
 
@@ -189,7 +189,8 @@ The collections and the domain services of one business domain live in the same 
 | `review` | Review queue, row decisions, four-eyes approval, row comments, carry-over | Review queue, review workbench |
 | `materials` | Material library, parameters, aliases, data governance, change requests | Material search, material detail, data governance |
 | `customers` | Customers, customer codes and preferences, projects | Projects |
-| `quotation` | Price lists, exchange rates, quotation terms, quotations, batch quoting and export | Quotations |
+| `quotation` | Price lists, exchange rates, quotation terms, quotations, batch quoting and export; the processing fee and the DFM review ride along with pricing | Quotations |
+| `processingFee` | Versions of the processing fee library (draft / active / archived), DFM checks, manual mapping of processing fee codes | Processing fees |
 | `identity` | Accounts, roles, login hardening, two-factor authentication, single sign-on | Login, account security |
 | `integrations` | Open API conversion, external connections, Odoo / Jira / Confluence connectors, automatic sync, telemetry | The integrations panel in the admin panel |
 | `notify` | In-app notifications and the email exit (leaf module) | Notification center |

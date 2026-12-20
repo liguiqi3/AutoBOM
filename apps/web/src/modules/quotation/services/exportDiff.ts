@@ -36,6 +36,7 @@ const CHANGE_KEYS: Record<RevisionChange, string> = {
   cost: 'qd.diff.change.cost',
   price: 'qd.diff.change.price',
   amount: 'qd.diff.change.amount',
+  fee: 'qd.diff.change.fee',
   subBom: 'qd.diff.change.subBom',
 }
 
@@ -109,6 +110,9 @@ export const createQuotationDiffWorkbook = async (input: QuotationDiffExportInpu
     [say('qd.diff.item'), ofBefore(say('qd.total.amount')), ofAfter(say('qd.total.amount')), say('qd.diff.delta')],
     [
       moneyRow(say('qd.total.materialCost'), summary.materialCost),
+      // 加工费与可制造性调整（清单第 197 节）：加上之前导出的快照里没有，两版都是 0、差也是 0，照常列出
+      moneyRow(say('qd.total.feeTotal'), summary.processingFee),
+      moneyRow(say('qd.total.dfmTotal'), summary.dfmAdjustment),
       moneyRow(say('qd.total.subtotal'), summary.subtotal),
       moneyRow(say('qd.total.tax'), summary.taxAmount),
       moneyRow(say('qd.total.total'), summary.total),
@@ -131,6 +135,8 @@ export const createQuotationDiffWorkbook = async (input: QuotationDiffExportInpu
     [say('qd.diff.kind.unchanged'), summary.unchanged],
     [say('qd.diff.change.price'), summary.priceChanged],
     [say('qd.diff.change.cost'), summary.costChanged],
+    // 加工费变了多少行（清单第 197 节）
+    [say('qd.diff.change.fee'), summary.feeChanged],
     [say('qd.diff.change.status'), summary.statusChanged],
     [say('qd.diff.priced'), summary.priced],
     [say('qd.diff.unpriced'), summary.unpriced],
@@ -176,6 +182,9 @@ export const createQuotationDiffWorkbook = async (input: QuotationDiffExportInpu
       next?.unitPrice ?? '',
       old?.unitCost ?? '',
       next?.unitCost ?? '',
+      old?.processingFeeExtended ?? '',
+      next?.processingFeeExtended ?? '',
+      deltaOr(entry.feeDelta),
       old?.extendedPrice ?? '',
       next?.extendedPrice ?? '',
       deltaOr(entry.amountDelta),
@@ -204,13 +213,17 @@ export const createQuotationDiffWorkbook = async (input: QuotationDiffExportInpu
       ofAfter(say('qd.col.unitPrice')),
       ofBefore(say('qd.col.unitCost')),
       ofAfter(say('qd.col.unitCost')),
+      // 加工费（清单第 197 节）：两版各一列，最后是差
+      ofBefore(say('qd.col.feeAmount')),
+      ofAfter(say('qd.col.feeAmount')),
+      say('qd.diff.delta'),
       ofBefore(say('qd.col.extPrice')),
       ofAfter(say('qd.col.extPrice')),
       say('qd.diff.delta'),
       say('qd.diff.change'),
     ],
     rows,
-    [6, 16, 36, 16, 16, 20, 20, 10, 10, 10, 10, 20, 20, 12, 12, 12, 12, 14, 14, 14, 18],
+    [6, 16, 36, 16, 16, 20, 20, 10, 10, 10, 10, 20, 20, 12, 12, 12, 12, 14, 14, 14, 14, 14, 18],
   )
   for (const column of [8, 9]) applyFormat(lines, 2, last, column, '#,##0')
   for (const column of [14, 15, 16, 17]) applyFormat(lines, 2, last, column, '#,##0.0000')

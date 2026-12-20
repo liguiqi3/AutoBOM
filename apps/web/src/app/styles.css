@@ -3677,6 +3677,45 @@ html[data-theme='dark'] .theme-toggle-icon {
   border-bottom: 0;
 }
 
+/* 宽表的操作列钉在右缘（表格带 sticky-actions-table 类；加工费规则库的版本表与代码映射表）：表比卡片宽、在卡片里横向滚动时
+   行操作始终可见——第一版在 1440 宽的德文界面里操作列整列落在卡片外，要横向滚动才找得到按钮。与 BOM 详情行表的
+   sticky-actions 同一做法。钉住的格子要盖住从它下面滚过去的格子，所以底色写不透明的：隔行与悬停各一份，写在上面两条的后面
+   （权重相同、后者胜）。手机上不钉：操作列比屏幕的一半还宽，钉住会把整张表盖住 */
+.table-wrap .sticky-actions-table th:last-child,
+.table-wrap .sticky-actions-table tbody td:last-child {
+  max-width: none;
+  position: sticky;
+  right: 0;
+}
+
+.table-wrap .sticky-actions-table thead th:last-child {
+  z-index: 3;
+}
+
+.table-wrap .sticky-actions-table tbody td:last-child {
+  background: var(--panel);
+}
+
+.table-wrap .sticky-actions-table tbody tr:nth-child(even) td:last-child {
+  background: color-mix(in srgb, var(--panel-soft) 36%, var(--panel));
+}
+
+.table-wrap .sticky-actions-table tbody tr:hover td:last-child {
+  background: color-mix(in srgb, var(--panel-soft) 85%, var(--panel));
+}
+
+/* 空状态那一行只有一格、横跨整张表：不钉 */
+.table-wrap .sticky-actions-table tbody td[colspan] {
+  position: static;
+}
+
+@media (max-width: 720px) {
+  .table-wrap .sticky-actions-table th:last-child,
+  .table-wrap .sticky-actions-table tbody td:last-child {
+    position: static;
+  }
+}
+
 /* ---- 表格的列宽拖拽（components/ResizableTable.tsx）：热区、竖线与「锁定期间不设单元格最大宽度」三条规则在组件自己的样式表
    ResizableTable.module.css 里（清单第 176 节挪过去的：后台的自定义页面也用这个组件，而两处加载的全局样式表不同）。
    工作台这边不再有为它写的规则 ---- */

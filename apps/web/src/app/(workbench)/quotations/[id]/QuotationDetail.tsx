@@ -9,7 +9,8 @@ import { ExportLanguageSelect } from '@/components/ExportLanguageSelect'
 import { ResizableTable } from '@/components/ResizableTable'
 import { StatusBadge } from '@/components/StatusBadge'
 import { LOCALE_META, type Locale } from '@/i18n/config'
-import { formatMoney, hierarchicalNumbers, levelOf, type QuotationCompare } from '@/modules/quotation/client'
+import { formatMoney, hierarchicalNumbers, levelOf, type DfmReviewRecord, type QuotationCompare } from '@/modules/quotation/client'
+import { FEE_RESOLUTION_KEYS } from '@/modules/processingFee/client'
 import { countText } from '@/i18n/dictionaries'
 import { useLocale, useT } from '@/i18n/I18nProvider'
 import { translatorFor } from '@/i18n/language'
@@ -28,6 +29,11 @@ const text = (value: unknown) => (value === null || value === undefined ? '' : S
 const number = (value: unknown) => (typeof value === 'number' ? value : null)
 const records = (value: unknown): Array<Record<string, unknown>> => (Array.isArray(value) ? (value as Array<Record<string, unknown>>) : [])
 const summaryOf = (quotation: Quotation) => (quotation.summary && typeof quotation.summary === 'object' ? (quotation.summary as Record<string, unknown>) : {})
+// 可制造性评审结果（清单第 197 节）：报价单上整份存着；加上评审之前的报价单没有这个字段
+const dfmReviewOf = (quotation: Quotation): DfmReviewRecord | null => {
+  const review = quotation.dfmReview
+  return review !== null && typeof review === 'object' && !Array.isArray(review) ? (review as unknown as DfmReviewRecord) : null
+}
 const ratesOf = (quotation: Quotation) =>
   (quotation.exchangeRates && typeof quotation.exchangeRates === 'object' ? quotation.exchangeRates : {}) as Record<string, { rate?: number | null; effectiveOn?: string | null }>
 const relationId = (value: unknown) => (typeof value === 'object' && value !== null ? String((value as { id: unknown }).id) : String(value || ''))
@@ -84,6 +90,11 @@ export const QuotationDetail = ({
   const unmatched = Number(quotation.unmatchedCount ?? 0)
   const savings = Number(summary.potentialSavings ?? 0)
   const gapCount = noPrice + unmatched + Number(summary.substitutesCount ?? 0)
+  // 加工费与可制造性评审（清单第 197 节）：两个合计在表头补两行；评审块在明细页签下面
+  const feeTotal = Number(quotation.processingFeeTotal ?? 0)
+  const dfmTotal = Number(quotation.dfmAdjustmentTotal ?? 0)
+  const feeUnresolved = Number(summary.feeUnresolvedCount ?? 0)
+  const dfmReview = dfmReviewOf(quotation)
   const exportFileId = relationId(quotation.exportFile)
   const createdBy = quotation.createdBy as { id?: string; username?: string; email?: string } | null | undefined
 
@@ -216,6 +227,8 @@ export const QuotationDetail = ({
         </div>
         <div className="qd-totals">
           <div><span>{t('qd.total.materialCost')}</span><b>{money(quotation.materialCost)}</b></div>
+          {feeTotal > 0 && <div><span>{t('qd.total.feeTotal')}</span><b>{money(feeTotal)}</b></div>}
+          {dfmTotal > 0 && <div><span>{t('qd.total.dfmTotal')}</span><b>{money(dfmTotal)}</b></div>}
           <div><span>{t('qd.total.subtotal')}</span><b>{money(quotation.subtotal)}</b></div>
           <div><span>{t('qd.total.tax')}</span><b>{money(quotation.taxAmount)}</b></div>
           <div className="is-total"><span>{t('qd.total.total')}</span><b>{money(quotation.totalAmount)}</b></div>
@@ -339,6 +352,7 @@ export const QuotationDetail = ({
                   <th>{t('qd.col.tier')}</th>
                   <th>{t('qd.col.unitCost')}</th>
                   <th>{t('qd.col.unitPrice')}</th>
+                  <th title={t('qd.col.feeUnitHint')}>{t('qd.col.feeUnit')}</th>
                   <th>{t('qd.col.extPrice')}</th>
                   <th>{t('qd.col.flags')}</th>
                 </tr>
@@ -350,6 +364,10 @@ export const QuotationDetail = ({
               </tbody>
             </table>
           </ResizableTable>
+          {feeUnresolved > 0 && (
+            <p style={{ color: 'var(--warn, #b45309)', fontSize: 12, margin: '8px 0 0' }}>{countText(locale, 'qd.fee.unresolved', feeUnresolved)}</p>
+          )}
+          {dfmReview && <DfmReviewCard lineLabelOf={rowLabelOf(items, lineLabel)} review={dfmReview} total={dfmTotal} />}
         </section>
       )}
 
@@ -446,6 +464,69 @@ export const QuotationDetail = ({
   )
 }
 
+// BOM 行的键 → 明细序号（评审结果里记的是 BOM 行的键，页面上按序号显示）
+const rowLabelOf = (items: Item[], lineLabel: (item: Item) => number | string): Map<string, number | string> => {
+  const labels = new Map<string, number | string>()
+  for (const item of items) {
+    const key = relationId(item.bomRow)
+    if (key && !labels.has(key)) labels.set(key, lineLabel(item))
+  }
+  return labels
+}
+
+// 可制造性评审块（清单第 197 节）：命中的检查项按风险从高到低分组，每组列检查项、提示、涉及的行与数量、每件调整额与调整小计
+const RISK_ORDER: Array<'high' | 'medium' | 'low'> = ['high', 'medium', 'low']
+
+const DfmReviewCard = ({ review, lineLabelOf, total }: { review: DfmReviewRecord; lineLabelOf: Map<string, number | string>; total: number }) => {
+  const t = useT()
+  const byRisk = (risk: 'high' | 'medium' | 'low') => review.findings.filter((finding) => finding.risk === risk)
+  return (
+    <div style={{ marginTop: 14 }} data-testid="quotation-dfm">
+      <h3 style={{ fontSize: 13, margin: '0 0 4px' }}>{t('qd.fee.title')}</h3>
+      <p className="muted" style={{ fontSize: 12, margin: '0 0 8px' }}>
+        {t('qd.fee.reviewedBy').replace('{version}', review.feeVersion || '—')}
+        {' · '}
+        {t('qd.fee.total').replace('{n}', formatMoney(total))}
+      </p>
+      <ResizableTable storageKey="quotations.detail.dfm">
+        <table>
+          <thead>
+            <tr>
+              <th>{t('dfm.col.risk')}</th>
+              <th>{t('dfm.col.check')}</th>
+              <th>{t('dfm.col.message')}</th>
+              <th>{t('dfm.col.lines')}</th>
+              <th>{t('dfm.col.qty')}</th>
+              <th>{t('dfm.col.adj')}</th>
+              <th>{t('dfm.col.adjTotal')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {RISK_ORDER.flatMap((risk) =>
+              byRisk(risk).map((finding) => (
+                <tr key={finding.checkId}>
+                  <td><span className={`status ${risk === 'high' ? 'danger' : risk === 'medium' ? 'warn' : 'ok'}`}>{t(`dfm.risk.${risk}`)}</span></td>
+                  <td>{finding.title}</td>
+                  <td className="muted" style={{ fontSize: 12 }}>{finding.message}</td>
+                  <td className="mono" style={{ fontSize: 12 }} title={finding.lineKeys.map((key) => String(lineLabelOf.get(key) ?? key)).join(', ')}>
+                    {finding.lineKeys.map((key) => lineLabelOf.get(key) ?? key).join(', ')}
+                  </td>
+                  <td className="mono-num">{finding.quantity}</td>
+                  <td className="mono-num">{formatMoney(finding.adjustmentPerPieceCNY, 2)}</td>
+                  <td className="mono-num">{formatMoney(finding.adjustmentCNY, 2)}</td>
+                </tr>
+              )),
+            )}
+            {review.findings.length === 0 && (
+              <tr><td className="muted" colSpan={7} style={{ padding: 12, textAlign: 'center' }}>{t('qd.fee.none')}</td></tr>
+            )}
+          </tbody>
+        </table>
+      </ResizableTable>
+    </div>
+  )
+}
+
 const ItemRow = ({ item, lineLabel, multiLevel }: { item: Item; lineLabel: number | string; multiLevel: boolean }) => {
   const t = useT()
   const currency = item.sourceCurrency || ''
@@ -487,6 +568,18 @@ const ItemRow = ({ item, lineLabel, multiLevel }: { item: Item; lineLabel: numbe
       <td className="mono-num">{item.tierQty ?? '—'}</td>
       <td className="mono-num">{formatMoney(item.unitCost, 4)}</td>
       <td className="mono-num">{formatMoney(item.unitPrice, 4)}</td>
+      {/* 加工费（清单第 197 节）：解析不出（人工确认对不上 / 自动解析对不上）的行是空格子，并标出原因 */}
+      <td className="mono-num">
+        {item.processingFeePerPiece === null || item.processingFeePerPiece === undefined ? (
+          item.feeStatus === 'unmapped' || item.feeStatus === 'no-rule' ? (
+            <span className="muted" title={t(FEE_RESOLUTION_KEYS[item.feeStatus] ?? 'fee.resolution.noRule')}>{t('qd.fee.unresolvedCell')}</span>
+          ) : (
+            '—'
+          )
+        ) : (
+          formatMoney(item.processingFeePerPiece, 4)
+        )}
+      </td>
       <td className="mono-num" style={{ fontWeight: 600, textAlign: 'right' }}>{formatMoney(item.extendedPrice)}</td>
       <td className="muted" style={{ fontSize: 12 }}>{flagText}</td>
     </tr>

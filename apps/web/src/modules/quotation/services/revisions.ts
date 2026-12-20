@@ -52,6 +52,9 @@ const itemOf = (value: unknown): RevisionItem => {
     unitPrice: nullableNumber(item.unitPrice),
     costExtended: nullableNumber(item.costExtended),
     extendedPrice: nullableNumber(item.extendedPrice),
+    // 加工费与可制造性调整（清单第 197 节）：加上这几列之前的快照里没有，对比时按「没有」处理
+    processingFeeExtended: nullableNumber(item.processingFeeExtended),
+    dfmExtended: nullableNumber(item.dfmExtended),
     flags: stringsOf(item.flags),
   }
 }
@@ -73,6 +76,9 @@ export const snapshotOf = (doc: Record<string, unknown>, head: { revisionNo: num
     itemCount: numberOf(doc.itemCount),
     noPriceCount: numberOf(doc.noPriceCount),
     unmatchedCount: numberOf(doc.unmatchedCount),
+    // 加工费与可制造性调整（清单第 197 节）：加上之前的快照里没有，读回来是 0
+    processingFeeTotal: numberOf(doc.processingFeeTotal),
+    dfmAdjustmentTotal: numberOf(doc.dfmAdjustmentTotal),
   },
 })
 
@@ -142,6 +148,8 @@ export const snapshotOfRevision = (doc: Record<string, unknown>): RevisionSnapsh
       itemCount: numberOf(stored.itemCount),
       noPriceCount: numberOf(stored.noPriceCount),
       unmatchedCount: numberOf(stored.unmatchedCount),
+      processingFeeTotal: numberOf(stored.processingFeeTotal),
+      dfmAdjustmentTotal: numberOf(stored.dfmAdjustmentTotal),
     },
   }
 }

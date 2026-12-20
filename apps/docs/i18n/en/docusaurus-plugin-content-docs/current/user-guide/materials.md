@@ -23,6 +23,7 @@ Click a row to open the detail page:
 | PN aliases | Other ways this material is written in the documents of different customers or vendors. The more aliases there are, the more easily fuzzy matching hits |
 | Reuse | Reuse count, project count, first and last use, and the project list grouped by customer and project (see [Material reuse rate](#reuse) below) |
 | Source | Which import job wrote the material, and whether it is valid |
+| Cost & processing | Process category, package family, processing fee code (raw text and normalized key), cost basis, purchase cost, library total cost, rule list version |
 
 "Request a change" and "Request deactivation" in the header open the [new change request](/user-guide/material-governance#request-submit) dialog on the governance page with this material, its fields prefilled with the current values. Use them when your account does not hold "Materials: edit" or when an approval trail is wanted; somebody else decides.
 
@@ -38,6 +39,22 @@ How many BOMs use a material, and whether each use is its first, is visible in f
 How it is computed: when an engineer confirms "this row of this BOM uses this material" during the review, the system records one use; reuse counts and rates are derived from those confirmed decisions and are **never written by the import itself**. The derivation runs once a minute in the background worker, so a freshly confirmed row can take up to a minute to show up (an administrator can also trigger a round manually, see [the material API](/api/materials#usage)); after a confirmation is undone (the row is reopened) it likewise stops counting after up to a minute. Reusing the same material within one project does not count — reuse means "another project used it first".
 
 Data scope: an account restricted to a customer scope only sees the usage under its own customers (the reuse counts, the project list and the per-customer rates); accounts with the global scope see everything. The material master data itself is visible to every account holding "Materials: view", regardless of the data scope.
+## Cost & processing {#cost-processing}
+
+The "Cost & processing" section is written by the material library import: the three columns of the workbook (installation method, processing fee code, total cost) are normalized and split with the same rules as everywhere else (the installation method becomes the process category, the package is reduced to its package family, and the total cost is split into purchase cost and baseline processing fee - the total cost is read as purchase cost plus processing fee). Everybody who can see the material can see this section, with the same visibility as the normalized parameters and no separate permission point. A legacy row that has not been backfilled yet, or a workbook without these columns, shows an em dash in the empty spots.
+
+The four cost basis values:
+
+| Cost basis | Meaning |
+| --- | --- |
+| Cost split | The total cost was split with the rule list of that moment: total cost minus baseline processing fee gives the purchase cost; the row records which rule list version was used and which baseline rule (rule ID and baseline fee), so the split can be recomputed later |
+| No rule | There was no rule list yet, or no rule matched this material: the purchase cost is recorded as the total cost for now. After the rule list is published (or a new version is published), the next backfill re-splits these rows with the current list |
+| Placeholder total | The total cost is a placeholder value (1,000,000 or more, or 0 or less): not split, both fields empty |
+| No total cost | The workbook has no total cost (or it is not a number): not split, both fields empty |
+
+### Backfill and re-splitting {#cost-backfill}
+
+After an upgrade the three cells of the existing materials (in the parameter JSON) are moved onto the new fields: the worker runs one backfill round 45 seconds after startup; alternatively run `pnpm materials:backfill-costs` on the server. It reports how much was processed (scanned, updated, of which firstFill first-time fills and noRuleResplit no-rule re-splits, what remains in remaining, and the rule list version used in feeListVersion). Rows without the three cells are recorded as "No total cost" and are not scanned again; running it again only processes what is left. Run it once more after the rule list has been published and the rows recorded as "No rule" before that are re-split with the current list (running it again under the same list version changes nothing; rows with other cost basis values such as "Cost split" are not touched).
 
 ## Where materials come from {#source}
 

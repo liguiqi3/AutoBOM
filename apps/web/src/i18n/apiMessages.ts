@@ -548,6 +548,17 @@ const exact: Record<string, string> = {
     "这一处之后已经有了新的取舍，不能撤销这一条。": "A newer decision has been made on this difference since; this one can no longer be undone.",
     "只有两个上传文件的对比记录能导出合并结果。": "Only a compare record of two uploaded files can export a merged result.",
     "这份对比记录引用的文件已经不在对象存储里，导出不了。": "The files this compare record refers to are no longer in the object storage; export is not possible.",
+  // 加工费规则库（modules/processingFee/services/library.ts）
+  '加工费规则库的版本不存在。': 'The fee library version does not exist.',
+  '只有草稿版本的规则库可以发布。': 'Only a draft of the fee library can be published.',
+  '只有草稿可以修改；发布之后不可改，要从它改就先复制一份新草稿。': 'Only drafts can be edited; a published version is locked. Copy it into a new draft to make changes.',
+  '这份记录缺版本号，不能当规则版本用。': 'This record has no version code and cannot be used as a fee library version.',
+  '还没有现行版本，没有可复制的规则。先用 seed:demo 或在后台建一份并发布。': 'There is no active fee library yet, so there is nothing to copy. Generate one with seed:demo or create and publish one in the admin panel.',
+  '这份规则一条基线都没有，不能发布。先补上至少一条基线，再发布。': 'This fee library has no base rules and cannot be published. Add at least one base rule, then publish.',
+  '上调金额要是 0 或正数（元/件）。': 'The uplift must be 0 or a positive number (CNY per piece).',
+  '上调要写明原因。': 'State the reason for the uplift.',
+  '加工费代码不能是空的。': 'The fee code cannot be empty.',
+  '基线至少要有一条规则。': 'The base fees need at least one rule.',
 }
 
 // 客户偏好的两项字段（modules/customers/collections/Customers.ts 的 checks）：原因里点名的是它们，按语言换成后台字段叫法表里的写法
@@ -705,6 +716,29 @@ const patterns: Array<{ pattern: RegExp; text: string | ((groups: string[], loca
   { pattern: /^这次导入生成的 BOM 已经有 (\d+) 份报价单，不能回滚：报价单是发给客户的依据。$/, text: 'The BOM created by this import already has {0} quotation{+s} and cannot be rolled back: quotations are sent to customers.' },
   { pattern: /^这次导入生成的 BOM 已经被 (\d+) 行引用作子 BOM，不能回滚：回滚会把这些行上的引用一并清掉。$/, text: 'The BOM created by this import is already referenced as a sub-BOM by {0} row{+s} and cannot be rolled back: a rollback would clear {those references|that reference}.' },
   { pattern: /^没有第 (\d+) 次计价记录。$/, text: 'This quotation has no pricing run {0}.' },
+  // 加工费规则库：版本号撞车与映射指向的规则不存在
+  { pattern: /^版本号「(.+)」已经用过了。$/, text: 'The version code "{0}" is already in use.' },
+  { pattern: /^现行版本里没有 id 为「(.+)」的基线规则，映射不上去。$/, text: 'The active version has no base rule with id "{0}"; the mapping cannot be saved.' },
+  // 加工费草稿校验的问题清单（modules/processingFee/services/feeModel.ts 的 validateDraftContent）：每条问题先按单条登记，
+  // 服务把几条连成一句带回时由最后那条按句拆开逐条取词再连回去（中文与日文直接连，其余语言词间补一个空格）
+  { pattern: /^基线第 (\d+) 条缺少 id。$/, text: 'Base fee row {0} must have an id.' },
+  { pattern: /^基线第 (\d+) 条的 id「(.+)」重复了。$/, text: 'Base fee row {0} must use a unique id; "{1}" is already taken.' },
+  { pattern: /^基线第 (\d+) 条的单件加工费要是 0 或正数。$/, text: 'The per-piece fee of base fee row {0} must be 0 or a positive number.' },
+  { pattern: /^基线第 (\d+) 条的工序认不出来（贴片、机插、径向插件、轴向插件、铆钉、其它六种之一）。$/, text: 'The process of base fee row {0} cannot be recognized (one of the six: SMT, machine insertion, radial insertion, axial insertion, rivet, other).' },
+  { pattern: /^检查项第 (\d+) 条缺少 id。$/, text: 'Check row {0} must have an id.' },
+  { pattern: /^检查项第 (\d+) 条的 id「(.+)」重复了。$/, text: 'Check row {0} must use a unique id; "{1}" is already taken.' },
+  { pattern: /^检查项第 (\d+) 条缺少标题。$/, text: 'Check row {0} must have a title.' },
+  { pattern: /^检查项第 (\d+) 条缺少提示。$/, text: 'Check row {0} must have a hint.' },
+  { pattern: /^检查项第 (\d+) 条的每件调整额要是 0 或正数。$/, text: 'The per-piece adjustment of check row {0} must be 0 or a positive number.' },
+  { pattern: /^统一上调的金额不能是负数。$/, text: 'The uniform uplift cannot be negative.' },
+  {
+    pattern: /^((?:基线第|检查项第)[^。]*。|统一上调的金额不能是负数。)+$/,
+    text: (groups, locale) =>
+      groups[0]
+        .split(/(?=基线第|检查项第|统一上调)/)
+        .map((part) => localizeApiMessage(part, locale).text)
+        .join(locale === 'ja' ? '' : ' '),
+  },
   // 多级 BOM（清单第 164 节）：子 BOM 还不能报价的四种原因
   { pattern: /^子 BOM「(.+)」还没有完成匹配，不能报价。$/, text: 'Sub-BOM “{0}” has not finished matching, so it cannot be quoted.' },
   { pattern: /^子 BOM「(.+)」不属于这个客户，不能报价。$/, text: 'Sub-BOM “{0}” does not belong to this customer, so it cannot be quoted.' },

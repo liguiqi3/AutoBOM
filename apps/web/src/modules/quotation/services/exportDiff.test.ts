@@ -105,23 +105,26 @@ describe('计价差异的 Excel', () => {
 
     const totals = flat.findIndex((line) => line.startsWith(`${zh('qd.diff.item')} | `))
     expect(flat[totals]).toBe(`${zh('qd.diff.item')} | ${zh('qd.diff.ofRun', { label: zh('qd.total.amount'), n: 1 })} | ${zh('qd.diff.ofRun', { label: zh('qd.total.amount'), n: 2 })} | ${zh('qd.diff.delta')}`)
-    expect(flat.slice(totals + 1, totals + 5)).toEqual([
+    expect(flat.slice(totals + 1, totals + 7)).toEqual([
       `${zh('qd.total.materialCost')} | 300 | 431 | 131`,
+      `${zh('qd.total.feeTotal')} | 0 | 0 | 0`,
+      `${zh('qd.total.dfmTotal')} | 0 | 0 | 0`,
       `${zh('qd.total.subtotal')} | 345 | 481.25 | 136.25`,
       `${zh('qd.total.tax')} | 44.86 | 44.86 | 0`,
       `${zh('qd.total.total')} | 390.12 | 390.12 | 0`,
     ])
     // 合计是逐行加出来的：小计的差（136.25）与逐行之和一致
-    expect(flat[totals + 5]).toBe(zh('qd.diff.balancedYes'))
+    expect(flat[totals + 7]).toBe(zh('qd.diff.balancedYes'))
 
     const counts = flat.findIndex((line) => line === `${zh('qd.diff.item')} | ${zh('qd.diff.rows')}`)
-    expect(flat.slice(counts + 1, counts + 13)).toEqual([
+    expect(flat.slice(counts + 1, counts + 14)).toEqual([
       `${zh('qd.diff.kind.changed')} | 3`,
       `${zh('qd.diff.kind.added')} | 1`,
       `${zh('qd.diff.kind.removed')} | 1`,
       `${zh('qd.diff.kind.unchanged')} | 0`,
       `${zh('qd.diff.change.price')} | 1`,
       `${zh('qd.diff.change.cost')} | 1`,
+      `${zh('qd.diff.change.fee')} | 0`,
       `${zh('qd.diff.change.status')} | 2`,
       `${zh('qd.diff.priced')} | 1`,
       `${zh('qd.diff.unpriced')} | 0`,
@@ -155,6 +158,10 @@ describe('计价差异的 Excel', () => {
         zh('qd.diff.ofRun', { label: zh('qd.col.unitPrice'), n: 2 }),
         zh('qd.diff.ofRun', { label: zh('qd.col.unitCost'), n: 1 }),
         zh('qd.diff.ofRun', { label: zh('qd.col.unitCost'), n: 2 }),
+        // 加工费（清单第 197 节）：两版各一列，最后是差
+        zh('qd.diff.ofRun', { label: zh('qd.col.feeAmount'), n: 1 }),
+        zh('qd.diff.ofRun', { label: zh('qd.col.feeAmount'), n: 2 }),
+        zh('qd.diff.delta'),
         zh('qd.diff.ofRun', { label: zh('qd.col.extPrice'), n: 1 }),
         zh('qd.diff.ofRun', { label: zh('qd.col.extPrice'), n: 2 }),
         zh('qd.diff.delta'),
@@ -162,24 +169,24 @@ describe('计价差异的 Excel', () => {
       ].join(' | '),
     )
     expect(lines.rowCount).toBe(6)
-    // 变化了的行：两版各一列，变化方面用「；」连着
+    // 变化了的行：两版各一列，变化方面用「；」连着（这两行测试数据没有加工费，两列空着、差是 0）
     expect(linesOf(lines)[1]).toBe(
-      `1 | R1 | Chip resistor 10kOhm 1% 0603 | MAT-1 | MAT-1 | RC0603FR-0710KL | RC0603FR-0710KL | 10 | 10 | ${zh('status.priced')} | ${zh('status.customer_priced')} | ${zh('qx.source', { name: 'ACME Supply', code: 'SUP-A' })} | ${zh('qx.source', { name: 'Agreed', code: 'CUS' })} | 11.5 | 9.6 | 10 | 9.6 | 115 | 96 | -19 | ${[zh('qd.diff.change.status'), zh('qd.diff.change.source'), zh('qd.diff.change.cost'), zh('qd.diff.change.price'), zh('qd.diff.change.amount')].join('；')}`,
+      `1 | R1 | Chip resistor 10kOhm 1% 0603 | MAT-1 | MAT-1 | RC0603FR-0710KL | RC0603FR-0710KL | 10 | 10 | ${zh('status.priced')} | ${zh('status.customer_priced')} | ${zh('qx.source', { name: 'ACME Supply', code: 'SUP-A' })} | ${zh('qx.source', { name: 'Agreed', code: 'CUS' })} | 11.5 | 9.6 | 10 | 9.6 |  |  | 0 | 115 | 96 | -19 | ${[zh('qd.diff.change.status'), zh('qd.diff.change.source'), zh('qd.diff.change.cost'), zh('qd.diff.change.price'), zh('qd.diff.change.amount')].join('；')}`,
     )
-    // 差额是数字（分换成元），不是文字
-    expect(lineRow(lines, 1).getCell(20).value).toBe(-19)
-    expect(lineRow(lines, 1).getCell(20).numFmt).toBe('#,##0.00')
+    // 差额是数字（分换成元），不是文字（加工费的两列与差额在第 19–21 列，行金额与差额顺延到第 22–24 列）
+    expect(lineRow(lines, 1).getCell(23).value).toBe(-19)
+    expect(lineRow(lines, 1).getCell(23).numFmt).toBe('#,##0.00')
     // 新增的行：原先那一侧是空格，最后一列写「新增」；移除的行反过来
     const added = lineRow(lines, 5)
-    // 空着的一侧读回来是空值或空串
-    for (const column of [4, 6, 8, 10, 12, 14, 16, 18]) expect(added.getCell(column).value).toBeFalsy()
-    expect(added.getCell(20).value).toBe(115)
-    expect(added.getCell(21).value).toBe(zh('qd.diff.kind.added'))
+    // 空着的一侧读回来是空值或空串（含旧版那一侧的加工费）
+    for (const column of [4, 6, 8, 10, 12, 14, 16, 18, 19, 20, 21]) expect(added.getCell(column).value).toBeFalsy()
+    expect(added.getCell(23).value).toBe(115)
+    expect(added.getCell(24).value).toBe(zh('qd.diff.kind.added'))
     const removed = lineRow(lines, 4)
     expect(removed.getCell(4).value).toBe('MAT-1')
-    for (const column of [5, 9, 11, 19]) expect(removed.getCell(column).value).toBeFalsy()
-    expect(removed.getCell(20).value).toBe(-115)
-    expect(removed.getCell(21).value).toBe(zh('qd.diff.kind.removed'))
+    for (const column of [5, 9, 11, 20, 22]) expect(removed.getCell(column).value).toBeFalsy()
+    expect(removed.getCell(23).value).toBe(-115)
+    expect(removed.getCell(24).value).toBe(zh('qd.diff.kind.removed'))
     // 数量是整数格式，单价与成本四位小数
     expect(lineRow(lines, 3).getCell(9).value).toBe(20)
     expect(lineRow(lines, 3).getCell(9).numFmt).toBe('#,##0')
@@ -194,12 +201,12 @@ describe('计价差异的 Excel', () => {
     const summary = linesOf(workbook.getWorksheet('Summary') as ExcelJS.Worksheet)
     const totals = summary.findIndex((line) => line.startsWith('Item | '))
     expect(summary[totals]).toBe('Item | Amount (run 1) | Amount (run 2) | Difference')
-    expect(summary[totals + 2]).toBe('Subtotal (before tax) | 345 | 481.25 | 136.25')
-    expect(summary[totals + 5]).toBe(translate('en', 'qd.diff.balancedYes'))
+    expect(summary[totals + 4]).toBe('Subtotal (before tax) | 345 | 481.25 | 136.25')
+    expect(summary[totals + 7]).toBe(translate('en', 'qd.diff.balancedYes'))
     // 对不上时照实写：核对那一行换成「对不上」的那一句
     const consistent = diffOf()
     const off = await load((await createQuotationDiffWorkbook({ ...base, diff: { ...consistent, summary: { ...consistent.summary, balanced: false } }, locale: 'en' })).buffer)
-    expect(linesOf(off.getWorksheet('Summary') as ExcelJS.Worksheet)[totals + 5]).toBe(translate('en', 'qd.diff.balancedNo'))
+    expect(linesOf(off.getWorksheet('Summary') as ExcelJS.Worksheet)[totals + 7]).toBe(translate('en', 'qd.diff.balancedNo'))
     const lines = linesOf(workbook.getWorksheet('Lines') as ExcelJS.Worksheet)
     expect(lines[0].startsWith('Line | Refdes | Description | Material code (run 1) | Material code (run 2) | ')).toBe(true)
     expect(lines[1].endsWith(' | -19 | Pricing status; Price source; Cost; Unit price; Line amount')).toBe(true)
@@ -227,7 +234,7 @@ describe('计价差异的 Excel', () => {
     const flat = linesOf(workbook.getWorksheet('差异汇总') as ExcelJS.Worksheet)
     const counts = flat.findIndex((line) => line === `${zh('qd.diff.item')} | ${zh('qd.diff.rows')}`)
     // 有引用换了子 BOM 的行时才多这一行，排在「来源变了」之后
-    expect(flat[counts + 13]).toBe(`${zh('qd.diff.change.subBom')} | 1`)
+    expect(flat[counts + 14]).toBe(`${zh('qd.diff.change.subBom')} | 1`)
     const lines = linesOf(workbook.getWorksheet('逐行差异') as ExcelJS.Worksheet)
     // 第 2 行是引用换了子 BOM 的子装配；子 BOM 的行按层级序号 2.1、2.2 排，同一个序号上旧的在先、新的在后
     expect(lines[2].startsWith('2 | R2 | ')).toBe(true)
@@ -245,12 +252,12 @@ describe('计价差异的 Excel', () => {
     const totals = flat.findIndex((line) => line.startsWith(`${zh('qd.diff.item')} | `))
     // 币种不同的说明排在合计那张表的上面两行
     expect(flat[totals - 2]).toBe(zh('qd.diff.currencyChanged', { before: 'CNY', after: 'USD' }))
-    expect(flat[totals + 2].startsWith(`${zh('qd.total.subtotal')} | 345 | 481.25`)).toBe(true)
-    expect(flat[totals + 5]).toBe(zh('qd.diff.balancedNa'))
+    expect(flat[totals + 4].startsWith(`${zh('qd.total.subtotal')} | 345 | 481.25`)).toBe(true)
+    expect(flat[totals + 7]).toBe(zh('qd.diff.balancedNa'))
     const lines = workbook.getWorksheet('逐行差异') as ExcelJS.Worksheet
-    expect(lineRow(lines, 1).getCell(20).value).toBeFalsy()
-    // 金额本身照写
-    expect(lineRow(lines, 1).getCell(18).value).toBe(115)
-    expect(lineRow(lines, 1).getCell(19).value).toBe(96)
+    expect(lineRow(lines, 1).getCell(23).value).toBeFalsy()
+    // 金额本身照写（行金额的两列顺延到第 22、23 列）
+    expect(lineRow(lines, 1).getCell(21).value).toBe(115)
+    expect(lineRow(lines, 1).getCell(22).value).toBe(96)
   })
 })

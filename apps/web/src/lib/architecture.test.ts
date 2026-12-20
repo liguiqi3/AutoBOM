@@ -189,7 +189,7 @@ describe('架构守护', () => {
   // 模块之间只能经由入口相互引用之后，加载顺序变得要紧。这里按几种顺序把各模块的入口加载一遍，并真的求值一次配置：
   // 静态规则（R3、R6、R7）漏掉的环，会在这里以「未初始化」的形式暴露
   it('业务模块的入口按任意顺序加载都不出错', async () => {
-    const names = ['bom', 'conversion', 'matching', 'review', 'rules', 'customers', 'materials', 'identity', 'notify', 'platform']
+    const names = ['bom', 'conversion', 'matching', 'review', 'rules', 'customers', 'materials', 'identity', 'notify', 'platform', 'processingFee']
     const rest = (first: string) => [first, ...names.filter((name) => name !== first)]
     const orders = [rest('rules'), rest('conversion'), rest('identity'), rest('matching'), rest('review'), rest('platform'), [...names].reverse()]
 

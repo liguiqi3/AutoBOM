@@ -1,6 +1,6 @@
 {
   "name": "@autobom/web",
-  "version": "2.25.0",
+  "version": "2.26.0",
   "description": "AutoBOM Web 应用：可审计、可协作的 BOM 标准化与候选料匹配系统（Next.js + Payload CMS）",
   "license": "Apache-2.0",
   "type": "module",
@@ -22,6 +22,7 @@
     "import:materials:fast": "cross-env NODE_OPTIONS=--no-deprecation tsx scripts/import-materials-fast.ts",
     "import:truth": "cross-env NODE_OPTIONS=--no-deprecation tsx scripts/import-truth.ts",
     "backfill:truth-customers": "cross-env NODE_OPTIONS=--no-deprecation tsx scripts/backfill-truth-customers.ts",
+    "materials:backfill-costs": "cross-env NODE_OPTIONS=--no-deprecation tsx scripts/backfill-material-costs.ts",
     "import:bom": "cross-env NODE_OPTIONS=--no-deprecation tsx scripts/import-bom.ts",
     "demo:bom": "cross-env NODE_OPTIONS=--no-deprecation tsx scripts/run-bom-demo.ts",
     "fixture:batch": "cross-env NODE_OPTIONS=--no-deprecation tsx scripts/run-fixture-batch.ts",

@@ -8,7 +8,7 @@ AutoBOM 的权限模型是「权限点 + 角色 + 数据范围」三层，审计
 
 ## 权限点 {#permissions}
 
-权限点全集（38 个）定义在一个文件里：`src/lib/access/permissions.ts` 的 `permissionCatalog`，按「域.动作」命名，类型即文档。账号能做什么只看它有没有对应的权限点，不再看「它是什么角色」。
+权限点全集（40 个）定义在一个文件里：`src/lib/access/permissions.ts` 的 `permissionCatalog`，按「域.动作」命名，类型即文档。账号能做什么只看它有没有对应的权限点，不再看「它是什么角色」。
 
 | 域 | 权限点 |
 | --- | --- |
@@ -21,7 +21,7 @@ AutoBOM 的权限模型是「权限点 + 角色 + 数据范围」三层，审计
 | 行评论 | `review.note`（查看与添加行下的内部备注；对客户的提问只要 `bom.review`）。集合只经 review 模块的服务写入 |
 | 四眼审批 | `review.approve`（通过或驳回他人复核完的 BOM；申请人本人及参与过该 BOM 复核的账号不能审批）。状态只经 review 模块的服务写入 |
 | 主数据 | `customers.read`、`customers.write`、`materials.read`、`materials.write` |
-| 成本与报价 | `prices.read`、`prices.manage`（价格表、价格条目、汇率与报价条款）、`quotes.read`（报价单、明细、成本与毛利，导出与下载）、`quotes.create`（生成、重新计价、批量报价）、`quotes.issue`（发布，以及接受 / 拒绝 / 作废） |
+| 成本与报价 | `prices.read`、`prices.manage`（价格表、价格条目、汇率与报价条款）、`quotes.read`（报价单、明细、成本与毛利，导出与下载）、`quotes.create`（生成、重新计价、批量报价）、`quotes.issue`（发布，以及接受 / 拒绝 / 作废）、`fees.read`（加工费规则库的版本、基线、检查项与代码映射）、`fees.manage`（复制草稿、整份替换、统一上调、发布、登记代码与设置映射） |
 | 文件、审计与数据 | `files.read`、`audit.read`、`data.maintain`（修改或删除 BOM、匹配记录、导入配置、文件库、暂存记录；设置或取消 BOM 行上的子 BOM 引用） |
 
 ### 新增一个权限点 {#add-permission}
@@ -41,7 +41,7 @@ AutoBOM 的权限模型是「权限点 + 角色 + 数据范围」三层，审计
 | 系统管理员 | `admin` | 全部。这个角色始终拥有全部权限，不能被削弱或停用 | — | 全部数据 |
 | 物料工程师 | `engineer` | 除下列四项之外的全部 | 账号与角色的查看以外操作（`users.read`、`users.manage`、`roles.manage`）、规则版本流转（`rules.publish`） | 全部数据 |
 | 普通用户 | `user` | 上传转化、查看、确认、重新解析、导出、重跑匹配、查看客户与物料、个人规则、查看导入任务、复核队列的领取 | 其余全部，包括 `admin.access`、分派与分诊 | 授权客户范围内的数据 |
-| 只读审计员 | `auditor` | 进入后台、查看角色 / 规则 / 导入任务 / 文件库 / 审计日志 / BOM / 客户 / 物料 / 价格 / 报价单（`prices.read`、`quotes.read`） | 所有写入类的权限点 | 全部数据 |
+| 只读审计员 | `auditor` | 进入后台、查看角色 / 规则 / 导入任务 / 文件库 / 审计日志 / BOM / 客户 / 物料 / 价格 / 报价单 / 加工费（`prices.read`、`quotes.read`、`fees.read`） | 所有写入类的权限点 | 全部数据 |
 
 账号关联一个角色（`users` 的 `role` 关系字段）。读账号的时候，集合的读取钩子按角色补出三个不落库的字段（`modules/identity/services/roleResolution.ts`），判断权限只看它们：
 
@@ -89,6 +89,10 @@ AutoBOM 的权限模型是「权限点 + 角色 + 数据范围」三层，审计
 ### 报价单是只读集合 {#quotations}
 
 `quotations`（报价单）带着成本与毛利，读它按 `quotes.read` + 客户范围收窄；**新建、修改、删除一律 `() => false`**——后台表单与 Payload REST 都关着，状态与明细只由 `quotation` 模块的服务改（生成、重新计价、发布、结论，每一步先核对权限点与客户范围、再记一条带语义的审计）。`quotation-runs`（批量任务）同理只读，要 `quotes.create`。`quotation-revisions`（计价记录，每算一次一条快照）也是只读：读它按 `quotes.read` + 客户范围收窄，新建、修改、删除一律 `() => false`，记录只由生成与重新计价经 Local API 追加。报价单的导出文件走文件下载接口：有 `quotes.read` 且这份报价单的客户在范围内就放行（`exportFile` 是最近的一份，`exportHistory` 是历次导出，按两者查）。
+
+### 加工费的两个集合也是只读集合 {#processing-fees}
+
+`processing-fee-lists`（加工费规则库的版本）带着成本数据，读它按 `fees.read`；**新建、修改、删除一律 `() => false`**——版本只由 `processingFee` 模块的服务写（复制草稿、整份替换、统一上调、发布，每一步核对 `fees.manage`、记一条带语义的审计；发布的只追加：改动是复制成新草稿再发布，已发布的版本不原地改）。`processing-fee-code-maps`（加工费代码映射）同样只读，要 `fees.read`，写入只经服务的登记与映射（幂等，覆盖写带 `previousRuleId` 的审计）。普通用户的预置角色没有 `fees.read`——成本类数据不外泄；工作台页面 `/processing-fees` 与它的 Server Actions 各自核对这两个权限点，页面级的判定绕不过动作这一层。
 
 ### 只属于本人的集合 {#personal}
 
