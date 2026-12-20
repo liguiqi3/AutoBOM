@@ -216,6 +216,94 @@ test.describe('登录后工作台与后台', () => {
     expect(await boxOf(workBell), '通知铃铛的圆角与高度一致').toEqual(site.bell)
   })
 
+  // 侧栏底栏的主题按钮带着当前档位的文字之后（法文 « Automatique (selon le système) » 两百多像素），原先与版本号同一行：
+  // 中文 134px 刚好放得下，英、日、法、德文放不下，按钮的右边被侧栏的边裁掉（v2.24.0 重截 README 截图时看出来的；
+  // 之前六种语言的宽度扫描量的是页面级溢出，裁切发生在侧栏自己的滚动容器里，量不出来）。现在它独占底栏的一行，
+  // 底栏钉在侧栏底部、只有导航自己滚动——管理员账号的导航在 900px 高的窗口里就超出首屏，原先整条侧栏一起滚，
+  // 要滚动侧栏才找得到主题按钮。六种语言各量一次；手机宽度的抽屉（底栏里另有登出按钮）与收起的侧栏在文字最长的语言下再量
+  test('侧栏底栏的主题按钮在六种语言里都不被裁掉、不用滚动就看得见', async ({ page }) => {
+    const measure = () =>
+      page.locator('.sidebar-footer').evaluate((footer) => {
+        const toggle = footer.querySelector('.theme-toggle')
+        const label = toggle?.querySelector('.theme-toggle-label')
+        const version = footer.querySelector('.sidebar-version')
+        if (!(toggle instanceof HTMLElement) || !(label instanceof HTMLElement) || !(version instanceof HTMLElement)) return null
+        const foot = footer.getBoundingClientRect()
+        const box = toggle.getBoundingClientRect()
+        const style = getComputedStyle(footer)
+        return {
+          // 按钮的右边越过底栏内容盒的右边，就是被侧栏裁掉了
+          pastRight: box.right - (foot.right - parseFloat(style.paddingRight)),
+          pastBottom: box.bottom - (foot.bottom - parseFloat(style.paddingBottom)),
+          // 按钮里的文字没有被截断
+          labelClipped: label.scrollWidth > label.clientWidth + 1 || label.scrollHeight > label.clientHeight + 1,
+          // 底栏自己没有横向溢出
+          overflow: footer.scrollWidth - footer.clientWidth,
+          // 底栏整条在窗口里：钉在侧栏底部，不用滚动就看得见
+          inViewport: foot.top >= -0.5 && foot.bottom <= window.innerHeight + 0.5,
+          // 版本号那一行在主题按钮上方：展开时按钮独占一行，收起后底栏竖排
+          ownRow: version.getBoundingClientRect().bottom <= box.top + 0.5,
+        }
+      })
+
+    const expectInside = async (name: string) => {
+      await expect(page.locator('.sidebar-footer .theme-toggle')).toBeVisible()
+      const result = await measure()
+      if (!result) throw new Error(`${name}：底栏里没有找到主题按钮`)
+      expect(result.pastRight, `${name}：按钮的右边在底栏里`).toBeLessThanOrEqual(0.5)
+      expect(result.pastBottom, `${name}：按钮的下边在底栏里`).toBeLessThanOrEqual(0.5)
+      expect(result.labelClipped, `${name}：文字没有被截断`).toBe(false)
+      expect(result.overflow, `${name}：底栏没有横向溢出`).toBeLessThanOrEqual(0)
+      expect(result.inViewport, `${name}：底栏不用滚动就看得见`).toBe(true)
+      expect(result.ownRow, `${name}：版本号那一行在主题按钮上方`).toBe(true)
+    }
+
+    await login({
+      page,
+      serverURL,
+      user: { email: 'dev@autobom.local', password: 'TestPassword123!' },
+    })
+
+    // 没有选过就是「自动」，按钮上的文字是六种语言里最长的那一档
+    const autoLabels: Record<string, string> = {
+      zh: '自动（跟随系统）',
+      en: 'Auto (follow system)',
+      ja: '自動（システムに合わせる）',
+      fr: 'Automatique (selon le système)',
+      de: 'Automatisch (wie System)',
+      ko: '자동(시스템 따름)',
+    }
+    const cookiesFor = (locale: string) => [
+      { name: 'autobom-locale', value: locale, url: serverURL },
+      { name: 'payload-lng', value: locale, url: serverURL },
+    ]
+
+    for (const [locale, label] of Object.entries(autoLabels)) {
+      await page.context().addCookies(cookiesFor(locale))
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await page.goto(`${serverURL}/dashboard`)
+      await expect(page.locator('.sidebar-footer .theme-toggle-label')).toHaveText(label)
+      await expectInside(`${locale} 1440`)
+    }
+
+    for (const locale of ['en', 'ja', 'fr', 'de']) {
+      await page.context().addCookies(cookiesFor(locale))
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.goto(`${serverURL}/dashboard`)
+      await page.getByTestId('sidebar-menu').click()
+      await expect(page.locator('#app-sidebar .sidebar-logout')).toBeVisible()
+      await expectInside(`${locale} 390 抽屉`)
+    }
+
+    // 收起成只留图标的一条：底栏竖排，版本圆点在上、主题按钮只剩小球在下
+    await page.addInitScript(() => window.localStorage.setItem('autobom-sidebar', 'collapsed'))
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${serverURL}/dashboard`)
+    await expect(page.locator('html')).toHaveAttribute('data-sidebar', 'collapsed')
+    await expect(page.locator('.sidebar-footer .theme-toggle-label')).toBeHidden()
+    await expectInside('fr 1440 收起')
+  })
+
   // 后台页面都在 Payload 后台里：账号、导入任务（含数据导入面板）、审计日志是三个集合页。
   // 浏览器默认语言是英文，后台跟随浏览器语言显示英文
   test('登录管理员可访问后台页面（含数据导入面板与创建用户）', async ({ page }) => {

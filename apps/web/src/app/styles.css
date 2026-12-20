@@ -219,7 +219,9 @@ textarea:focus {
   position: sticky;
   top: 0;
   height: 100vh;
-  overflow-y: auto;
+  /* 侧栏自己不滚动（原先 overflow-y: auto，整条一起滚）：导航比窗口长时只有导航滚动，品牌行与底栏始终看得见——
+     底栏里有主题按钮，管理员账号的导航在 900px 高的窗口里就超出首屏了，原先要滚动侧栏才找得到它 */
+  overflow: hidden;
 }
 
 /* 品牌那一行：品牌 + 收起按钮（宽屏）或关闭按钮（窄屏抽屉） */
@@ -320,8 +322,13 @@ textarea:focus {
 
 .side-nav {
   display: flex;
+  /* 导航占满品牌行与底栏之间的剩余高度，比它长时自己滚动（min-height: 0 让它可以缩到比内容短） */
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 2px;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
   padding: 6px 10px 12px;
 }
 
@@ -409,6 +416,9 @@ textarea:focus {
 
 .sidebar-footer {
   display: flex;
+  /* 换行：主题按钮独占一行（见下面 .theme-toggle-wrap 的注释）；不跟着导航收缩，始终在侧栏底部 */
+  flex: none;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -431,11 +441,20 @@ textarea:focus {
   display: none;
 }
 
+.sidebar-footer .theme-toggle-wrap {
+  /* 主题按钮独占底栏的一行：按钮上带着当前档位的文字，法文 « Automatique (selon le système) » 有两百多像素，
+     与版本号同一行放不下——中文 134px 刚好够，英、日、法、德文都超出，按钮的右边被侧栏的边裁掉
+     （v2.24.0 重截 README 截图时看出来的）。版本号与窄屏的登出在第一行，它在第二行 */
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
 .sidebar-footer .theme-toggle {
   border-color: rgba(255, 255, 255, 0.12);
   background: rgba(255, 255, 255, 0.04);
   color: #94a3b8;
   min-height: 28px;
+  max-width: 100%;
   padding: 3px 8px;
   font-size: 12.5px;
 }
@@ -443,6 +462,14 @@ textarea:focus {
 .sidebar-footer .theme-toggle:hover {
   border-color: rgba(255, 255, 255, 0.25);
   color: #e2e8f0;
+}
+
+/* 文字比一行还长时在按钮里折行（button 默认不换行），不会撑出底栏 */
+.sidebar-footer .theme-toggle-label {
+  min-width: 0;
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* ---- Top Header ---- */
@@ -1475,8 +1502,8 @@ tbody tr:hover {
    与三处页头里并排的语言切换器、账号按钮同高同字号（侧栏底栏的那一份一直是这个尺寸；官网与登录页
    原先套着胶囊尺寸，去掉之后落回了这里的 32px / 14px，比并排的控件高出一截，合并之后按实测值改回）。
    菜单面板 portal 到 body 上、fixed 定位，坐标由组件在打开时按按钮现算（贴着按钮、左右夹在屏幕里、底部放不下翻上去）；
-   不走通知面板那套「父级 relative + 面板 absolute」——工作台的主题按钮在侧栏底栏，侧栏是
-   overflow-y: auto 的滚动容器、底栏又贴着容器底边，往下弹会被裁掉；侧栏收起后整条只剩一列
+   不走通知面板那套「父级 relative + 面板 absolute」——工作台的主题按钮在侧栏底栏，侧栏不露出溢出的内容
+   （只有导航自己滚动）、底栏又贴着侧栏底边，往下弹会被裁掉；侧栏收起后整条只剩一列
    图标，也装不下面板的宽度 */
 
 .theme-toggle {
@@ -1800,6 +1827,12 @@ html[data-theme='dark'] .theme-toggle-icon {
     justify-content: center;
     gap: 6px;
     padding: 10px 6px 12px;
+  }
+
+  /* 收起后底栏竖排：版本圆点在上、主题按钮在下。展开时那一行整行宽度的取法（flex-basis 100%）在竖排里会把按钮挤到
+     第二列、与圆点并排，这里改回按内容定尺寸 */
+  html[data-sidebar='collapsed'] .sidebar-footer .theme-toggle-wrap {
+    flex: none;
   }
 
   html[data-sidebar='collapsed'] .sidebar-version-text {

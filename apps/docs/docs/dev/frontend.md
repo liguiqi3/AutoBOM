@@ -217,7 +217,7 @@ Payload 后台里的表单校验写在集合钩子里，后台表单与接口共
 - 存储键 `autobom-theme`（`THEME_STORAGE_KEY`，本机 `localStorage`），取值 `light` / `dark` / `auto`；没有存储值、存储不可用（隐私模式等）或认不出的值一律按 `auto`，旧版本写入的 `light` / `dark` 照旧有效。
 - `resolveTheme(preference, systemPrefersDark)` 把三选一解析成实际深浅（`auto` 以 `prefers-color-scheme: dark` 为准），`applyTheme` 把解析结果写到 `<html data-theme>`（只写 `light` / `dark`），原始取值另写到 `<html data-theme-preference>`。`syncTheme` 按当前存储与系统偏好把 `<html>` 刷新一遍。
 - `ThemeScript` 在三个布局各挂一份，先于任何 bundle 执行：它不能 import 别的模块，所以内联脚本复刻上面这套口径（改口径要两边一起改），深色使用者首屏不闪白。
-- 切换入口 `ThemeToggle`（官网页头、登录页右上角、工作台侧栏底栏共用，窄屏下收进抽屉与官网菜单；官网页头上窗口不到 1280px 宽时只留图标、640px 及以下收进右上角的菜单，规则在 `styles/site/header.css`）：按钮上 ↑ / ↓ 打开菜单；菜单里 ↑ / ↓ 与 Home / End 移动、回车或空格选中、Esc 收起并把焦点还给按钮、Tab 离开时收起；点外面收起。菜单（`theme-menu` / `theme-menu-item`，当前项带勾）portal 到 `body` 上按按钮位置现算坐标，不会被侧栏的滚动容器裁掉。
+- 切换入口 `ThemeToggle`（官网页头、登录页右上角、工作台侧栏底栏共用，窄屏下收进抽屉与官网菜单；官网页头上窗口不到 1280px 宽时只留图标、640px 及以下收进右上角的菜单，规则在 `styles/site/header.css`）：按钮上 ↑ / ↓ 打开菜单；菜单里 ↑ / ↓ 与 Home / End 移动、回车或空格选中、Esc 收起并把焦点还给按钮、Tab 离开时收起；点外面收起。菜单（`theme-menu` / `theme-menu-item`，当前项带勾）portal 到 `body` 上按按钮位置现算坐标，不会被侧栏裁掉。工作台的侧栏底栏钉在侧栏底部，导航比窗口长时只有导航自己滚动，主题按钮不用滚动就看得见；它在底栏里独占一行（文字比一行还长时在按钮里折行），六种语言都不被裁掉。
 - `setThemePreference` 写存储、发 `autobom-theme-change` 事件，并顺手同步 Payload 后台的 Cookie（`syncPayloadThemeCookie`）；`subscribeTheme` 监听这个事件、`storage` 事件与系统深浅变化（`auto` 时实时切换），跨标签页同步也由它兜住。
 - **Payload 后台是弱同步**：后台主题由 `@payloadcms/ui` 的 `ThemeProvider` 自己管（Cookie `payload-theme`，只认 `light` / `dark`，「跟随系统」在它那里没有取值——删 Cookie 回退系统偏好）。前台选浅色 / 深色时把 `payload-theme` 写成同一个值，选「自动」删掉它；后台只在下次打开时按这个 Cookie 起始，后台里自己切换不影响前台。
 
