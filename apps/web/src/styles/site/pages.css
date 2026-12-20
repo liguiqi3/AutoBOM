@@ -53,7 +53,7 @@
 
 .page-hero-stats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   margin: 0;
 }
@@ -91,7 +91,7 @@
 
 .flow {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   margin: 0;
   padding: 0;
   list-style: none;
@@ -190,8 +190,10 @@
 
 .cat-section .cat-head {
   display: flex;
+  /* 序号、标题、张数放不下一行时张数折到下一行，不把标题挤出屏幕 */
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 6px 12px;
   margin-bottom: 28px;
 }
 
@@ -298,6 +300,7 @@
 /* 页面末尾指向另一个子页面的一段 */
 .cross-link-inner {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 24px;
@@ -350,6 +353,12 @@
   display: flex;
   align-items: flex-start;
   gap: 24px;
+}
+
+/* 文字那一块是弹性项目：最小宽度不取内容，标题里的长词才不会把它撑出版心 */
+.detail-hero-inner > :not(.icon-tile) {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .detail-hero .icon-tile {
@@ -472,7 +481,7 @@
 
 .sol-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
 }
 
@@ -484,6 +493,7 @@
 /* 卡片的基础样式（首页的入口卡与这里的完整卡共用） */
 .sol-card {
   display: flex;
+  min-width: 0;
   flex-direction: column;
   gap: 12px;
   padding: 26px 24px;
@@ -819,6 +829,14 @@
   border: 1px solid var(--site-line);
   border-radius: var(--site-radius);
   background: var(--site-card);
+}
+
+.sec > .point-icon {
+  flex: none;
+}
+
+.sec > div {
+  min-width: 0;
 }
 
 .sec h3 {

@@ -10,6 +10,9 @@
   color: var(--site-ink);
   font-size: 16px;
   line-height: 1.6;
+  /* 长词的兜底：系统字体更宽时（Linux 上没有 Segoe UI 与苹方，文字落到 DejaVu Sans 一类的字体上，拉丁文字宽一到三成），
+     德文、法文的长词可能比它所在的格子还长。正文里的长词放不下时断开；标题与数字带另见下面的规则 */
+  overflow-wrap: break-word;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -27,10 +30,14 @@
 
 /* ---- 排版 ---- */
 
+/* 标题决定它所在那一格、那一列的最小宽度：标题里的词放不下时任意处断开（anywhere 让长词不再撑大最小宽度；
+   能整词放到下一行的时候照旧整词放，平时的排法不变） */
 .site-shell h1,
 .site-shell h2,
 .site-shell h3,
 .site-shell h4 {
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--site-ink);
   letter-spacing: -0.02em;
 }
@@ -80,6 +87,10 @@
 .auth-main .button {
   min-height: 36px;
   padding: 0 16px;
+  /* 标签比一行还长时（法文的能力页按钮「Ouvrir : …」有四十多个字符）在按钮里折行，不把页面撑宽 */
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
   border-radius: var(--radius-sm);
   font-size: 14.5px;
   font-weight: 600;
@@ -238,6 +249,11 @@
   gap: 24px;
   max-width: 900px;
   margin-bottom: clamp(32px, 4vw, 52px);
+}
+
+/* 左边这块是弹性项目：最小宽度不取内容，长词才不会把它撑出版心 */
+.section-head > div {
+  min-width: 0;
 }
 
 .section-head h2 {

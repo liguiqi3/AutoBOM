@@ -2,6 +2,7 @@ import Link from 'next/link'
 
 import { Brand } from '@/components/AppShell'
 import { LanguageSwitcher } from '@/components/LanguageSwitcher'
+import { SiteHeaderFit } from '@/components/SiteHeaderFit'
 import { NotificationBell } from '@/components/NotificationBell'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { UserChip } from '@/components/UserChip'
@@ -60,6 +61,7 @@ export const SiteHeader = async ({ active }: { active?: string }) => {
 
   return (
     <header className="site-header">
+      <SiteHeaderFit />
       <div className="wrap site-header-inner">
         <Brand />
         <nav aria-label={t('site.nav.label')} className="site-nav">

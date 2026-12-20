@@ -1,10 +1,50 @@
-import { test, expect, type Locator } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
 
 import { login } from '../helpers/login'
 import { chooseLanguage, openLanguageMenu } from '../helpers/languageSwitcher'
+import {
+  expectNoPageOverflow,
+  expectSiteHeaderContained,
+  expectSiteHeaderFit,
+  expectSiteHeaderShape,
+  widenPageText,
+} from '../helpers/pageOverflow'
 import { cleanupTestUser, seedTestUser } from '../helpers/seedUser'
 
 const serverURL = 'http://localhost:3000'
+// 官网上不登录就能打开的页面（能力详情页拿正则那一页代表）
+const publicRoutes = ['/', '/product', '/product/regex', '/solutions', '/deploy', '/demo', '/login', '/register']
+
+// 给几种语言各下好语言 Cookie，逐档宽度、逐页量页面级的横向溢出；widen 为真时每页先把文字人为加宽。
+// scripts 为假时（脚本文件被拦下来的那一遍）不等页头的分档、不量页头的高度与折行（那时按样式表的兜底排，账号区可以折行），
+// 只量各块的内容在自己的盒子里、块与块不压叠
+const checkSiteNoOverflow = async (page: Page, locales: string[], widths: number[], widen: boolean, scripts = true) => {
+  for (const locale of locales) {
+    await page.context().clearCookies()
+    await page.context().addCookies([
+      { name: 'autobom-locale', value: locale, url: serverURL },
+      { name: 'payload-lng', value: locale, url: serverURL },
+    ])
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 900 })
+      for (const route of publicRoutes) {
+        await page.goto(`${serverURL}${route}`)
+        const where = `${locale} ${route} ${width}px${widen ? '（文字加宽）' : ''}`
+        // 先等页头的脚本量完分档（components/SiteHeaderFit.tsx），再加宽文字（它会让页头重量一次）、再量
+        if (scripts) {
+          await expectSiteHeaderFit(page, where)
+        } else if (await page.locator('.site-header').count()) {
+          // 脚本文件确实没有执行：页头上没有分档（否则这一遍量成了上一遍）
+          expect(await page.locator('.site-header').getAttribute('data-fit'), `${where}：页头上不该有分档`).toBeNull()
+        }
+        if (widen) await widenPageText(page)
+        await expectNoPageOverflow(page, where)
+        if (scripts) await expectSiteHeaderShape(page, where)
+        else await expectSiteHeaderContained(page, where)
+      }
+    }
+  }
+}
 
 test.describe('守卫与公开页', () => {
   test('homepage 与认证入口可访问', async ({ page }) => {
@@ -56,13 +96,9 @@ test.describe('守卫与公开页', () => {
     await expect(page).toHaveURL(`${serverURL}/product#rules`)
   })
 
+  // 手机上每一页都不能出横向滚动（320px 那一档是最窄的一类手机）；中文的文字短，这一条主要守布局本身
   test('官网在手机宽度下没有页面级横向溢出', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 })
-    for (const route of ['/', '/product', '/product/regex', '/solutions', '/deploy', '/login']) {
-      await page.goto(`${serverURL}${route}`)
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
-      expect(overflow, route).toBeLessThanOrEqual(0)
-    }
+    await checkSiteNoOverflow(page, ['zh'], [320, 360, 390], false)
   })
 
   // 窄屏（640px 及以下）官网页头只留品牌、语言与汉堡菜单：右上角的主题按钮收起来，主题切换在折叠菜单里仍可用，菜单开着也不出横向滚动
@@ -78,29 +114,37 @@ test.describe('守卫与公开页', () => {
     await inMenu.click()
     await page.getByRole('menuitemradio', { name: '深色' }).click()
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
-    expect(overflow).toBeLessThanOrEqual(0)
+    await expectNoPageOverflow(page, '窄屏菜单开着')
   })
 
   // 主题按钮带着文字之后（第 195 节），文字最长的法文、德文里页头在中等宽度下曾经放不下（合并之后六种语言 × 二十四档宽度
-  // 逐个量出来的：法文到 1200px、德文到 1150px 都出横向滚动）；现在 1280px 以下只留图标。这里在这两种语言下各量几档宽度，
-  // 360px 那一档另管首页数字带里的长词
+  // 逐个量出来的：法文到 1200px、德文到 1150px 都出横向滚动）；现在 1280px 以下只留图标。v2.24.0 的这一条只量首页，
+  // 云端检查的 Linux 机器上文字更宽、首页 360px 一档红了（见下一条）：现在每一页都量
   test('官网在法文、德文下从手机到笔记本宽度都没有页面级横向溢出', async ({ page }) => {
-    for (const locale of ['fr', 'de']) {
-      await page.context().addCookies([
-        { name: 'autobom-locale', value: locale, url: serverURL },
-        { name: 'payload-lng', value: locale, url: serverURL },
-      ])
-      for (const width of [360, 390, 641, 981, 1100, 1200, 1279, 1280, 1440]) {
-        await page.setViewportSize({ width, height: 900 })
-        await page.goto(serverURL)
-        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
-        expect(overflow, `${locale} ${width}`).toBeLessThanOrEqual(0)
-      }
-    }
+    test.setTimeout(240_000)
+    await checkSiteNoOverflow(page, ['fr', 'de'], [320, 360, 641, 981, 1024, 1100, 1180, 1279, 1280], false)
   })
 
-  // 首页「一起共建」的四张入口卡各自到位；官网六种语言都有译文，语言切换器列全部六种
+  // 云端检查的 Linux 机器上没有 Windows 的字体，文字落到更宽的 DejaVu Sans 上：v2.24.0 在开发机上怎么量都没有溢出，
+  // 推上去却红了（首页德文 360px，横向溢出 25 像素）。开发机上把文字人为加宽两成上下，同一批页面与宽度再量一遍；
+  // 页头另按这一行实际放不放得下分档（components/SiteHeaderFit.tsx），加宽之后它重量一次
+  test('官网的文字加宽之后，法文、德文下从手机到笔记本宽度都没有页面级横向溢出', async ({ page }) => {
+    test.setTimeout(300_000)
+    await checkSiteNoOverflow(page, ['fr', 'de'], [320, 360, 641, 981, 1024, 1100, 1180, 1279, 1280], true)
+  })
+
+  // 页头的分档是脚本量的：脚本执行之前没有 data-fit，页头按样式表的兜底排——账号区在页头的高度里自己折行、导航条目里的文字
+// 可以折行。每个访问者的首屏先看到的就是这一瞬，所以把应用的脚本文件全部拦下来（页面上没有脚本执行）再量一遍。
+// 不用「禁用浏览器的脚本」那一种做法：那样 Playwright 自己也加不了样式、量不了尺寸
+test.describe('脚本没有执行', () => {
+  test('官网的脚本没有执行时，法文、德文在手机到笔记本宽度都没有页面级横向溢出', async ({ page }) => {
+    test.setTimeout(300_000)
+    await page.route((url) => url.pathname.startsWith('/_next/static/') && url.pathname.endsWith('.js'), (route) => route.abort())
+    await checkSiteNoOverflow(page, ['fr', 'de'], [320, 360, 641, 981, 1024, 1100, 1180, 1279, 1280], true, false)
+  })
+})
+
+// 首页「一起共建」的四张入口卡各自到位；官网六种语言都有译文，语言切换器列全部六种
   test('首页的共建一节与官网的语言切换器', async ({ page }) => {
     const sixLanguages = ['中文', 'English', '日本語', 'Français', 'Deutsch', '한국어']
     await page.goto(serverURL)
