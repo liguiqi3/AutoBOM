@@ -60,6 +60,8 @@ type Track = {
   // 加工费代码映射（权限核对写入的行）；上传权限核对建的一块焊接板
   feeCodeMaps: string[]
   solderBoards: string[]
+  // 企业登录提供方（sso.manage 的探针建出来的）
+  providers: string[]
 }
 const ROUTE_ONLY = new Set<Permission>([
   'jobs.retry',
@@ -87,6 +89,7 @@ const emptyTrack = (): Track => ({
   comments: [],
   feeCodeMaps: [],
   solderBoards: [],
+  providers: [],
 })
 
 // 一条受访问控制的操作。allow 情形下应当成功；deny 情形下它应当以 403 被拒
@@ -267,6 +270,8 @@ describe('权限点矩阵', () => {
     await pool.query('DELETE FROM stored_files WHERE id = ANY($1::uuid[])', [track.storedFiles])
     await pool.query('DELETE FROM materials WHERE id = ANY($1::uuid[])', [track.materials])
     await pool.query('DELETE FROM rule_versions WHERE id = ANY($1::uuid[])', [track.versions])
+    // 企业登录提供方在角色之前删（default_role 外键指向角色）
+    await pool.query('DELETE FROM sso_providers WHERE id = ANY($1::uuid[])', [track.providers])
     await pool.query('DELETE FROM customers WHERE id = ANY($1::uuid[])', [track.customers])
     await pool.query('DELETE FROM users WHERE id = ANY($1::uuid[])', [track.users])
     await pool.query('DELETE FROM roles WHERE id = ANY($1::uuid[])', [track.roles])
@@ -506,6 +511,34 @@ describe('权限点矩阵', () => {
             .filter((id) => /^[0-9a-f-]{36}$/i.test(id))
           expect(ids.length).toBeGreaterThan(1)
           track.storedFiles.push(...ids)
+        },
+      ],
+    },
+    // 企业登录：管理（2026-12-19）：后台配一家企业登录。探针走外部提交路径（提交明文密钥、不带内部写入标记，
+    // 与后台表单 / REST 相同）——权限点与集合的密钥钩子一起被盖住
+    {
+      permission: 'sso.manage',
+      operations: [
+        async (actor, _fixtures, probeTrack, payloadClient) => {
+          counter += 1
+          const created = await payloadClient.create({
+            collection: 'sso-providers',
+            data: {
+              name: `矩阵核对 ${counter}`,
+              slug: `probe-${marker}-${counter}`,
+              kind: 'oauth2',
+              clientId: 'probe-client',
+              clientSecret: `probe-secret-${counter}`,
+              authorizationEndpoint: 'https://sso.probe.example/authorize',
+              tokenEndpoint: 'https://sso.probe.example/token',
+              userinfoEndpoint: 'https://sso.probe.example/userinfo',
+              subjectField: 'sub',
+            } as never,
+            user: actor,
+            overrideAccess: false,
+          })
+          probeTrack.providers.push(String(created.id))
+          return created
         },
       ],
     },

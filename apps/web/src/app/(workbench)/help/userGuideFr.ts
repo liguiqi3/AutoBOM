@@ -19,7 +19,7 @@ export const userGuideFr: HelpPart = {
           blocks: [
             {
               type: 'para',
-              text: 'AutoBOM est un atelier de conversion des BOM : les feuilles BOM des clients sont analysées et normalisées, appariées avec votre bibliothèque de composants, revues ligne par ligne par les ingénieurs, puis exportées sous forme de BOM converti. Chaque étape est traçable et auditée. Le sélecteur de langue de l\'en-tête s\'ouvre en cliquant sur le nom de la langue actuelle et propose les six langues ; l\'atelier et le back-office partagent ce choix, et les messages d\'erreur, ce guide, les fichiers exportés et l\'e-mail de code de vérification suivent la même langue. Le bouton « Thème » au bas de la barre latérale permet de passer de « Clair » à « Automatique (selon le système) » et à « Sombre » ; sans choix enregistré, il reste sur « Automatique » et suit le système, et le choix est conservé dans votre navigateur.',
+              text: 'AutoBOM est un atelier de conversion des BOM : les feuilles BOM des clients sont analysées et normalisées, appariées avec votre bibliothèque de composants, revues ligne par ligne par les ingénieurs, puis exportées sous forme de BOM converti. Chaque étape est traçable et auditée. Le sélecteur de langue de l\'en-tête s\'ouvre en cliquant sur le nom de la langue actuelle et propose les six langues ; l\'atelier et le back-office partagent ce choix, et les messages d\'erreur, ce guide, les fichiers exportés et l\'e-mail de code de vérification suivent la même langue. Le bouton « Thème » au bas de la barre latérale permet de passer de « Clair » à « Automatique » et à « Sombre » ; sans choix enregistré, il reste sur « Automatique » et suit le système, et le choix est conservé dans votre navigateur.',
             },
             {
               type: 'table',
@@ -167,11 +167,11 @@ export const userGuideFr: HelpPart = {
             },
             {
               type: 'para',
-              text: "La connexion se fait de trois façons : par mot de passe ; par numéro de téléphone et code SMS (le numéro doit être enregistré par un administrateur ; lorsque le déploiement n'a pas de service SMS fonctionnel, la page de connexion ne propose pas cette méthode) ; et, lorsque le déploiement est configuré pour cela, via le bouton « Authentification unique d'entreprise (OIDC) » de la page de connexion. Mot de passe oublié : utilisez « Mot de passe oublié ? » sur la page de connexion pour réinitialiser par lien e-mail ou code SMS (lorsque le déploiement n'a pas de service e-mail ou SMS fonctionnel, la page indique que le service n'est pas configuré). Après 5 mots de passe erronés d'affilée, le compte est verrouillé temporairement pendant 10 minutes ; la page indique combien de temps attendre, et la connexion par code SMS reste possible. Une adresse e-mail sans compte reçoit le même message après le même nombre de mots de passe erronés. Sur un déploiement avec une démonstration en ligne publique, le compte d'essai publié n'est pas verrouillé. Contactez un administrateur si le compte est désactivé ou verrouillé.",
+              text: "La connexion se fait de trois façons : par mot de passe ; par numéro de téléphone et code SMS (le numéro doit être enregistré par un administrateur ; lorsque le déploiement n'a pas de service SMS fonctionnel, la page de connexion ne propose pas cette méthode) ; et, lorsque des administrateurs ont configuré la connexion d'entreprise, un bouton par fournisseur sur la page de connexion (chacun affiche le nom que l'administrateur lui a donné). Mot de passe oublié : utilisez « Mot de passe oublié ? » sur la page de connexion pour réinitialiser par lien e-mail ou code SMS (lorsque le déploiement n'a pas de service e-mail ou SMS fonctionnel, la page indique que le service n'est pas configuré). Après 5 mots de passe erronés d'affilée, le compte est verrouillé temporairement pendant 10 minutes ; la page indique combien de temps attendre, et la connexion par code SMS reste possible. Une adresse e-mail sans compte reçoit le même message après le même nombre de mots de passe erronés. Sur un déploiement avec une démonstration en ligne publique, le compte d'essai publié n'est pas verrouillé. Contactez un administrateur si le compte est désactivé ou verrouillé.",
             },
             {
               type: 'para',
-              text: "Un compte auto-inscrit est toujours un utilisateur ordinaire sans aucune portée client ; un administrateur doit lui accorder des clients sous « Utilisateurs » dans le back-office avant qu'il puisse téléverser des BOM. Les administrateurs peuvent aussi désactiver l'auto-inscription dans les paramètres système ; les points d'entrée d'inscription se masquent également tant que le déploiement n'a pas de service e-mail fonctionnel, et reviennent dès qu'il est configuré. Les entrées de la barre latérale suivent les points d'autorisation : une entrée dont vous ne détenez pas le point d'autorisation n'apparaît pas du tout, au lieu d'échouer seulement après le clic. Sur un écran large, le bouton placé à côté de la marque en haut de la barre latérale la replie en une bande d'icônes (mémorisé dans votre navigateur) ; dans une fenêtre plus étroite (1200 px ou moins), la barre latérale devient un tiroir — ouvrez-le avec le bouton de menu de la barre supérieure ; il se ferme quand vous changez de page, appuyez sur Échap ou cliquez sur le fond. Les points d'autorisation qu'accorde un rôle, et le fait que sa portée des données couvre tout ou des clients choisis, se configurent par un administrateur système sous « Rôles et autorisations » dans le back-office — sans modification de code.",
+              text: "Quand l'auto-inscription est activée, la page d'inscription propose deux voies : la voie code e-mail (saisissez votre adresse e-mail, un nom affiché et un mot de passe, acceptez les conditions d'utilisation et terminez avec le code à 6 chiffres reçu par e-mail) ; et, lorsque le déploiement dispose d'un service SMS fonctionnel, la voie numéro de téléphone (recevez un code SMS ; le compte devient actif à l'envoi). Quand un administrateur a défini un code d'invitation à l'inscription dans les paramètres système, il faut le saisir correctement pour s'inscrire (sensible à la casse) ; sans code défini, le formulaire n'a pas ce champ. Un compte auto-inscrit est toujours un utilisateur ordinaire sans aucune portée client ; un administrateur doit lui accorder des clients sous « Utilisateurs » dans le back-office avant qu'il puisse téléverser des BOM. Les administrateurs peuvent aussi désactiver l'auto-inscription dans les paramètres système ; la voie e-mail se masque tant que le déploiement n'a pas de service e-mail fonctionnel et la voie téléphone n'apparaît pas sans service SMS fonctionnel, et toutes deux reviennent dès que le service est configuré. Les entrées de la barre latérale suivent les points d'autorisation : une entrée dont vous ne détenez pas le point d'autorisation n'apparaît pas du tout, au lieu d'échouer seulement après le clic. Sur un écran large, le bouton placé à côté de la marque en haut de la barre latérale la replie en une bande d'icônes (mémorisé dans votre navigateur) ; dans une fenêtre plus étroite (1200 px ou moins), la barre latérale devient un tiroir — ouvrez-le avec le bouton de menu de la barre supérieure ; il se ferme quand vous changez de page, appuyez sur Échap ou cliquez sur le fond. Les points d'autorisation qu'accorde un rôle, et le fait que sa portée des données couvre tout ou des clients choisis, se configurent par un administrateur système sous « Rôles et autorisations » dans le back-office — sans modification de code.",
             },
             {
               type: 'note',
@@ -180,8 +180,44 @@ export const userGuideFr: HelpPart = {
           ],
         },
         {
+          id: 'ug-profile',
+          title: '1.4 Profil, favoris et mes BOM',
+          blocks: [
+            {
+              type: 'para',
+              text: "Le « Profil » du menu du compte dans l'en-tête de page (/account/profile) gère la façon dont vous apparaissez aux autres : le nom affiché (qui remplace l'adresse e-mail dans l'en-tête de page et le menu du compte dès qu'il est défini, 40 caractères au plus), le poste, l'organisation et l'avatar.",
+            },
+            {
+              type: 'table',
+              head: ['Fonctionnalité', "Comment l'utiliser"],
+              rows: [
+                [
+                  'Avatar',
+                  "Choisissez un fichier PNG / JPEG / WebP (512 Ko au plus) et téléversez-le : le serveur vérifie l'en-tête du fichier puis l'accepte, le recadre en carré centré et produit un original WebP de 384 pixels ; l'aperçu carré de la page montre exactement le recadrage, et les pages demandent les tailles 96 / 192 / 384 selon les besoins. L'en-tête se met à jour dès le changement ; « Supprimer l'avatar » supprime le fichier stocké et son enregistrement, et vous rend le cercle d'initiales",
+                ],
+                [
+                  'Identifiant utilisateur',
+                  "Un identifiant fixe généré à la création du compte (un U suivi de 8 caractères), unique et non modifiable. Partagez-le plutôt que votre e-mail pour que quelqu'un trouve votre profil — ni l'adresse de l'avatar ni l'en-tête n'affichent votre e-mail. « Copier », juste à côté, le copie dans le presse-papiers",
+                ],
+                [
+                  'E-mail et téléphone',
+                  "En lecture seule sur cette page : demandez à un administrateur de changer le numéro de téléphone, et modifiez le mot de passe et la vérification en deux étapes sur la page de sécurité du compte. L'en-tête s'actualise dès l'enregistrement",
+                ],
+              ],
+            },
+            {
+              type: 'para',
+              text: "Favoris : la liste de recherche de composants et l'en-tête de la fiche d'un composant ont tous deux une étoile — cliquez sur « Ajouter aux favoris », cliquez à nouveau pour retirer. Les favoris sont propres à votre compte, un par composant, et cliquer plusieurs fois sur la même étoile ne provoque jamais d'erreur. « Mes favoris », dans le groupe « Compte » de la barre latérale (/account/favorites), liste les composants que vous avez mis en favori : code du composant, nom, fabricant, référence et la date, chaque ligne renvoyant à la fiche du composant. Supprimer votre compte supprime vos favoris, et supprimer un composant le retire de la liste de tout le monde.",
+            },
+            {
+              type: 'para',
+              text: "Mes BOM (/account/my-boms) comporte deux onglets : « Téléversées par moi » liste les BOM dont vous êtes le téléverseur ; « Revues par moi » liste les BOM où vous avez consigné une décision de revue (une ligne par BOM, avec l'heure de la revue la plus récente). Les deux onglets sont filtrés par votre portée des données — ce qui en sort n'apparaît pas ; les lignes renvoient à la fiche de la BOM.",
+            },
+          ],
+        },
+        {
           id: 'ug-security',
-          title: '1.4 Sécurité du compte',
+          title: '1.5 Sécurité du compte',
           blocks: [
             {
               type: 'para',
@@ -207,8 +243,8 @@ export const userGuideFr: HelpPart = {
                   "Liste l'heure de connexion et l'expiration de chaque session. « Déconnecter » (Sign one session out) révoque aussitôt l'une d'elles — à utiliser après avoir oublié de vous déconnecter sur un ordinateur partagé ; « Déconnecter tous les appareils » (sign out everywhere) vous déconnecte sur tous les appareils, y compris celui-ci — à utiliser après un changement de mot de passe ou en cas de soupçon de prise de contrôle du compte",
                 ],
                 [
-                  "Authentification unique d'entreprise (Enterprise single sign-on)",
-                  "Lorsque le déploiement est configuré pour l'authentification unique, cette section indique si votre compte est lié ou non. L'authentification unique ne remplace que l'étape de connexion ; les autorisations, les rôles et la portée client restent gérés dans AutoBOM. Quand le bouton « Authentification unique d'entreprise (OIDC) » de la page de connexion ne mène pas au bout, un court message s'affiche (dans la langue de l'interface) : l'authentification unique d'entreprise est temporairement indisponible, contactez un administrateur (déploiement mal configuré ou service de l'entreprise injoignable) ; votre adresse e-mail n'a pas été vérifiée par l'entreprise ; aucune adresse e-mail utilisable n'a été renvoyée ; le compte n'est pas encore enregistré et un administrateur doit l'activer — aucun de ces messages ne révèle si cette adresse e-mail possède un compte. Si le compte est désactivé ou verrouillé, contactez un administrateur ; si un message demande de relancer la connexion, revenez à la page de connexion et cliquez à nouveau sur le bouton",
+                  "Comptes d'entreprise (Enterprise accounts)",
+                  "Lorsque des administrateurs ont configuré la connexion d'entreprise, ce bloc liste les identités externes liées à votre compte (fournisseur, date de liaison, dernière connexion) et propose de lier un nouveau fournisseur : cliquez sur « Lier » pour aller sur la page d'autorisation de l'entreprise, puis revenez. La dissociation demande deux confirmations ; un compte dont l'identité d'entreprise est son seul moyen de connexion restant ne peut pas la dissocier. La connexion d'entreprise ne remplace que l'étape de connexion ; les autorisations, les rôles et la portée client restent gérés dans AutoBOM. Quand un bouton de connexion d'entreprise de la page de connexion ne mène pas au bout, un court message s'affiche (dans la langue de l'interface) : la connexion d'entreprise est temporairement indisponible, contactez un administrateur (déploiement mal configuré ou service de l'entreprise injoignable) ; votre adresse e-mail n'a pas été vérifiée par l'entreprise ; aucune adresse e-mail utilisable n'a été renvoyée ; le compte n'est pas encore enregistré et un administrateur doit l'activer — aucun de ces messages ne révèle si cette adresse e-mail possède un compte. Si le compte est désactivé ou verrouillé, contactez un administrateur ; si un message demande de relancer la connexion, revenez à la page de connexion et cliquez à nouveau sur le bouton",
                 ],
                 [
                   'Langue des notifications (Notification language)',

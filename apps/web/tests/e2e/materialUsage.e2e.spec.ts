@@ -304,14 +304,15 @@ test.describe('物料复用统计', () => {
     const adminContext = await session(browser)
     const adminPage = await adminContext.newPage()
     await adminPage.goto(`${serverURL}/materials?q=${encodeURIComponent(`E2E-MU-${marker}`)}&sort=reuse`)
-    await expect(adminPage.locator('tbody tr', { hasText: `E2E-MU-${marker}-A` }).locator('td').nth(7)).toHaveText('2')
+    // 第 9 列（从 0 数第 8 列）才是「复用次数」：资料这一轮在物料列表最前面加了收藏星标一列
+    await expect(adminPage.locator('tbody tr', { hasText: `E2E-MU-${marker}-A` }).locator('td').nth(8)).toHaveText('2')
     await adminContext.close()
 
     // 客户范围只含甲的账号：乙名下的那一次不计，复用次数 1
     const scopedContext = await session(browser, undefined, scopedEmail)
     const scopedPage = await scopedContext.newPage()
     await scopedPage.goto(`${serverURL}/materials?q=${encodeURIComponent(`E2E-MU-${marker}`)}&sort=reuse`)
-    await expect(scopedPage.locator('tbody tr', { hasText: `E2E-MU-${marker}-A` }).locator('td').nth(7)).toHaveText('1')
+    await expect(scopedPage.locator('tbody tr', { hasText: `E2E-MU-${marker}-A` }).locator('td').nth(8)).toHaveText('1')
     await scopedContext.close()
   })
 

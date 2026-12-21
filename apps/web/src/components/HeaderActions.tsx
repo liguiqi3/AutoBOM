@@ -36,7 +36,8 @@ export const HeaderActions = ({ user, notificationUnread = 0 }: { user?: Session
         </Link>
       )}
       {user && <NotificationBell initialUnread={notificationUnread} />}
-      {user && <UserMenu email={user.email} roleLabel={user.roleLabel} />}
+      {/* 头像、显示名、用户 ID 都在 SessionUser 上（服务端算好再传，见 lib/auth/session.ts） */}
+      {user && <UserMenu user={user} />}
     </div>
   )
 }

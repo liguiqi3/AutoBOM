@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 
 import { PageTitle } from '@/components/AppShell'
+import { FavoriteStar } from '@/components/FavoriteStar'
 import { ListPager } from '@/components/ListPager'
 import { ResizableTable } from '@/components/ResizableTable'
 import { importJobRoute } from '@/lib/adminRoutes'
@@ -11,7 +12,7 @@ import { countText } from '@/i18n/dictionaries'
 import { getT } from '@/i18n/server'
 import { formatParameterValue } from '@/lib/utils/format'
 import { getPayloadClient } from '@/lib/payload'
-import { loadMaterialDetail, loadMaterialUsageProjects, loadMaterialUsageSummary } from '@/modules/materials'
+import { findFavorite, loadMaterialDetail, loadMaterialUsageProjects, loadMaterialUsageSummary } from '@/modules/materials'
 import { formatDateTime } from '@/lib/utils/datetime'
 
 export const dynamic = 'force-dynamic'
@@ -55,6 +56,8 @@ export default async function MaterialDetailPage({
     loadMaterialUsageSummary(payload, id, user).catch(() => null),
     loadMaterialUsageProjects(payload, id, { page: usagePage, limit: 10 }, user).catch(() => null),
   ])
+  // 页头操作区的「收藏」星标（资料这一轮）：只读一次收藏状态，切换由 FavoriteStar 自己发请求
+  const favorite = await findFavorite(payload, { userId: String(user.id), materialId: material.id }).catch(() => null)
 
   // 生命周期按物料库口径显示（量产/试产/停产），与列表页一致；未收录的取值回退原文
   const lifecycleKey = `mat.lifecycle.${material.lifecycleStatus}`
@@ -88,6 +91,8 @@ export default async function MaterialDetailPage({
         description={t('matd.desc').replace('{name}', material.normalizedName)}
         action={
           <div className="page-actions">
+            {/* 收藏 / 取消（资料这一轮，只改页头操作区这一处）：切换由 FavoriteStar 发请求 */}
+            <FavoriteStar initialFavorited={Boolean(favorite)} materialId={material.id} />
             {/* 改物料主数据可以走审批：带着这一条物料进治理页的「新建申请」对话框，由另一位有「物料：维护」的人批 */}
             <Link className="button" data-testid="matd-request-update" href={`/materials/governance?tab=requests&new=update&target=${material.id}`}>
               {t('matd.requestUpdate')}

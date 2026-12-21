@@ -21,9 +21,10 @@ describe('内置角色', () => {
     expect(roleWith('admin').dataScope).toBe('all')
   })
 
-  it('物料工程师不碰账号、角色与规则版本流转，其余都有，看全部数据', () => {
+  it('物料工程师不碰账号、角色、规则版本流转与企业登录配置，其余都有，看全部数据', () => {
     const engineer = roleWith('engineer')
-    const withheld: Permission[] = ['users.read', 'users.manage', 'roles.manage', 'rules.publish']
+    // 企业登录：管理（2026-12-19）是部署级的管理动作，只给系统管理员
+    const withheld: Permission[] = ['users.read', 'users.manage', 'roles.manage', 'rules.publish', 'sso.manage']
     expect(engineer.permissions.filter((permission) => withheld.includes(permission))).toEqual([])
     expect(PERMISSIONS.filter((permission) => !engineer.permissions.includes(permission)).sort()).toEqual([...withheld].sort())
     expect(engineer.dataScope).toBe('all')

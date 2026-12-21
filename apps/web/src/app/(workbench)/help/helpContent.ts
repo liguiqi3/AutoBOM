@@ -34,7 +34,7 @@ export const helpParts: HelpPart[] = [
               },
               {
                 type: 'para',
-                text: 'AutoBOM 是一套 BOM 智能转化工作台：把客户上传的 BOM 表自动解析、标准化、与物料库匹配，再由工程师人工确认并导出转化结果，全流程留痕可审计。页头的语言切换点开当前语言名，在弹出的列表里选六种语言之一；工作台与管理后台共用同一个选择，报错、这份指南、导出的文件与注册时的验证码邮件也按它显示。侧栏底部的主题按钮在「浅色」「自动（跟随系统）」「深色」三档之间切换，没选过就是「自动」，跟随系统的深浅，选择记在本机浏览器里。',
+                text: 'AutoBOM 是一套 BOM 智能转化工作台：把客户上传的 BOM 表自动解析、标准化、与物料库匹配，再由工程师人工确认并导出转化结果，全流程留痕可审计。页头的语言切换点开当前语言名，在弹出的列表里选六种语言之一；工作台与管理后台共用同一个选择，报错、这份指南、导出的文件与注册时的验证码邮件也按它显示。侧栏底部的主题按钮在「浅色」「自动」「深色」三档之间切换，没选过就是「自动」，跟随系统的深浅，选择记在本机浏览器里。',
               },
               {
                 type: 'table',
@@ -100,18 +100,45 @@ export const helpParts: HelpPart[] = [
               },
               {
                 type: 'para',
-                text: '登录有三种方式：密码登录；手机号 + 短信验证码登录（手机号要由管理员登记；部署里没配短信服务时，登录页没有这一项）；部署时配置了企业单点登录的话，登录页还会多一个「企业单点登录 (OIDC)」按钮。忘记密码：登录页「忘记密码」走邮箱链接或手机验证码重置（没配相应的邮件或短信服务时，页面会提示服务没有配置）。密码连续输错 5 次会被临时锁定 10 分钟，页面会提示还要等多久，也可以改用短信验证码登录。没注册的邮箱也按同样的规则提示；开了在线演示的部署里，公开的试用账号不会被锁。账号被禁用 / 锁定时联系管理员。',
+                text: '登录有三种方式：密码登录；手机号 + 短信验证码登录（手机号要由管理员登记；部署里没配短信服务时，登录页没有这一项）；管理员配置了企业登录的话，登录页会多出对应的按钮（每家提供方一个，按钮上是管理员起的名字）。忘记密码：登录页「忘记密码」走邮箱链接或手机验证码重置（没配相应的邮件或短信服务时，页面会提示服务没有配置）。密码连续输错 5 次会被临时锁定 10 分钟，页面会提示还要等多久，也可以改用短信验证码登录。没注册的邮箱也按同样的规则提示；开了在线演示的部署里，公开的试用账号不会被锁。账号被禁用 / 锁定时联系管理员。',
             },
             {
               type: 'para',
-                text: '自助注册的账号都是普通用户，并且没有客户范围，要管理员在后台的「用户」里授权客户之后才能上传 BOM；管理员也可以在系统设置里关闭自助注册。部署里没配邮件服务时，注册入口同样自动收起，配好之后自己回来。侧边栏的入口按权限点显示：没有相应权限点的入口不会出现，而不是点进去才报错。宽屏下点侧边栏顶部、品牌旁边的按钮，可以把它收成只留图标的一条（记在本机浏览器里）；窗口较窄（1200px 及以下）时侧边栏变成抽屉，点页头的菜单按钮打开，换页、按 Esc 或点外面的遮罩关上。角色有哪些权限点、数据范围是全部还是指定客户，由系统管理员在后台的「角色」里配置，不用改代码。',
+                text: '自助注册开了的时候，注册页有两条路：邮箱验证码路（填邮箱、显示名、密码，勾选服务协议，收 6 位验证码完成验证）；部署里配了短信服务时还有手机号路（收短信验证码，提交即激活）。管理员在系统设置里设了注册邀请码时，注册必须填对（区分大小写），没设时表单里没有这个框。新注册的账号都是普通用户，并且没有客户范围，要管理员在后台的「用户」里授权客户之后才能上传 BOM；管理员也可以在系统设置里关闭自助注册。部署里没配邮件服务时邮箱路收起、没配短信服务时手机号路不出现，配好之后自己回来。侧边栏的入口按权限点显示：没有相应权限点的入口不会出现，而不是点进去才报错。宽屏下点侧边栏顶部、品牌旁边的按钮，可以把它收成只留图标的一条（记在本机浏览器里）；窗口较窄（1200px 及以下）时侧边栏变成抽屉，点页头的菜单按钮打开，换页、按 Esc 或点外面的遮罩关上。角色有哪些权限点、数据范围是全部还是指定客户，由系统管理员在后台的「角色」里配置，不用改代码。',
               },
               { type: 'note', text: '侧边栏底部的彩色小圆点是服务健康状态：绿=正常、黄=部分降级、红=不可达，悬停可看明细。' },
             ],
           },
           {
+            id: 'ug-profile',
+            title: '1.4 个人资料、收藏与我的 BOM',
+            blocks: [
+              {
+                type: 'para',
+                text: '页头账户菜单里的「个人资料」（/account/profile）管理你在别人面前显示的样子：显示名（设了就代替邮箱显示在页头与账户菜单，最长 40 字）、职位、单位，还有头像。',
+              },
+              {
+                type: 'table',
+                head: ['功能', '怎么用'],
+                rows: [
+                  ['头像', '选一张 PNG / JPEG / WebP（至多 512 KB）上传：服务端先认文件头再收下，居中裁成方形、出 384 像素的 WebP 正本，页内的方形预览就是裁切后的样子；页面按需取 96 / 192 / 384 三个尺寸。换头像后页头立即更新；「删除头像」把文件与记录一起删掉，恢复成首字母圆标'],
+                  ['用户 ID', '建号时生成的固定标识（U 开头加 8 位字符），唯一且不可改。把自己的资料分享给同事时用它，不用邮箱——头像地址与页头都不显示邮箱。旁边的「复制」复制进剪贴板'],
+                  ['邮箱与手机号', '这一页上是只读的：改手机号找管理员，改密码与两步验证去账号安全页。保存后页头立即刷新'],
+                ],
+              },
+              {
+                type: 'para',
+                text: '收藏：物料检索列表与物料详情页头都有星标，点「收藏」、再点「取消收藏」。收藏是账号私有的，一人一料一条，重复点不会出错。侧栏「账号」组的「我的收藏」（/account/favorites）列出你收藏的物料：物料编号、名称、制造商、料号、收藏时间，行链到物料详情。删账号时收藏跟着删，删物料后它也从所有人的收藏里消失。',
+              },
+              {
+                type: 'para',
+                text: '我的 BOM（/account/my-boms）两个页签：「我上传的」是上传人是你本人的 BOM；「我复核过的」是你在复核台下过结论的 BOM（同一份 BOM 一行，带最近的复核时间）。两页签都按你的数据范围过滤，范围之外的不出现；行链到 BOM 详情。',
+              },
+            ],
+          },
+          {
             id: 'ug-security',
-            title: '1.4 账号安全',
+            title: '1.5 账号安全',
             blocks: [
               {
                 type: 'para',
@@ -124,7 +151,7 @@ export const helpParts: HelpPart[] = [
                   ['两步验证', '密码之外再输认证器上的 6 位动态码（每 30 秒换一次，Google Authenticator、Microsoft Authenticator 都能用）。点「开启双因素认证」拿到密钥，在认证器里添加，把 8 个一次性备用恢复码离线存好（只显示这一次），再输入当前的动态码点「验证并启用」'],
                   ['关闭两步验证', '输入当前动态码或一个备用恢复码后停用；手机丢了、备用码也用完了，找有「用户：管理」权限点的管理员在后台替你关闭'],
                   ['当前在线会话', '列出每一个会话的登录时间与过期时间。「下线」让其中一个立刻失效（忘了在共用电脑上登出时用）；「全部设备下线」让自己在所有设备上下线，包括当前这一个（改了密码、怀疑账号被盗时用）'],
-                  ['企业单点登录', '部署时配置了单点登录的话，这里显示已绑定还是未绑定。单点登录只替代登录这一步，权限、角色、客户范围仍在 AutoBOM 里管。点登录页的「企业单点登录 (OIDC)」按钮后没走通的话，会看到一句说明（按界面语言显示）：企业登录暂时不可用请联系管理员（部署没配好，或公司那边的服务暂时不通）；邮箱没有通过企业那边的验证；没有返回可用的邮箱地址；账号尚未注册，要管理员开通——这几种都不会透露这个邮箱在系统里有没有账号。账号被禁用或锁定时找管理员；提示重新发起登录时，回到登录页再点一次按钮'],
+                  ['企业账号', '管理员配置了企业登录时，这里列出你已关联的外部身份（提供方、关联时间、最近登录），也可以关联新的提供方：点「关联」跳到公司的授权页，完成后回来。解除关联要点两次确认；只剩这一种登录方式的账号不能解除。企业登录只替代登录这一步，权限、角色、客户范围仍在 AutoBOM 里管。点登录页的企业登录按钮后没走通的话，会看到一句说明（按界面语言显示）：企业登录暂时不可用请联系管理员（部署没配好，或公司那边的服务暂时不通）；邮箱没有通过企业那边的验证；没有返回可用的邮箱地址；账号尚未注册，要管理员开通——这几种都不会透露这个邮箱在系统里有没有账号。账号被禁用或锁定时找管理员；提示重新发起登录时，回到登录页再点一次按钮'],
                   ['通知语言', '发给你的通知邮件（复核分派与超期提醒、审批结果、评论里被提及、物料变更申请、API 额度提醒）用这里选的语言写。没有选的时候显示「跟随系统默认（中文）」；选一种语言点「保存」，立即生效，之后发出的邮件都按它写。它和页头的界面语言是两个设置：铃铛与通知页跟着界面语言走'],
                   ['我的 API 用量', '自己名下全部 API 密钥的今日转化次数与每日额度、近 7 天逐日的请求数与转化次数，可导出 CSV'],
                 ],
@@ -1467,6 +1494,28 @@ corepack pnpm --dir apps/web import:bom -- --file ../../test_bom/<样本>.xlsx -
               },
             ],
           },
+          {
+            id: 'dg-sso',
+            title: '9.9 企业登录（后台配置的提供方）',
+            blocks: [
+              {
+                type: 'para',
+                text: '环境变量配置的内置 OIDC 之外，更多的提供方在集合 sso-providers 里配置（通用 OAuth 2 与 OAuth 1.0a），外部身份与账号的关联在 sso-identities。集合的 read 只要 admin.access，新建、修改、删除要 sso.manage，每次保存都记审计；登录页按启用的提供方各出一个按钮。',
+              },
+              {
+                type: 'list',
+                items: [
+                  '密钥只写、密文入库：clientSecret 与 rsaPrivateKey 提交后在 beforeValidate 钩子里用 secretBox（AES-256-GCM，用途前缀 sso-client-v1 / sso-rsa-v1）加密；字段 read: false、afterRead 再剥一次；留空沿用旧密文，外部请求伪造的密文被剥掉。审计快照剥全部四个秘密字段。',
+                  'slug 唯一且建后不改（oidc 留给内置那一家）；端点逐条 https 校验；OAuth 1.0a 的地址不要带查询串——签名基串只含路径。',
+                  '发起 → 回调之间的状态（providerSlug、login/link 模式、state、nonce、PKCE 验证串、OAuth 1.0a 的临时令牌对）装在 HMAC-SHA256 签名的 Cookie（autobom-sso-state，Path /api/auth/sso，10 分钟）；「已消费」名单与内置 OIDC 共用，两条路的状态互相顶替不了。',
+                  'OAuth 2 默认 PKCE S256（提供方可关），客户端认证 basic / post；OAuth 1.0a 的签名是出站的（HMAC-SHA1 / RSA-SHA1，PLAINTEXT 不认），临时令牌响应的 oauth_callback_confirmed 不是 true 一律拒。',
+                  '账号关联：先按 (providerSlug, subject) 精确命中，其次只有提供方确认已验证的邮箱（映射严格为布尔 true，或运维显式 trustEmail）才按邮箱补绑；都没有且开了 autoProvision 才自动建号，建出来的账号不标「邮箱已验证」，建号前按邮箱预查、撞号回 403。并发关联撞唯一索引时回查：本人幂等成功、别人 409。',
+                  '公开的提供方清单接口只回 slug、名称与类型四个字段；登录发起与回调与内置那一家共用 oidc-login / oidc-callback 两个限流桶；超时：换令牌 10 秒、userinfo 5 秒、发现文档 5 秒、JWKS 10 秒。',
+                  '验证分层：协议层（oauth2 / oauth1 / ssoState / secretBox）有单元与集成用例（ssoFlow、ssoProviderConfig、oauth1 的百分号编码）；权限矩阵给 sso.manage 有一条探针（permissions.int.spec.ts）；端到端 sso.e2e.spec.ts 走后台配置 → 登录页按钮 → 账号安全页的企业账号块，提供方用替身地址。',
+                ],
+              },
+            ],
+          },
         ],
       },
       {
@@ -1903,6 +1952,28 @@ corepack pnpm --dir apps/web import:bom -- --file ../../test_bom/<sample>.xlsx -
                 'Automatic sync after conversion: the import Worker puts "mark the job completed" and "write an auto-sync-bom job to the outbox" in the same transaction; at run time the permissions and customer scope of the person who switched it on are checked again, and a target that fails the check is recorded as failed while the others continue; failed targets can be retried in one click.',
                 'The Odoo add-on lives in integrations/odoo/autobom_plm_connector and supports 17 and 18. Compatibility pitfalls met along the way: the manifest version may only be x.y.z; ir.cron numbercall / doall were removed in 18 (added back only on 17); license must be a value Odoo recognizes (checked only on upgrade — a wrong value keeps the add-on from upgrading from its very first version).',
                 'Verification in layers: unit and integration tests use stand-ins for the external systems (mock mode, zero network); end-to-end tests run in production mode with the real Worker and stand-in connections; odooInterop runs against a real Odoo 17 / 18 (skipped when not configured). Jira / Confluence have not been checked against real systems — only stand-ins and reading the source.',
+              ],
+            },
+          ],
+        },
+        {
+          id: 'dg-sso',
+          title: '9.9 Enterprise sign-in (providers configured in the admin panel)',
+          blocks: [
+            {
+              type: 'para',
+              text: 'Besides the built-in OIDC provider configured via environment variables, more providers are configured in the sso-providers collection (generic OAuth 2 and OAuth 1.0a), and the links between external identities and accounts live in sso-identities. Reading the collection needs only admin.access; creating, changing or deleting needs sso.manage, and every save is audited. The sign-in page shows one button per enabled provider.',
+            },
+            {
+              type: 'list',
+              items: [
+                'Secrets are write-only and stored encrypted: clientSecret and rsaPrivateKey are encrypted in the beforeValidate hook with secretBox (AES-256-GCM, purpose prefixes sso-client-v1 / sso-rsa-v1); the fields are read: false and stripped again by afterRead; leaving them empty keeps the stored ciphertext, and forged ciphertext from outside requests is stripped. The audit snapshot strips all four secret fields.',
+                'The slug is unique and immutable after creation (oidc is reserved for the built-in provider); every endpoint is checked to be https; OAuth 1.0a addresses should not carry a query string — the signature base string covers the path only.',
+                'The state between start and callback (providerSlug, login/link mode, state, nonce, the PKCE verifier, the OAuth 1.0a request-token pair) lives in an HMAC-SHA256-signed cookie (autobom-sso-state, Path /api/auth/sso, 10 minutes); the consumed list is shared with the built-in OIDC, and one flow\'s state cannot be replayed on the other.',
+                'OAuth 2 defaults to PKCE S256 (a provider may turn it off), client authentication basic / post; OAuth 1.0a signatures are outbound (HMAC-SHA1 / RSA-SHA1, PLAINTEXT never), and a request-token response whose oauth_callback_confirmed is not true is always refused.',
+                'Account linking: an exact hit on (providerSlug, subject) first; then by email, but only when the provider confirms it as verified (mapped strictly to the boolean true, or the operator explicitly enabling trustEmail); when nothing matches and autoProvision is on, an account is created automatically, not marked as email-verified, and the address is looked up before creation so an existing account gets a 403. When a concurrent link hits the unique index, the row is looked up again: the same person gets an idempotent success, somebody else a 409.',
+                'The public provider list returns only the slug, the names and the kind; the sign-in and callback endpoints share the oidc-login / oidc-callback rate limit buckets with the built-in provider; timeouts: 10 seconds for token exchanges, 5 for userinfo, 5 for discovery, 10 for the JWKS.',
+                'Verification in layers: the protocol layer (oauth2 / oauth1 / ssoState / secretBox) has unit and integration tests (ssoFlow, ssoProviderConfig, OAuth 1.0a percent encoding); the permission matrix has a probe for sso.manage (permissions.int.spec.ts); the end-to-end test sso.e2e.spec.ts walks admin panel configuration → sign-in page buttons → the enterprise accounts block on the account security page, with stand-in provider addresses.',
               ],
             },
           ],

@@ -163,7 +163,9 @@ test.describe('应用登录与登出', () => {
     expect(token).not.toBe('')
 
     await page.goto(`${serverURL}/dashboard`)
-    const signOut = page.getByRole('button', { name: '登出' })
+    // 资料这一轮起桌面宽度的登出在页头账户菜单里（侧栏底栏的登出只在窄屏的抽屉里显示）
+    await page.getByTestId('user-menu-toggle').click()
+    const signOut = page.getByTestId('user-menu-panel').getByRole('button', { name: '登出' })
     await expect(signOut).toBeVisible({ timeout: 30_000 })
     await signOut.click()
     await page.waitForURL('**/login', { timeout: 30_000 })

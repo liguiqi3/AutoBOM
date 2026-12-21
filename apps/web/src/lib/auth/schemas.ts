@@ -12,12 +12,21 @@ export const registerSchema = z
     phone: z.string().regex(phoneRegex, '手机号格式不正确').optional().or(z.literal('')),
     password: z.string().min(8, '密码至少 8 位'),
     confirmPassword: z.string().min(8, '确认密码至少 8 位'),
+    // 显示名（资料这一轮）：可填，页头菜单上显示它；40 字以内与用户集合的 maxLength 一致
+    displayName: z.string().max(40, '显示名不能超过 40 个字符。').optional().or(z.literal('')),
     agreeTerms: z.boolean(),
-    inviteCode: z.string().optional(),
+    // 邮箱注册路径：邮箱验证码；短信注册路径（手机号必填）：短信验证码在注册时就验掉
+    smsCode: z.string().length(6, '验证码为 6 位').optional().or(z.literal('')),
+    // 表单里没有邀请码输入框时 FormData 取出来是 null（JSON 里就是 null），按「没带」放行
+    inviteCode: z.string().nullish(),
+    // 蜜罐字段（资料这一轮）：表单里有一个真人看不见、机器人会填的 website 输入框；
+    // 填了就当机器人处理，响应与成功一样、但什么都不做（见注册接口）
+    website: z.string().nullish(),
   })
   .refine((data) => Boolean(data.email || data.phone), '邮箱和手机号至少填写一个')
   .refine((data) => data.password === data.confirmPassword, '两次输入的密码不一致')
   .refine((data) => data.agreeTerms, '请先确认服务协议')
+  .refine((data) => !(data.phone && !data.email && !data.smsCode), '手机号注册需要短信验证码：请先获取并填写验证码。')
 
 export const loginSchema = z.object({
   identifier: z.string().min(1, '请输入邮箱或手机号'),

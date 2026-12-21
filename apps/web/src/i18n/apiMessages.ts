@@ -37,6 +37,19 @@ for (const key of [
   'adm.users.reason.hasComments',
   'adm.users.reason.hasJobs',
   'adm.users.reason.hasSolderBoards',
+  // 企业登录提供方（sso-providers 集合）的表单校验（identity/collections/SsoProviders.ts 的钩子按后台语言取词）。
+  // 带参数的两条（端点不合 https、端点缺失，参数是英文的技术名）在下面 patterns 里按结构匹配
+  'adm.sso.reason.slugInvalid',
+  'adm.sso.reason.slugReserved',
+  'adm.sso.reason.slugLocked',
+  'adm.sso.reason.kindInvalid',
+  'adm.sso.reason.clientIdRequired',
+  'adm.sso.reason.secretRequired',
+  'adm.sso.reason.hmacSecretRequired',
+  'adm.sso.reason.rsaKeyRequired',
+  'adm.sso.reason.signatureInvalid',
+  'adm.sso.reason.issuerRequired',
+  'adm.sso.reason.subjectFieldRequired',
   'ver.problem.not_persisted',
   'ver.problem.legacy_single_file',
   'adm.users.reason.superAdminAccount',
@@ -250,6 +263,19 @@ const exact: Record<string, string> = {
     'This entry has no customer (legacy imported data). Delete it and recreate it under a customer.',
   '手机号格式不正确': 'Invalid phone number.',
   '手机号已被使用。': 'This phone number is already in use.',
+  // 个人资料、头像与物料收藏（资料这一轮）
+  '请先登录后再收藏物料。': 'Sign in before favoriting materials.',
+  '物料不存在或已下架，不能收藏。': 'The material does not exist or has been delisted; it cannot be favorited.',
+  '请选择头像图片文件。': 'Choose an avatar image file (PNG, JPEG or WebP).',
+  '头像文件超过限制（512 KB）。': 'The avatar file exceeds the limit (512 KB).',
+  '头像只支持 PNG、JPEG 或 WebP 图片。': 'Avatars must be PNG, JPEG or WebP images.',
+  '头像不存在。': 'The avatar does not exist.',
+  '显示名不能超过 40 个字符。': 'The display name cannot exceed 40 characters.',
+  '职位不能超过 80 个字符。': 'The job title cannot exceed 80 characters.',
+  '单位不能超过 120 个字符。': 'The organization cannot exceed 120 characters.',
+  // 注册（资料这一轮）：邀请码与联系方式
+  '注册邀请码不正确，请核对后重试。': 'The registration invite code is not correct. Check it and try again.',
+  '邮箱和手机号至少填写一个': 'Fill in an email address or a phone number.',
   '正则 flags 只能包含 d g i m s u v y。': 'Flags may only contain d g i m s u v y.',
   '正则表达式无法编译，请检查语法。': 'The pattern does not compile. Check the syntax.',
   '正则执行过久，存在严重回溯，请简化表达式。': 'The pattern runs too long and backtracks heavily. Simplify it.',
@@ -475,6 +501,19 @@ const exact: Record<string, string> = {
     'The email of the enterprise account has not been verified, so signing in is not possible for now. Contact an administrator.',
   '企业登录没有返回可用的邮箱地址，暂时不能登录，请联系管理员。':
     'Enterprise single sign-on did not return a usable email address, so signing in is not possible for now. Contact an administrator.',
+  // 后台配置的那几家（sso-providers / sso-identities，2026-12-19 起）：发起、回调、关联与解绑的可读原因
+  '未启用这家企业登录提供方，或提供方不存在。': 'This enterprise sign-in provider is not enabled, or does not exist.',
+  '企业登录回调缺少参数，请重新发起登录。': 'The enterprise sign-in callback is missing parameters. Start the sign-in again.',
+  '企业登录 state 校验失败或已过期，请重新发起登录。': 'The enterprise sign-in state is invalid or has expired. Start the sign-in again.',
+  '企业登录回调与发起时的会话对不上，请重新发起登录。': 'The enterprise sign-in callback does not match the session that started it. Start again.',
+  '企业登录回调与发起时的会话对不上，请重新发起关联。': 'The enterprise sign-in callback does not match the session that started it. Link again.',
+  '内置的企业登录不支持在这里关联：请直接用它登录，登录时会自动关联。':
+    'The built-in enterprise sign-on cannot be linked here: sign in with it and the link happens during sign-in.',
+  '账号处于禁用、锁定或未激活状态，无法通过企业登录进入。': 'The account is deactivated, locked or not activated, so it cannot sign in with enterprise sign-on.',
+  '这个账号只剩这一种登录方式，解除关联前请先设置密码或其他登录方式。':
+    'This account has no other sign-in method. Set a password or add another sign-in method before unlinking.',
+  '外部身份关联不存在。': 'The external identity link does not exist.',
+  '这个企业账号已经关联到别的账号，不能重复关联。': 'This enterprise account is already linked to another account and cannot be linked again.',
   '这个入口不提供登录，请通过登录页登录。': 'This endpoint does not offer sign-in. Sign in from the sign-in page.',
   // 项目、导入配置、转化方案与匹配方案的表单校验（customers/services/projects.ts 等）
   '请选择所属客户。': 'Select the customer.',
@@ -620,6 +659,9 @@ const patterns: Array<{ pattern: RegExp; text: string | ((groups: string[], loca
   // 企业单点登录的两个路由（发起 / 回调）的限流（2026-12-19 起；文案在 lib/security/rateLimit.ts 的 AUTH_LIMIT_MESSAGES）
   { pattern: /^企业登录发起过于频繁，请在 (\d+) 秒后重试。$/, text: 'Too many enterprise SSO attempts. Try again in {0} second{+s}.' },
   { pattern: /^企业登录回调过于频繁，请在 (\d+) 秒后重试。$/, text: 'Too many enterprise SSO callbacks. Try again in {0} second{+s}.' },
+  // 企业登录提供方（sso-providers 集合）的端点校验：参数是英文的技术名（authorization endpoint 这类，见 ssoProviderConfig.ts），原样带过去
+  { pattern: /^(.+?) 必须使用 https。$/, text: ([field], locale) => translate(locale, 'adm.sso.reason.endpointInsecure').replace('{field}', field) },
+  { pattern: /^请填写([a-zA-Z ]+)。$/, text: ([field], locale) => translate(locale, 'adm.sso.reason.endpointRequired').replace('{field}', field) },
   // 账号因连续输错被临时锁定（2026-12-06 起；Payload 自带的登录锁定，此前被包在 401 里）
   { pattern: /^登录失败次数过多，账号已临时锁定，请在 (\d+) 秒后重试。$/, text: 'Too many failed sign-in attempts. The account is temporarily locked. Try again in {0} second{+s}.' },
   {

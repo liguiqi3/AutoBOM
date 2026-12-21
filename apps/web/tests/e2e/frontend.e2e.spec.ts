@@ -260,7 +260,7 @@ test.describe('登录后工作台与后台', () => {
     expect(await boxOf(workBell), '通知铃铛的圆角与高度一致').toEqual(site.bell)
   })
 
-  // 侧栏底栏的主题按钮带着当前档位的文字之后（法文 « Automatique (selon le système) » 两百多像素），原先与版本号同一行：
+  // 侧栏底栏的主题按钮带着当前档位的文字之后（法文 « Automatique » 最长），原先与版本号同一行：
   // 中文 134px 刚好放得下，英、日、法、德文放不下，按钮的右边被侧栏的边裁掉（v2.24.0 重截 README 截图时看出来的；
   // 之前六种语言的宽度扫描量的是页面级溢出，裁切发生在侧栏自己的滚动容器里，量不出来）。现在它独占底栏的一行，
   // 底栏钉在侧栏底部、只有导航自己滚动——管理员账号的导航在 900px 高的窗口里就超出首屏，原先整条侧栏一起滚，
@@ -308,14 +308,14 @@ test.describe('登录后工作台与后台', () => {
       user: { email: 'dev@autobom.local', password: 'TestPassword123!' },
     })
 
-    // 没有选过就是「自动」，按钮上的文字是六种语言里最长的那一档
+    // 没有选过就是「自动」，按钮上的文字按六种语言各核一遍
     const autoLabels: Record<string, string> = {
-      zh: '自动（跟随系统）',
-      en: 'Auto (follow system)',
-      ja: '自動（システムに合わせる）',
-      fr: 'Automatique (selon le système)',
-      de: 'Automatisch (wie System)',
-      ko: '자동(시스템 따름)',
+      zh: '自动',
+      en: 'Auto',
+      ja: '自動',
+      fr: 'Automatique',
+      de: 'Automatisch',
+      ko: '자동',
     }
     const cookiesFor = (locale: string) => [
       { name: 'autobom-locale', value: locale, url: serverURL },

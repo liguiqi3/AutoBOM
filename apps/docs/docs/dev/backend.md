@@ -44,7 +44,7 @@ flowchart TB
 
 业务代码按域组织在 `apps/web/src/modules/<域>/`，每个模块三件套：
 
-- `collections/`：Payload 集合配置（字段、访问控制、钩子）。全仓库共 66 个业务集合加 1 个全局配置 `system-settings`，全部定义在各模块里（其中 5 个 `staging-*` 暂存集合由 `StagingRecords.ts` 的工厂函数生成），`src/payload.config.ts` 只做汇总。
+- `collections/`：Payload 集合配置（字段、访问控制、钩子）。全仓库共 69 个业务集合加 1 个全局配置 `system-settings`，全部定义在各模块里（其中 5 个 `staging-*` 暂存集合由 `StagingRecords.ts` 的工厂函数生成），`src/payload.config.ts` 只做汇总。
 - `services/`：领域逻辑。路由与 Worker 只做编排，业务规则都在这里。
 - `index.ts`：对外的唯一入口（服务端用，带着集合配置）；有浏览器也要用的类型与纯函数的模块另有 `client.ts`（14 个模块里有 10 个）。客户端组件引用 `index.ts` 会把 Payload 拉进浏览器包，所以守护强制客户端只能引 `client.ts`。
 
@@ -108,7 +108,7 @@ flowchart TB
 
 ## 三层接口 {#api-tiers}
 
-`src/app` 下共 179 个路由处理文件（`route.ts`），分三层：
+`src/app` 下共 190 个路由处理文件（`route.ts`），分三层：
 
 | 层 | 数量 | 鉴权 | 说明 |
 | --- | --- | --- | --- |
@@ -118,7 +118,7 @@ flowchart TB
 
 路由处理函数保持薄，固定形状：
 
-1. 解析入参：JSON 体用 zod schema（63 个路由文件直接引入 zod；表单路由逐项核对）。
+1. 解析入参：JSON 体用 zod schema（73 个路由文件直接引入 zod；表单路由逐项核对）。
 2. 鉴权：`payload.auth`（会话）或 `authenticateV1Request`（密钥），再 `can(user, 权限点)`；数据范围敏感的操作再过 `canAccessCustomer` 或 `scopeConstraint`。
 3. 调对应业务模块的服务（经它的 `index.ts`），核对、事务、入队、审计都在服务里。
 4. 成功 `jsonOk`（`{ success: true, ... }`），业务失败 `jsonError`，意外错误统一 `handleRouteError`。
@@ -149,7 +149,7 @@ flowchart TB
 
 ## 权限点、角色与数据范围 {#permissions}
 
-权限模型是「权限点 + 角色 + 数据范围」，全集只在一处定义：`src/lib/access/permissions.ts` 的 `permissionCatalog`，共 **42 个权限点**。判断入口只有 `lib/access/policy.ts`：集合 access、路由、页面、后台组件都调它。
+权限模型是「权限点 + 角色 + 数据范围」，全集只在一处定义：`src/lib/access/permissions.ts` 的 `permissionCatalog`，共 **43 个权限点**。判断入口只有 `lib/access/policy.ts`：集合 access、路由、页面、后台组件都调它。
 
 按后台角色表单的分组列全（`permissionGroups`）：
 
@@ -238,7 +238,7 @@ Worker 进程里还有几个不走队列的定时循环：任务外箱中继（�
 ## 配置与启动 {#config}
 
 - **必填项只有两个**：`PAYLOAD_SECRET` 与 `DATABASE_URL`（`lib/env.ts` 的 `assertRequiredEnv`，`payload.config.ts` 在构建配置时调用）——缺失时启动直接失败，不带空配置静默运行。可选项缺失与可疑值走降级告警：`REDIS_URL`（队列不可用）、`S3_ENDPOINT`（退本地存储）、`PAYLOAD_SECRET` 少于 16 位、生产环境没配 `PAYLOAD_SERVER_URL`、生产环境邮件/短信提供方还是 mock、用量时区不合法（回退 UTC）。全部变量见[配置项](/dev/configuration)。
-- 表结构只经迁移创建与升级（63 条迁移，`pnpm migrate`）；按配置推送结构只在 `PAYLOAD_DB_PUSH=true` 且库名以 `_push` 结尾时生效。数据库要事先建好：Payload 默认的「连不上就自己建空库」被关掉了，库名写错时启动直接失败。
+- 表结构只经迁移创建与升级（70 条迁移，`pnpm migrate`）；按配置推送结构只在 `PAYLOAD_DB_PUSH=true` 且库名以 `_push` 结尾时生效。数据库要事先建好：Payload 默认的「连不上就自己建空库」被关掉了，库名写错时启动直接失败。
 - 邮件、短信、IM 群机器人与验证码的提供方在 `apps/web/config/messaging.json` 里选，仓库默认全部 mock（消息记进程内发件箱，不联网）；口令与密钥只放环境变量。
 - **`payload.config` 懒加载**（`lib/payload.ts`）：配置引用全部模块的集合，任何模块或平台文件在顶层引入它都会形成「模块 → 配置 → 模块」的初始化环；`getPayloadClient` 在第一次真正用到 Payload 时才 `import()` 配置并缓存，此后所有模块都已加载完。
 - Web 进程启动时 `src/instrumentation.ts` 只挂 HTTP 指标采集（动态引入，不拖进 Payload 与 BullMQ）。
@@ -261,7 +261,7 @@ Worker 进程里还有几个不走队列的定时循环：任务外箱中继（�
 ## 相关页面 {#see-also}
 
 - [系统架构](/dev/architecture)：全局分层、运行拓扑与端到端主流程
-- [数据模型](/dev/data-model)：66 个业务集合按域分组、实体关系与状态机
+- [数据模型](/dev/data-model)：69 个业务集合按域分组、实体关系与状态机
 - [导入流水线](/dev/import-pipeline)与[导入文件的格式](/dev/import-formats)：解析与暂存的细节
 - [匹配引擎](/dev/matching-engine)：匹配策略管线
 - [队列与 Worker](/dev/queues)：每条任务的幂等、重试与外箱

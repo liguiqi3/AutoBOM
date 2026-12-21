@@ -102,6 +102,7 @@ export interface Config {
     'material-change-requests': MaterialChangeRequest;
     'material-usages': MaterialUsage;
     'material-usage-events': MaterialUsageEvent;
+    'material-favorites': MaterialFavorite;
     'price-lists': PriceList;
     'price-items': PriceItem;
     'exchange-rates': ExchangeRate;
@@ -112,6 +113,7 @@ export interface Config {
     'processing-fee-code-maps': ProcessingFeeCodeMap;
     users: User;
     roles: Role;
+    'sso-providers': SsoProvider;
     'audit-logs': AuditLog;
     'scheduled-reports': ScheduledReport;
     'api-keys': ApiKey;
@@ -124,6 +126,7 @@ export interface Config {
     'stored-files': StoredFile;
     media: Media;
     'verification-tokens': VerificationToken;
+    'sso-identities': SsoIdentity;
     'staging-rule-records': StagingRuleRecord;
     'staging-material-records': StagingMaterialRecord;
     'staging-truth-records': StagingTruthRecord;
@@ -175,6 +178,7 @@ export interface Config {
     'material-change-requests': MaterialChangeRequestsSelect<false> | MaterialChangeRequestsSelect<true>;
     'material-usages': MaterialUsagesSelect<false> | MaterialUsagesSelect<true>;
     'material-usage-events': MaterialUsageEventsSelect<false> | MaterialUsageEventsSelect<true>;
+    'material-favorites': MaterialFavoritesSelect<false> | MaterialFavoritesSelect<true>;
     'price-lists': PriceListsSelect<false> | PriceListsSelect<true>;
     'price-items': PriceItemsSelect<false> | PriceItemsSelect<true>;
     'exchange-rates': ExchangeRatesSelect<false> | ExchangeRatesSelect<true>;
@@ -185,6 +189,7 @@ export interface Config {
     'processing-fee-code-maps': ProcessingFeeCodeMapsSelect<false> | ProcessingFeeCodeMapsSelect<true>;
     users: UsersSelect<false> | UsersSelect<true>;
     roles: RolesSelect<false> | RolesSelect<true>;
+    'sso-providers': SsoProvidersSelect<false> | SsoProvidersSelect<true>;
     'audit-logs': AuditLogsSelect<false> | AuditLogsSelect<true>;
     'scheduled-reports': ScheduledReportsSelect<false> | ScheduledReportsSelect<true>;
     'api-keys': ApiKeysSelect<false> | ApiKeysSelect<true>;
@@ -197,6 +202,7 @@ export interface Config {
     'stored-files': StoredFilesSelect<false> | StoredFilesSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
     'verification-tokens': VerificationTokensSelect<false> | VerificationTokensSelect<true>;
+    'sso-identities': SsoIdentitiesSelect<false> | SsoIdentitiesSelect<true>;
     'staging-rule-records': StagingRuleRecordsSelect<false> | StagingRuleRecordsSelect<true>;
     'staging-material-records': StagingMaterialRecordsSelect<false> | StagingMaterialRecordsSelect<true>;
     'staging-truth-records': StagingTruthRecordsSelect<false> | StagingTruthRecordsSelect<true>;
@@ -317,7 +323,7 @@ export interface StoredFile {
   storageKey: string;
   bucket: string;
   uploadedBy?: (string | null) | User;
-  sourceType: 'bom' | 'materials' | 'truth' | 'rules' | 'export' | 'prices';
+  sourceType: 'bom' | 'materials' | 'truth' | 'rules' | 'export' | 'prices' | 'avatar';
   updatedAt: string;
   createdAt: string;
 }
@@ -327,6 +333,13 @@ export interface StoredFile {
  */
 export interface User {
   id: string;
+  displayName?: string | null;
+  /**
+   * Generated at sign-up, unique and immutable; share this instead of your email
+   */
+  publicId?: string | null;
+  jobTitle?: string | null;
+  organization?: string | null;
   username?: string | null;
   phone?: string | null;
   /**
@@ -339,6 +352,10 @@ export interface User {
    * The customers an account can access. It limits roles whose data scope is "customers" or "own"; roles with the "all" scope are not limited
    */
   accessibleCustomers?: (string | Customer)[] | null;
+  avatarStoredFile?: (string | null) | StoredFile;
+  avatarUpdatedAt?: string | null;
+  termsAcceptedAt?: string | null;
+  termsVersion?: string | null;
   emailVerifiedAt?: string | null;
   phoneVerifiedAt?: string | null;
   lastLoginAt?: string | null;
@@ -366,6 +383,7 @@ export interface User {
         | 'users.manage'
         | 'roles.read'
         | 'roles.manage'
+        | 'sso.manage'
         | 'rules.read'
         | 'rules.write'
         | 'rules.publish'
@@ -456,6 +474,7 @@ export interface Role {
     | 'users.manage'
     | 'roles.read'
     | 'roles.manage'
+    | 'sso.manage'
     | 'rules.read'
     | 'rules.write'
     | 'rules.publish'
@@ -1554,6 +1573,17 @@ export interface MaterialUsageEvent {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "material-favorites".
+ */
+export interface MaterialFavorite {
+  id: string;
+  user: string | User;
+  material: string | Material;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "price-lists".
  */
 export interface PriceList {
@@ -1939,6 +1969,133 @@ export interface ProcessingFeeCodeMap {
   createdAt: string;
 }
 /**
+ * Configure enterprise sign-in providers. The slug oidc is reserved for the built-in provider configured via environment variables; each row is one "Sign in with" button on the sign-in page
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "sso-providers".
+ */
+export interface SsoProvider {
+  id: string;
+  /**
+   * Shown on the sign-in button in the interface language (this column in Chinese)
+   */
+  name: string;
+  /**
+   * Shown on the sign-in button in the non-Chinese interface; falls back to the Chinese name
+   */
+  nameEn?: string | null;
+  /**
+   * Cannot be changed after creation; oidc is reserved for the built-in provider
+   */
+  slug: string;
+  kind: 'oidc' | 'oauth2' | 'oauth1';
+  /**
+   * Only enabled providers appear on the sign-in page
+   */
+  enabled?: boolean | null;
+  /**
+   * Order of the buttons on the sign-in page; lower first
+   */
+  loginOrder?: number | null;
+  /**
+   * Consumer Key in OAuth 1.0a
+   */
+  clientId: string;
+  /**
+   * Write-only: replaced only when submitted, kept when left empty (Consumer Secret in OAuth 1.0a). Not readable afterwards, not even the plaintext
+   */
+  clientSecret?: string | null;
+  clientSecretEncrypted?: string | null;
+  /**
+   * OIDC: endpoints and the JWKS URL come from discovery; explicit endpoints below take precedence
+   */
+  issuerUrl?: string | null;
+  /**
+   * OIDC: required for signature verification. Fill this in when discovery does not provide it
+   */
+  jwksUri?: string | null;
+  authorizationEndpoint?: string | null;
+  /**
+   * OIDC: leave empty to use discovery
+   */
+  tokenEndpoint?: string | null;
+  /**
+   * OAuth 1.0a: use an address without a query string — the signature base string covers the path only, so query strings can break the signature with strict providers
+   */
+  requestTokenEndpoint?: string | null;
+  /**
+   * OAuth 1.0a: use an address without a query string — the signature base string covers the path only, so query strings can break the signature with strict providers
+   */
+  accessTokenEndpoint?: string | null;
+  /**
+   * OIDC: leave empty to use discovery
+   */
+  userinfoEndpoint?: string | null;
+  /**
+   * Space separated. OAuth 2 defaults to profile email; OIDC to openid email profile
+   */
+  scopes?: string | null;
+  /**
+   * OIDC: taken from discovery when left empty; defaults to Basic
+   */
+  tokenAuthMethod?: ('basic' | 'post') | null;
+  /**
+   * OAuth 2: send code_verifier / code_challenge (S256) with the token exchange
+   */
+  usePkce?: boolean | null;
+  /**
+   * OAuth 1.0a: only HMAC-SHA1 and RSA-SHA1; PLAINTEXT is never used
+   */
+  signatureMethod?: ('HMAC-SHA1' | 'RSA-SHA1') | null;
+  /**
+   * Write-only: required for RSA-SHA1 signatures; replaced only when submitted, kept when left empty. Not readable afterwards
+   */
+  rsaPrivateKey?: string | null;
+  rsaPrivateKeyEncrypted?: string | null;
+  /**
+   * Off by default for OAuth 2 and OAuth 1.0a: generic user info has no standardized "email verified" claim, so emails are not used for linking by default. When enabled, the mapped verified field must be true (or the next switch set) before linking
+   */
+  linkByEmail?: boolean | null;
+  /**
+   * Risk: when enabled, every email from this provider counts as verified (some providers do not carry the claim). Only enable it if the provider does not let users type arbitrary emails; otherwise someone could sign in to another person’s account
+   */
+  trustEmail?: boolean | null;
+  /**
+   * Create an account on first sign-in when no account matches; when off the person is asked to contact an administrator
+   */
+  autoProvision?: boolean | null;
+  /**
+   * The role assigned to auto-provisioned accounts; the built-in "User" role when left empty
+   */
+  defaultRole?: (string | null) | Role;
+  /**
+   * The user-info field that uniquely identifies this external identity, "sub" by default; sign-in is refused when missing
+   */
+  subjectField?: string | null;
+  /**
+   * "email" by default
+   */
+  emailField?: string | null;
+  /**
+   * True counts as verified, "email_verified" by default
+   */
+  emailVerifiedField?: string | null;
+  /**
+   * "name" by default
+   */
+  nameField?: string | null;
+  /**
+   * "username" by default
+   */
+  usernameField?: string | null;
+  /**
+   * The most recent enterprise sign-in completed through this provider
+   */
+  lastLoginAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "audit-logs".
  */
@@ -2299,6 +2456,24 @@ export interface VerificationToken {
     | number
     | boolean
     | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "sso-identities".
+ */
+export interface SsoIdentity {
+  id: string;
+  user: string | User;
+  providerSlug: string;
+  /**
+   * The user-info value that uniquely identifies this external identity
+   */
+  subject: string;
+  linkedAt: string;
+  linkedBy: 'self_login' | 'self_link' | 'admin';
+  lastLoginAt?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -2809,6 +2984,10 @@ export interface PayloadLockedDocument {
         value: string | MaterialUsageEvent;
       } | null)
     | ({
+        relationTo: 'material-favorites';
+        value: string | MaterialFavorite;
+      } | null)
+    | ({
         relationTo: 'price-lists';
         value: string | PriceList;
       } | null)
@@ -2847,6 +3026,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'roles';
         value: string | Role;
+      } | null)
+    | ({
+        relationTo: 'sso-providers';
+        value: string | SsoProvider;
       } | null)
     | ({
         relationTo: 'audit-logs';
@@ -2895,6 +3078,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'verification-tokens';
         value: string | VerificationToken;
+      } | null)
+    | ({
+        relationTo: 'sso-identities';
+        value: string | SsoIdentity;
       } | null)
     | ({
         relationTo: 'staging-rule-records';
@@ -3682,6 +3869,16 @@ export interface MaterialUsageEventsSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "material-favorites_select".
+ */
+export interface MaterialFavoritesSelect<T extends boolean = true> {
+  user?: T;
+  material?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "price-lists_select".
  */
 export interface PriceListsSelect<T extends boolean = true> {
@@ -3907,12 +4104,20 @@ export interface ProcessingFeeCodeMapsSelect<T extends boolean = true> {
  * via the `definition` "users_select".
  */
 export interface UsersSelect<T extends boolean = true> {
+  displayName?: T;
+  publicId?: T;
+  jobTitle?: T;
+  organization?: T;
   username?: T;
   phone?: T;
   notificationLocale?: T;
   role?: T;
   status?: T;
   accessibleCustomers?: T;
+  avatarStoredFile?: T;
+  avatarUpdatedAt?: T;
+  termsAcceptedAt?: T;
+  termsVersion?: T;
   emailVerifiedAt?: T;
   phoneVerifiedAt?: T;
   lastLoginAt?: T;
@@ -3961,6 +4166,46 @@ export interface RolesSelect<T extends boolean = true> {
   dataScope?: T;
   isSystem?: T;
   status?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "sso-providers_select".
+ */
+export interface SsoProvidersSelect<T extends boolean = true> {
+  name?: T;
+  nameEn?: T;
+  slug?: T;
+  kind?: T;
+  enabled?: T;
+  loginOrder?: T;
+  clientId?: T;
+  clientSecret?: T;
+  clientSecretEncrypted?: T;
+  issuerUrl?: T;
+  jwksUri?: T;
+  authorizationEndpoint?: T;
+  tokenEndpoint?: T;
+  requestTokenEndpoint?: T;
+  accessTokenEndpoint?: T;
+  userinfoEndpoint?: T;
+  scopes?: T;
+  tokenAuthMethod?: T;
+  usePkce?: T;
+  signatureMethod?: T;
+  rsaPrivateKey?: T;
+  rsaPrivateKeyEncrypted?: T;
+  linkByEmail?: T;
+  trustEmail?: T;
+  autoProvision?: T;
+  defaultRole?: T;
+  subjectField?: T;
+  emailField?: T;
+  emailVerifiedField?: T;
+  nameField?: T;
+  usernameField?: T;
+  lastLoginAt?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -4181,6 +4426,20 @@ export interface VerificationTokensSelect<T extends boolean = true> {
   consumedAt?: T;
   status?: T;
   providerPayload?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "sso-identities_select".
+ */
+export interface SsoIdentitiesSelect<T extends boolean = true> {
+  user?: T;
+  providerSlug?: T;
+  subject?: T;
+  linkedAt?: T;
+  linkedBy?: T;
+  lastLoginAt?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -4430,6 +4689,10 @@ export interface SystemSetting {
    * BOMs used by every pre-publish simulation and by the publish gate, at most 20. Empty: the latest 3 BOMs, and any simulation counts for the gate.
    */
   ruleSimulationSampleBomFiles?: (string | BomFile)[] | null;
+  /**
+   * When set, self-registration requires this code and the sign-up form shows the field only then. Leave it empty to accept everyone.
+   */
+  registrationInviteCode?: string | null;
   updatedAt?: string | null;
   createdAt?: string | null;
 }
@@ -4452,6 +4715,7 @@ export interface SystemSettingsSelect<T extends boolean = true> {
   ruleSimulationGateEnabled?: T;
   ruleSimulationMaxRateDrop?: T;
   ruleSimulationSampleBomFiles?: T;
+  registrationInviteCode?: T;
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;

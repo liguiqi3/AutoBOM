@@ -1,10 +1,20 @@
-import type { CollectionConfig } from 'payload'
+import type { CollectionBeforeDeleteHook, CollectionConfig } from 'payload'
 
 import { auditAfterChange, auditAfterDelete } from '@/modules/platform'
 import { DEPENDENT_LABELS, requireNoDependents } from '@/lib/payload/dependents'
 import { allow } from '@/lib/access/policy'
 
 import { L, N } from '@/lib/payload/labels'
+
+// 删物料时连带删掉收藏（资料这一轮）：收藏是个人偏好、不是要保留的历史记录；
+// 与删账号清个人规则同一做法（users 的删除钩子删 user-regex-rules），发生在行删除之前，外键（set null）不会真的触发
+const deleteFavoritesOfMaterial: CollectionBeforeDeleteHook = async ({ id, req }) => {
+  await req.payload.delete({
+    collection: 'material-favorites',
+    where: { material: { equals: id } },
+    overrideAccess: true,
+  })
+}
 
 export const Materials: CollectionConfig = {
   slug: 'materials',
@@ -126,13 +136,16 @@ export const Materials: CollectionConfig = {
     },
   ],
   hooks: {
-    beforeDelete: [requireNoDependents([
-      { collection: 'material-aliases', field: 'material', label: DEPENDENT_LABELS.materialAliases },
-      { collection: 'material-parameters', field: 'material', label: DEPENDENT_LABELS.materialParameters },
-      // 物料使用现状（清单第 196 节）：有 BOM 在用这只料时不允许删——先复核清楚它的引用关系。
-      // 使用日志不挡删除：物料删了日志保留、material 按外键置空（迁移 20261220_010000 的口径，日志是历史）
-      { collection: 'material-usages', field: 'material', label: DEPENDENT_LABELS.materialUsages },
-    ])],
+    beforeDelete: [
+      deleteFavoritesOfMaterial,
+      requireNoDependents([
+        { collection: 'material-aliases', field: 'material', label: DEPENDENT_LABELS.materialAliases },
+        { collection: 'material-parameters', field: 'material', label: DEPENDENT_LABELS.materialParameters },
+        // 物料使用现状（清单第 196 节）：有 BOM 在用这只料时不允许删——先复核清楚它的引用关系。
+        // 使用日志不挡删除：物料删了日志保留、material 按外键置空（迁移 20261220_010000 的口径，日志是历史）
+        { collection: 'material-usages', field: 'material', label: DEPENDENT_LABELS.materialUsages },
+      ]),
+    ],
     afterChange: [auditAfterChange('materials', 'materials')],
     afterDelete: [auditAfterDelete('materials', 'materials')],
   },

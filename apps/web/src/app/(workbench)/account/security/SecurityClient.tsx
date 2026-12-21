@@ -182,8 +182,8 @@ export const SecurityClient = ({
       )}
 
       <div className="card" style={{ padding: 16 }}>
-        <div style={{ alignItems: 'center', display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
-          <div>
+        <div style={{ alignItems: 'center', display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between', marginBottom: 10 }}>
+          <div style={{ minWidth: 0 }}>
             <h3>{t('sec.totpTitle')}</h3>
             <p className="muted" style={{ fontSize: 13 }}>
               {t('sec.accountLabel').replace('{email}', email)}
@@ -314,7 +314,7 @@ export const SecurityClient = ({
       </div>
 
       <div className="card" style={{ padding: 16 }}>
-        <div style={{ alignItems: 'center', display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
+        <div style={{ alignItems: 'center', display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between', marginBottom: 10 }}>
           <h3>{t('sec.sessionsTitle').replace('{n}', String(sessions.length))}</h3>
           {sessions.length > 0 && (
             <button className="button sm" disabled={busy} onClick={() => void revokeAll()} type="button">

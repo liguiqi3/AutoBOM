@@ -132,6 +132,8 @@ export default buildConfig({
     // 物料使用现状与只追加的使用日志（清单第 196 节，需求 R3：物料复用率）；写入经物料模块的同步服务，后台只读
     materials.MaterialUsages,
     materials.MaterialUsageEvents,
+    // 物料收藏（资料这一轮）：一人一料一条，读只有本人；入口在物料详情与检索，列表在 /account/favorites
+    materials.MaterialFavorites,
     // 成本与报价（阶段 9）：价格表、汇率与客户的商务条款在后台维护；报价单在工作台的 /quotations，后台里只读
     quotation.PriceLists,
     quotation.PriceItems,
@@ -146,6 +148,8 @@ export default buildConfig({
     // 组织
     identity.Users,
     identity.Roles,
+    // 企业登录提供方（产品需求 A.5 R7③）：后台配多家（OAuth 2 / OAuth 1.0a / 集合里的 OIDC）；内置的那一家在环境变量里
+    identity.SsoProviders,
     // 系统
     platform.AuditLogs,
     platform.ScheduledReports,
@@ -162,6 +166,8 @@ export default buildConfig({
     platform.Media,
     // 内部集合：后台导航里不显示
     identity.VerificationTokens,
+    // 外部身份与账号的关联（企业登录）：写入只经身份域的服务；账号删除时的连带在用户集合的钩子里
+    identity.SsoIdentities,
     conversion.StagingRuleRecords,
     conversion.StagingMaterialRecords,
     conversion.StagingTruthRecords,

@@ -191,8 +191,8 @@ describe('主题三选一的守护（读源码断言）', () => {
         expect(entries[key].length, `${locale} 的 ${key} 是空文案`).toBeGreaterThan(0)
       }
     }
-    expect(dictionaries.zh['theme.auto']).toBe('自动（跟随系统）')
-    expect(dictionaries.en['theme.auto']).toBe('Auto (follow system)')
+    expect(dictionaries.zh['theme.auto']).toBe('自动')
+    expect(dictionaries.en['theme.auto']).toBe('Auto')
   })
 
   it('ThemeScript 的内联脚本里有 auto 与对系统深浅变化的监听（首屏不闪白、auto 实时切换）', () => {

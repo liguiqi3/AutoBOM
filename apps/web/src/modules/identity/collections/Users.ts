@@ -22,6 +22,8 @@ import type { User } from '@/payload-types'
 
 import { guardRoleAssignment, guardSuperAdminDelete } from '../services/roleGuards'
 import { accountSnapshot, asId, withRolePermissions } from '../services/roleResolution'
+import { generatePublicId } from '../services/publicId'
+import { avatarFileIdOf, deleteAvatarFile } from '../services/avatar'
 
 // 多选关系字段的值可能是 ID 数组、展开后的对象数组、空串或空值：统一成排好序的 ID 清单再比较
 const idList = (value: unknown): string[] => {
@@ -134,6 +136,29 @@ const treatActiveAsVerified: CollectionBeforeChangeHook<User> = async ({ data, o
   return data
 }
 
+// 用户 ID（publicId）在建号时统一生成：自助注册、管理员建号、企业登录自动建号都经过这里，谁都不会漏。
+// 生成之后查一次重；撞上（同一个瞬间生成的概率极低，唯一索引兜底）换一个再试，最多三次。生成之后不可改
+const assignPublicId: CollectionBeforeChangeHook<User> = async ({ data, operation, req }) => {
+  if (operation !== 'create') return data
+  const next = data as Record<string, unknown>
+  if (typeof next.publicId === 'string' && next.publicId) return data
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const candidate = generatePublicId()
+    const clash = await req.payload.find({
+      collection: 'users',
+      where: { publicId: { equals: candidate } },
+      limit: 1,
+      overrideAccess: true,
+    })
+    if (!clash.docs[0]) {
+      next.publicId = candidate
+      return data
+    }
+  }
+  // 三次都撞上：让这次建号失败并给出可读原因。库里亿万分之一规模的巧合不值得再赌
+  throw new APIError(translatorOf(req)('adm.users.reason.publicIdExhausted'), 500)
+}
+
 // 账号不能改自己的角色、不能停用自己：一旦保存成功，下一个请求就没有原来的权限了，没有人能再改回来。
 // 这条对所有人成立（有「管理用户」权限的人才改得了这两项）。只看本次请求是否真的改了「角色」或「账号状态」——
 // 改自己的资料（用户名、手机号、密码）与登录后的时间戳更新都不碰这两项，照常放行
@@ -221,6 +246,41 @@ export const Users: CollectionConfig = {
           label: L('账号', 'Account'),
           fields: [
             {
+              // 显示名：页头账号区与菜单上显示它，没有就退回用户名 / 邮箱。本人改自己的，40 字以内
+              name: 'displayName',
+              label: L('显示名', 'Display name'),
+              type: 'text',
+              maxLength: 40,
+            },
+            {
+              // 用户 ID：建号时由 assignPublicId 钩子生成（U + 8 位 base32），唯一、不可改。个人资料页与「我的 API 用量」上显示、可复制
+              name: 'publicId',
+              label: L('用户 ID', 'User ID'),
+              type: 'text',
+              unique: true,
+              index: true,
+              admin: {
+                readOnly: true,
+                description: L('建号时生成，唯一且不可改；分享给协作者用它，不必透露邮箱', 'Generated at sign-up, unique and immutable; share this instead of your email'),
+              },
+              access: {
+                update: () => false,
+              },
+            },
+            {
+              name: 'jobTitle',
+              label: L('职位', 'Job title'),
+              type: 'text',
+              maxLength: 80,
+            },
+            {
+              // 单位：可空。个人资料页上本人维护
+              name: 'organization',
+              label: L('单位', 'Organization'),
+              type: 'text',
+              maxLength: 120,
+            },
+            {
               name: 'username',
               label: L('用户名', 'Username'),
               type: 'text',
@@ -301,6 +361,37 @@ export const Users: CollectionConfig = {
               access: {
                 update: allow('users.manage'),
               },
+            },
+            {
+              // 头像：指向文件库（stored-files，来源类型 avatar）里那份 384×384 的方形 WebP 正本。
+              // 指针只由 api/account/avatar 接口写（上传 / 删除），表单里不显示；读取接口按它取对象、按尺寸现裁
+              name: 'avatarStoredFile',
+              label: L('头像文件', 'Avatar file'),
+              type: 'relationship',
+              relationTo: 'stored-files',
+              admin: { hidden: true },
+            },
+            {
+              // 头像更新时间：读取地址带它当版本号（?v=…），换头像之后缓存立即失效
+              name: 'avatarUpdatedAt',
+              label: L('头像更新时间', 'Avatar updated at'),
+              type: 'date',
+              admin: { readOnly: true },
+            },
+            {
+              // 自助注册时勾选「同意条款」的时间（资料这一轮）：注册接口在勾选时写入，后台只读。
+              // 管理员建号没有勾选动作，不写这个字段
+              name: 'termsAcceptedAt',
+              label: L('条款同意时间', 'Terms accepted at'),
+              type: 'date',
+              admin: { readOnly: true },
+            },
+            {
+              // 勾选时的条款版本（lib/settings 的 REGISTER_TERMS_VERSION）：条款更新后能看出每个账号同意的是哪一版
+              name: 'termsVersion',
+              label: L('条款版本', 'Terms version'),
+              type: 'text',
+              admin: { readOnly: true },
             },
           ],
         },
@@ -401,7 +492,7 @@ export const Users: CollectionConfig = {
   ],
   hooks: {
     beforeValidate: [explainProtectedFields],
-    beforeChange: [treatActiveAsVerified, preventSelfLockout, guardRoleAssignment],
+    beforeChange: [treatActiveAsVerified, preventSelfLockout, guardRoleAssignment, assignPublicId],
     afterRead: [withRolePermissions],
     beforeOperation: [noteProtectedFields, guardLoginEntry, refusePublishedDefaultPassword],
     // 有业务记录（人工确认/触发任务/上传文件等）的用户删除会破坏审计链路或触发非空约束：
@@ -460,6 +551,24 @@ export const Users: CollectionConfig = {
           user: req.user,
           overrideAccess: true,
         })
+        // 物料收藏同理（资料这一轮）：账号私有的偏好记录，随账号一起删；物料的删除在物料集合的删除钩子里清收藏
+        await req.payload.delete({
+          collection: 'material-favorites',
+          where: { user: { equals: id } },
+          user: req.user,
+          overrideAccess: true,
+        })
+        // 外部身份关联（企业登录）是账号私有的凭据，不属于要保留的历史业务数据：
+        // 账号删除后 (providerSlug, subject) 会被同一个人在新账号上重新关联，留着旧关联反而挡路
+        await req.payload.delete({
+          collection: 'sso-identities',
+          where: { user: { equals: id } },
+          user: req.user,
+          overrideAccess: true,
+        })
+        // 头像文件：账号没了头像也没了意义。先删文件库记录（指针马上就要消失，不会有人再引用它），再删对象
+        const avatarFileId = avatarFileIdOf(await req.payload.findByID({ collection: 'users', id: String(id), depth: 0, overrideAccess: true }))
+        if (avatarFileId) await deleteAvatarFile(req.payload, avatarFileId)
       },
     ],
     // 审计快照里的角色记编码而不是角色记录的 ID（accountSnapshot）

@@ -1,6 +1,7 @@
 import Link from 'next/link'
 
 import { PageTitle } from '@/components/AppShell'
+import { FavoriteStar } from '@/components/FavoriteStar'
 import { ListPager } from '@/components/ListPager'
 import { ResizableTable } from '@/components/ResizableTable'
 import { can } from '@/lib/access/policy'
@@ -102,6 +103,22 @@ export default async function MaterialsPage({
     return `/materials${qs ? `?${qs}` : ''}`
   }
 
+  // 行上的收藏星标（资料这一轮）：这一页的物料里，本人收藏了哪些。只查自己的收藏（范围与集合的访问控制一致）
+  const favoriteDocs = materials.docs.length
+    ? (
+        await payload
+          .find({
+            collection: 'material-favorites',
+            where: { and: [{ user: { equals: user.id } }, { material: { in: materials.docs.map((doc) => doc.id) } }] },
+            depth: 0,
+            limit: 100,
+            overrideAccess: true,
+          })
+          .catch(() => ({ docs: [] as Array<{ material: unknown }> }))
+      ).docs
+    : []
+  const favoritedIds = new Set(favoriteDocs.map((doc) => String(doc.material)))
+
 
   return (
     <>
@@ -145,9 +162,9 @@ export default async function MaterialsPage({
         <Link className="button" href="/materials">{t('common.reset')}</Link>
       </form>
 
-      <ResizableTable storageKey="materials.list"><table><thead><tr><th>{t('mat.col.code')}</th><th>{t('mat.col.name')}</th><th>{t('mat.col.mfr')}</th><th>{t('mat.col.pn')}</th><th>{t('mat.col.category')}</th><th>{t('mat.col.package')}</th><th>{t('mat.col.lifecycle')}</th><th><Link href={sortToggleHref()} title={t('mat.col.reuse')}>{t('mat.col.reuse')}{sortByReuse ? ' ↓' : ''}</Link></th></tr></thead><tbody>
-{materials.docs.map((item: Material) => (<tr key={item.id}><td className="mono"><Link href={`/materials/${item.id}`}>{item.materialCode}</Link></td><td>{item.normalizedName}</td><td>{item.manufacturer || '—'}</td><td className="mono">{item.manufacturerPN || '—'}</td><td>{item.category ? item.category.split(':')[0] : '—'}</td><td>{item.defaultPackage || '—'}</td><td>{t(`mat.lifecycle.${item.lifecycleStatus}`) === `mat.lifecycle.${item.lifecycleStatus}` ? item.lifecycleStatus : t(`mat.lifecycle.${item.lifecycleStatus}`)}</td><td className="mono-num">{reuseCounts.get(String(item.id)) ?? 0}</td></tr>))}
-{materials.docs.length === 0 && (<tr><td colSpan={8} className="muted" style={{ textAlign: 'center', padding: 24 }}>{t('mat.empty')}</td></tr>)}
+      <ResizableTable storageKey="materials.list"><table><thead><tr><th style={{ width: 40 }}>{t('fav.starColumn')}</th><th>{t('mat.col.code')}</th><th>{t('mat.col.name')}</th><th>{t('mat.col.mfr')}</th><th>{t('mat.col.pn')}</th><th>{t('mat.col.category')}</th><th>{t('mat.col.package')}</th><th>{t('mat.col.lifecycle')}</th><th><Link href={sortToggleHref()} title={t('mat.col.reuse')}>{t('mat.col.reuse')}{sortByReuse ? ' ↓' : ''}</Link></th></tr></thead><tbody>
+{materials.docs.map((item: Material) => (<tr key={item.id}><td><FavoriteStar initialFavorited={favoritedIds.has(item.id)} materialId={item.id} small /></td><td className="mono"><Link href={`/materials/${item.id}`}>{item.materialCode}</Link></td><td>{item.normalizedName}</td><td>{item.manufacturer || '—'}</td><td className="mono">{item.manufacturerPN || '—'}</td><td>{item.category ? item.category.split(':')[0] : '—'}</td><td>{item.defaultPackage || '—'}</td><td>{t(`mat.lifecycle.${item.lifecycleStatus}`) === `mat.lifecycle.${item.lifecycleStatus}` ? item.lifecycleStatus : t(`mat.lifecycle.${item.lifecycleStatus}`)}</td><td className="mono-num">{reuseCounts.get(String(item.id)) ?? 0}</td></tr>))}
+{materials.docs.length === 0 && (<tr><td colSpan={9} className="muted" style={{ textAlign: 'center', padding: 24 }}>{t('mat.empty')}</td></tr>)}
 </tbody></table></ResizableTable>
       <ListPager params={params} page={page} totalDocs={materials.totalDocs} limit={limit} basePath="/materials" />
     </>

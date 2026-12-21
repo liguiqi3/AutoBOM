@@ -13,7 +13,7 @@ import {
   type ThemePreference,
 } from '@/lib/theme'
 
-// 主题三选一（浅色 / 自动（跟随系统）/ 深色，清单第 195 节，需求 R6）：一个按钮 + 下出三项的
+// 主题三选一（浅色 / 自动 / 深色，清单第 195 节，需求 R6）：一个按钮 + 下出三项的
 // 菜单，当前项前面一个勾。读写都走 lib/theme.ts（存储键 autobom-theme 不变，旧的 light / dark
 // 照旧有效），跨标签页与 auto 跟随系统的实时切换由 subscribeTheme 负责。
 // 导出名与用法不变（<ThemeToggle />）：官网页头、登录页与工作台侧栏底栏都引用它。

@@ -33,16 +33,33 @@ sidebar_position: 5.8
 - 开了之后，密码登录多一步：没带 `totpCode` 回 `401` 与 `requires2FA: true`，并且把刚刚签发的会话清掉。动态码或备用码都行。
 - **密码登录与短信验证码登录都作用**（`app/api/auth/login/route.ts`、`app/api/auth/login-code/route.ts`）：短信登录在验证码验对之后还要过动态码或备用恢复码，第二步用第一步签发的 5 分钟一次性凭据（`lib/auth/pending2fa.ts`）；单点登录把校验交给身份提供商。v1.0.0 及之前短信验证码登录不校验动态码。验证码相关的接口另有输错锁定与限流：同一个目标、同一个用途的验证码 10 分钟内输错 5 次即锁定；动态码每个账号、每条登录路径 5 分钟内最多试 10 次（`verifyLoginSecondFactor`，两条路径各记各的）；密码对了但没过动态码不算登录，不记登录审计、不刷新最近登录时间；发验证码、注册、找回密码、验证码登录按来源 IP 计数（`lib/security/rateLimit.ts` 的 `AUTH_RATE_LIMITS`，`lib/auth/verificationCode.ts`）。
 
-## 单点登录（OIDC） {#oidc}
+## 企业登录 {#sso}
 
-- 凭据只从环境变量读（`OIDC_*`，见[配置项](/dev/configuration#oidc)），不入库、不进配置文件。
-- Authorization Code + PKCE（S256）；`state` 用 HMAC-SHA256 签名后放在 10 分钟有效的 Cookie（`autobom-oidc-state`）里，用过即清，进程内再记一层「已消费」，重放一律拒——回调先核 Cookie 的签名与 `state` 参数，都对了才记已消费。Cookie 的 Path 限定在 `/api/auth/oidc`，属性与会话 Cookie 同一套（HttpOnly、SameSite=Lax、生产加 Secure）。
+企业登录分两层：**内置的那一家**由环境变量配置（`OIDC_*`，slug `oidc`），**更多的提供方**由管理员在后台的「企业登录提供方」集合里配置（通用 OAuth 2 与 OAuth 1.0a；集合的 read 只要 `admin.access`，新建、修改、删除要 `sso.manage`，每次保存都记审计）。两条路的公共行为：
+
+- **失败即拦（fail closed）**：拿不到 JWKS、验签不过、令牌端点失败、userinfo 与断言对不上，一律不让登录。对外只回「企业登录暂时不可用，请联系管理员。」（HTTP 503、错误码 `oidc_unavailable`、带追踪号）；具体原因只进服务端日志（原因类别 + 追踪号，不写令牌、断言、密钥与邮箱）。登录发起前就解析端点与配置：配置不齐在发起这一步就拦下。
+- **只允许 https**：发现文档、授权、令牌、JWKS、userinfo、临时令牌每一个地址都只允许 https；本机回环地址上的 http 只在非生产环境放行（用例里的假提供方监听 `127.0.0.1`）。
+- **发起 → 回调之间的状态装在 HMAC-SHA256 签名的 Cookie 里**（密钥是 `PAYLOAD_SECRET`）：内置那一家用 `autobom-oidc-state`（Path `/api/auth/oidc`），后台配置的提供方用 `autobom-sso-state`（Path `/api/auth/sso`）——同一套办法、不同的 HMAC 上下文串，两条路的状态互相顶替不了。Cookie 都是 10 分钟有效、HttpOnly、SameSite=Lax、生产加 Secure，回调处理完（成功、失败、协议层拒绝）就在响应里删掉；进程内再记一层「已消费」（按整串令牌的哈希，两套状态共用一个名单），重放一律拒。后台那一路的 Cookie 里还装着 OAuth 2 的 PKCE 验证串、OIDC 的 nonce 与 OAuth 1.0a 的临时令牌对——临时令牌的秘密绑在发起登录的这个浏览器上，不落库。
+- **限流**：登录发起与回调各按来源 IP 每分钟 60 次（`AUTH_RATE_LIMITS` 的 `oidc-login` / `oidc-callback`），内置那一家与后台配置的提供方共用这两个桶。
+- **身份对应本地账号**：内置那一家先按 `users.oidc_subject`（存值格式 `${iss}|${sub}`，`iss` 去尾斜杠）精确命中；后台配置的提供方走 `sso_identities` 表，按（提供方 slug，外部 subject）复合唯一精确命中——同一个外部身份在每家提供方下只能绑一个账号。其次只有已验证的邮箱才按邮箱关联并补绑（审计记「更新」）；都没有且开了自动建号才新建（自动建号由用户集合的钩子记「新建」）。账号被停用时拒绝并记审计 `login_blocked`。
+- **关联与自动建号的邮箱规则**：只有提供方确认已验证的邮箱（映射出的 `emailVerified` 严格为布尔 true，或运维显式开了该提供方的 `trustEmail`）才能用来关联已有账号。自动建号建出来的账号**不**标「邮箱已验证」（堵「在提供方那边填别人邮箱、再走找回密码占号」的路）；建号前先按邮箱预查，同邮箱已有账号时回 403「尚未注册」，与「没有账号」回得一样，不透露邮箱有没有注册。`trustEmail` 的风险（有的提供方允许使用者填任意邮箱）写在集合字段说明里。已登录的人发起「关联」时，回调核对发起关联的账号与当前登录人一致。
+- **解除关联**：账号安全页上两步确认；只剩这一种登录方式时拒（按账号的认证方式算，不看口令哈希有没有值），别人的关联与不存在的 ID 回同一句 404。
+- 并发关联撞 `sso_identities` 的唯一索引时按已落库的行回查：是本人就幂等成功，是别人回 409。
+
+**内置那一家**（`OIDC_*`，见[配置项](/dev/configuration#oidc)）的凭据只从环境变量读，不入库、不进配置文件：
+
+- Authorization Code + PKCE（S256）。
 - **ID Token 强制验签**（`lib/security/idToken.ts`、`oidcJwks.ts`、`oidcDiscovery.ts`）：端点从签发方的发现文档 `<Issuer>/.well-known/openid-configuration` 取（超时 5 秒，文档里的 `issuer` 必须与配置一致，进程内缓存 1 小时），环境变量显式配置的优先。JWKS 缓存 15 分钟（尊重 `Cache-Control: max-age`，下限 5 分钟、上限 1 小时），遇到不认识的 `kid` 强制重取一次；带私有成分的密钥不进候选。ID Token 只认三段的紧凑 JWS，`alg` 只认允许清单（默认 RS256 / PS256 / ES256，`OIDC_ID_TOKEN_ALGS` 只能缩小；`none` 与 `HS*` 永远不行），带 `crit` 头拒；声明核对 `iss`、`aud`（要含 `client_id`；多个受众必须带 `azp` 且等于它）、`exp`、`iat` / `nbf`（60 秒时钟偏差）、`nonce`、`sub`。
-- **失败即拦（fail closed）**：拿不到 JWKS、验签不过、令牌端点失败、userinfo 返回的 `sub` 与 ID Token 对不上，一律不让登录。对外只回「企业登录暂时不可用，请联系管理员。」（HTTP 503、错误码 `oidc_unavailable`、带追踪号）；具体原因只进服务端日志（原因类别 + 追踪号，不写令牌、断言与邮箱）。登录发起前就解析端点与 JWKS：配置不齐在发起这一步就拦下，不让使用者走完企业登录才被打回。
-- **只允许 https**：发现文档、授权、令牌、JWKS、userinfo 每一个地址都只允许 https；本机回环地址上的 http 只在非生产环境放行（用例里的假提供方监听 `127.0.0.1`）。
-- **邮箱归属**：只有企业那边确认已验证的邮箱（`email_verified` 为 true，或运维显式打开 `OIDC_TRUST_EMAIL=true`）才能用来关联已有账号——没有例外开关。没验证的邮箱要新建账号，必须同时打开 `OIDC_AUTO_PROVISION` 与 `OIDC_ALLOW_UNVERIFIED_EMAIL_PROVISION`；这时同邮箱已经有账号的不建，建出来的账号不标成「邮箱已验证」。ID Token 里缺 `email` 或 `email_verified` 时用访问令牌去 userinfo 取（返回的 `sub` 必须与 ID Token 的一致）；取不到只是拿不到邮箱，不放过任何断言。拒绝的几句话（邮箱没有通过验证、没有返回可用的邮箱地址、尚未注册）对「有账号但没关联」与「没有账号」回得一样，不透露这个邮箱有没有注册。
-- 就绪检查：`GET /api/auth/oidc/status` 回 `ready` 与原因类别 `readyReason`（`not_configured` / `config_invalid` / `insecure_endpoint` / `keys_unavailable`），不回任何地址与密钥；登录页按钮按 `ready` 显隐还没有接，目前按钮只看三项凭据是否配齐。登录与回调两个接口各有限流（每分钟 60 次，按来源 IP）。
-- 身份对应本地账号：先按 `users.oidc_subject`（存值格式 `${iss}|${sub}`，`iss` 去尾斜杠——这次没改，已有的绑定照常可用）精确命中，其次只有已验证的邮箱才按邮箱关联并补绑（审计记「更新」）；自动建号由用户集合的钩子记「新建」。账号被停用时拒绝并记审计 `login_blocked`。
+- **邮箱归属**：只有企业那边确认已验证的邮箱（`email_verified` 为 true，或运维显式打开 `OIDC_TRUST_EMAIL=true`）才能用来关联已有账号——没有例外开关。没验证的邮箱要新建账号，必须同时打开 `OIDC_AUTO_PROVISION` 与 `OIDC_ALLOW_UNVERIFIED_EMAIL_PROVISION`；这时同邮箱已经有账号的不建。ID Token 里缺 `email` 或 `email_verified` 时用访问令牌去 userinfo 取（返回的 `sub` 必须与 ID Token 的一致）。
+- 就绪检查：`GET /api/auth/oidc/status` 回 `ready` 与原因类别 `readyReason`（`not_configured` / `config_invalid` / `insecure_endpoint` / `keys_unavailable`），不回任何地址与密钥。
+
+**后台配置的提供方**（[配置方法](/dev/configuration#sso-providers)）：
+
+- **密钥只写、密文入库**：Client Secret 与 RSA 私钥是只写输入（字段 `read: false`，`afterRead` 再剥一次）——提交后用 AES-256-GCM 加密入库（`lib/security/secretBox.ts`，用途前缀 `sso-client-v1` / `sso-rsa-v1`，钥匙由 `PAYLOAD_SECRET` 派生）；留空表示沿用库里已存的密文，外部请求伪造的密文字段被剥掉、不会覆盖旧密文。审计快照里剥掉全部四个秘密字段（两个只写输入与两列密文）。
+- 公开的提供方清单接口（登录页用）只回 slug、按界面语言的名称与类型四个字段，且与登录发起共用限流桶。
+- **OAuth 2**：授权码 + PKCE，`code_challenge_method=S256` 默认开（提供方可关），换令牌带 `code_verifier`；客户端认证 `client_secret_basic` 或 `client_secret_post`；userinfo 用 Bearer 访问令牌取，按字段映射整理身份，subject 取不到一律拒。字段映射的 `emailVerified` 只认严格的布尔 true，字符串 `"true"` 不算。
+- **OAuth 1.0a**（RFC 5849）：本应用是客户端，签名是**出站**的——HMAC-SHA1 与 RSA-SHA1 按 RFC 3986 百分号编码与规范排序生成，PLAINTEXT 一律不做；时间戳取当前秒，nonce 每请求 16 字节随机。临时令牌响应的 `oauth_callback_confirmed` 不是 true 一律拒（会话固定防护）；回调核对 `oauth_token` 与 state Cookie 里绑定的临时令牌一致。签名基串只含端点路径——端点地址的查询串不参与签名（见后台字段说明的提示）。
+- **超时**：换令牌 10 秒、userinfo 5 秒、发现文档 5 秒、JWKS 10 秒（可注入取数与时间，供用例替身）。
 
 ## 开放 API 密钥 {#api-keys}
 
@@ -68,8 +85,9 @@ sidebar_position: 5.8
 
 ## 凭据与敏感信息 {#secrets}
 
-- 口令、令牌、API 密钥这类凭据**不进数据库、不进 JSON 配置**：外部连接只存环境变量名；邮件与短信的口令只从环境变量读；单点登录的凭据只从环境变量读。
-- 例外是出站 Webhook 的签名口令：它是订阅的一部分，存在库里，但字段只写不读（接口与后台都读不回明文）。
+- 口令、令牌、API 密钥这类凭据**不进数据库、不进 JSON 配置**：外部连接只存环境变量名；邮件与短信的口令只从环境变量读；企业登录内置那一家（`OIDC_*`）的凭据只从环境变量读。
+- 后台配置的企业登录提供方密钥是仅有的两处入库之一：提交后 AES-256-GCM 加密存进集合（用途前缀 `sso-client-v1` / `sso-rsa-v1`），字段只写不读（接口与后台都读不回明文）。
+- 另一处入库的是出站 Webhook 的签名口令：它是订阅的一部分，存在库里，但字段只写不读（接口与后台都读不回明文）。
 - 审计快照写入前脱敏（`sanitizeAuditSnapshot`），口令类的字段不会进审计。
 - 接口意外错误的记录（`request-errors` 集合，见[可观测性](/dev/observability#request-errors)）只收方法、路径（不带查询串）、状态码、错误的名称 / 原因 / 代码 / 调用栈、登录会话的账号与应用版本，不取请求体、查询串与请求头。原因与调用栈在落库之前经 `redactSecrets` 抹掉口令（连接串里的口令、`password=` 这类键值、`Authorization` 头与 Bearer 令牌）并截断；脱敏出错时这一条不落库，只进服务端日志。记录只有「进入后台」权限点读得到，保留 90 天。
 - 备份包的清单里只有校验和与行数，数据库口令绝不写进文件。

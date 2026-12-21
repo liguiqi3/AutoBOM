@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 
 const serverURL = 'http://localhost:3000'
 
-// 主题三选一（浅色 / 自动（跟随系统）/ 深色，清单第 195 节，需求 R6）。
+// 主题三选一（浅色 / 自动 / 深色，清单第 195 节，需求 R6）。
 // 登录页右上角挂着同一个 ThemeToggle（工作台侧栏底栏与官网页头也是它），不用登录就能走完
 // 全部交互。存储键 autobom-theme，取值 light / dark / auto；<html> 的 data-theme 写解析后的
 // light / dark，另写 data-theme-preference 保存原始取值；前台切换顺手写 payload-theme 的
@@ -36,7 +36,7 @@ test.describe('主题三选一', () => {
     await page.emulateMedia({ colorScheme: 'dark' })
     await page.goto(`${serverURL}/login`)
     await page.locator('.theme-toggle').click()
-    await page.getByRole('menuitemradio', { name: '自动（跟随系统）' }).click()
+    await page.getByRole('menuitemradio', { name: '自动' }).click()
 
     // 系统深色：解析成 dark，但存储值是 auto
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')

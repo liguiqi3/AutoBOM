@@ -8,7 +8,7 @@ The permission model of AutoBOM has three layers, "permission points + roles + d
 
 ## Permission points {#permissions}
 
-The complete set of permission points (42) is defined in one file: `permissionCatalog` in `src/lib/access/permissions.ts`, named `domain.action`, with the types as the documentation. What an account may do depends only on whether it holds the matching permission point, no longer on "which role it is".
+The complete set of permission points (43) is defined in one file: `permissionCatalog` in `src/lib/access/permissions.ts`, named `domain.action`, with the types as the documentation. What an account may do depends only on whether it holds the matching permission point, no longer on "which role it is".
 
 | Domain | Permission points |
 | --- | --- |
@@ -23,6 +23,7 @@ The complete set of permission points (42) is defined in one file: `permissionCa
 | Master data | `customers.read`, `customers.write`, `materials.read`, `materials.write` |
 | Cost and quotations | `prices.read`, `prices.manage` (price lists, price items, exchange rates and quotation terms), `quotes.read` (quotations, items, costs and margins, export and download), `quotes.create` (create, reprice, quote in batches), `quotes.issue` (issue, and later accept / reject / cancel), `fees.read` (processing fee library versions, base fees, checks and code mappings), `fees.manage` (copy drafts, replace draft content, uniform uplift, publish, register codes and set mappings) |
 | Files, audit and data | `files.read`, `audit.read`, `data.maintain` (update or delete BOMs, matching runs, import profiles, stored files and staging records; set or remove the sub-BOM reference of a BOM row) |
+| Enterprise sign-in | `sso.manage` (configure enterprise sign-in providers in the admin panel: endpoints, claim mapping, secrets and the enabled switch; among the built-in roles only the system administrator has it) |
 
 ### Adding a permission point {#add-permission}
 

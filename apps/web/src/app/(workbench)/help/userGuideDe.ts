@@ -19,7 +19,7 @@ export const userGuideDe: HelpPart = {
           blocks: [
             {
               type: 'para',
-              text: 'AutoBOM ist eine Workbench für die Konvertierung von BOMs: Die Tabellen von Kunden-BOMs werden geparst und normalisiert, gegen Ihre Materialbibliothek zugeordnet, von Ingenieuren Zeile für Zeile geprüft und als konvertierte BOM exportiert. Jeder Schritt ist nachvollziehbar und wird auditiert. Der Sprachumschalter in der Kopfzeile öffnet sich per Klick auf den Namen der aktuellen Sprache und bietet die sechs Sprachen an; Workbench und Backoffice teilen sich diese Wahl, und Fehlermeldungen, dieser Leitfaden, die exportierten Dateien und die E-Mail mit dem Bestätigungscode folgen ihr. Die Schaltfläche „Design“ am unteren Rand der Seitenleiste wechselt zwischen „Hell“, „Automatisch (wie System)“ und „Dunkel“; ohne gespeicherte Wahl bleibt sie auf „Automatisch“ und folgt dem System, und die Wahl wird in Ihrem Browser gespeichert.',
+              text: 'AutoBOM ist eine Workbench für die Konvertierung von BOMs: Die Tabellen von Kunden-BOMs werden geparst und normalisiert, gegen Ihre Materialbibliothek zugeordnet, von Ingenieuren Zeile für Zeile geprüft und als konvertierte BOM exportiert. Jeder Schritt ist nachvollziehbar und wird auditiert. Der Sprachumschalter in der Kopfzeile öffnet sich per Klick auf den Namen der aktuellen Sprache und bietet die sechs Sprachen an; Workbench und Backoffice teilen sich diese Wahl, und Fehlermeldungen, dieser Leitfaden, die exportierten Dateien und die E-Mail mit dem Bestätigungscode folgen ihr. Die Schaltfläche „Design“ am unteren Rand der Seitenleiste wechselt zwischen „Hell“, „Automatisch“ und „Dunkel“; ohne gespeicherte Wahl bleibt sie auf „Automatisch“ und folgt dem System, und die Wahl wird in Ihrem Browser gespeichert.',
             },
             {
               type: 'table',
@@ -167,11 +167,11 @@ export const userGuideDe: HelpPart = {
             },
             {
               type: 'para',
-              text: 'Es gibt drei Wege, sich anzumelden: mit einem Passwort; mit Telefonnummer und SMS-Code (die Telefonnummer muss von einem Administrator registriert sein; bietet die Bereitstellung keinen funktionierenden SMS-Dienst, wird diese Methode auf der Anmeldeseite nicht angeboten); und, wenn die Bereitstellung dafür konfiguriert ist, die Schaltfläche „Enterprise Single Sign-On (OIDC)“ auf der Anmeldeseite. Passwort vergessen: Über „Passwort vergessen?“ auf der Anmeldeseite per E-Mail-Link oder SMS-Code zurücksetzen (fehlt ein funktionierender E-Mail- oder SMS-Dienst, sagt die Seite, dass der Dienst nicht konfiguriert ist). Nach 5 falschen Passwörtern in Folge wird das Konto vorübergehend für 10 Minuten gesperrt; die Seite sagt, wie lange gewartet werden muss, und die Anmeldung mit SMS-Code funktioniert weiterhin. Eine E-Mail-Adresse ohne Konto erhält nach derselben Zahl falscher Passwörter dieselbe Meldung. In einer Bereitstellung mit öffentlicher Online-Demo wird das veröffentlichte Testkonto nicht gesperrt. Wenden Sie sich an einen Administrator, wenn das Konto deaktiviert oder gesperrt ist.',
+              text: 'Es gibt drei Wege, sich anzumelden: mit einem Passwort; mit Telefonnummer und SMS-Code (die Telefonnummer muss von einem Administrator registriert sein; bietet die Bereitstellung keinen funktionierenden SMS-Dienst, wird diese Methode auf der Anmeldeseite nicht angeboten); und, wenn Administratoren die Unternehmensanmeldung konfiguriert haben, je eine Schaltfläche pro Anbieter auf der Anmeldeseite (jede zeigt den Namen, den der Administrator ihr gegeben hat). Passwort vergessen: Über „Passwort vergessen?“ auf der Anmeldeseite per E-Mail-Link oder SMS-Code zurücksetzen (fehlt ein funktionierender E-Mail- oder SMS-Dienst, sagt die Seite, dass der Dienst nicht konfiguriert ist). Nach 5 falschen Passwörtern in Folge wird das Konto vorübergehend für 10 Minuten gesperrt; die Seite sagt, wie lange gewartet werden muss, und die Anmeldung mit SMS-Code funktioniert weiterhin. Eine E-Mail-Adresse ohne Konto erhält nach derselben Zahl falscher Passwörter dieselbe Meldung. In einer Bereitstellung mit öffentlicher Online-Demo wird das veröffentlichte Testkonto nicht gesperrt. Wenden Sie sich an einen Administrator, wenn das Konto deaktiviert oder gesperrt ist.',
             },
             {
               type: 'para',
-              text: 'Ein selbst registriertes Konto ist immer ein normaler Benutzer ohne jeden Kundenbereich; ein Administrator muss unter „Benutzer“ im Backoffice erst Kunden zuweisen, bevor es BOMs hochladen kann. Administratoren können die Selbstregistrierung in den Systemeinstellungen auch abschalten; die Registrierungseinstiege verbergen sich ebenfalls, solange die Bereitstellung keinen funktionierenden E-Mail-Dienst hat, und kehren zurück, sobald er konfiguriert ist. Die Einträge in der Seitenleiste folgen den Berechtigungen: Ein Eintrag, für den Sie keine Berechtigung besitzen, erscheint erst gar nicht, statt erst nach dem Anklicken zu scheitern. Auf einem breiten Bildschirm reduziert die Schaltfläche neben der Marke oben in der Seitenleiste sie auf eine Leiste aus Symbolen (im Browser gemerkt); in einem schmalen Fenster (1200 px oder weniger) wird die Seitenleiste zu einer Schublade — öffnen Sie sie mit der Menüschaltfläche in der Kopfleiste; sie schließt beim Seitenwechsel, mit Esc oder durch einen Klick auf den Hintergrund. Welche Berechtigungen eine Rolle gewährt und ob ihr Datenbereich alles oder ausgewählte Kunden umfasst, konfiguriert ein Systemadministrator unter „Rollen“ im Backoffice — ganz ohne Codeänderung.',
+              text: 'Ist die Selbstregistrierung eingeschaltet, bietet die Registrierungsseite zwei Wege: den E-Mail-Code-Weg (E-Mail-Adresse, Anzeigename und Passwort eingeben, den Nutzungsbedingungen zustimmen und mit dem 6-stelligen Code aus der E-Mail abschließen); und, wenn die Bereitstellung einen funktionierenden SMS-Dienst hat, den Telefonnummern-Weg (SMS-Code empfangen; das Konto wird beim Absenden aktiv). Hat ein Administrator in den Systemeinstellungen einen Registrierungseinladungscode festgelegt, muss er zum Registrieren korrekt eingegeben werden (Groß- und Kleinschreibung wird unterschieden); ohne gesetzten Code hat das Formular kein solches Feld. Ein selbst registriertes Konto ist immer ein normaler Benutzer ohne jeden Kundenbereich; ein Administrator muss unter „Benutzer“ im Backoffice erst Kunden zuweisen, bevor es BOMs hochladen kann. Administratoren können die Selbstregistrierung in den Systemeinstellungen auch abschalten; der E-Mail-Weg verbirgt sich, solange die Bereitstellung keinen funktionierenden E-Mail-Dienst hat, und der Telefonweg erscheint nicht ohne funktionierenden SMS-Dienst; beide kehren zurück, sobald der Dienst konfiguriert ist. Die Einträge in der Seitenleiste folgen den Berechtigungen: Ein Eintrag, für den Sie keine Berechtigung besitzen, erscheint erst gar nicht, statt erst nach dem Anklicken zu scheitern. Auf einem breiten Bildschirm reduziert die Schaltfläche neben der Marke oben in der Seitenleiste sie auf eine Leiste aus Symbolen (im Browser gemerkt); in einem schmalen Fenster (1200 px oder weniger) wird die Seitenleiste zu einer Schublade — öffnen Sie sie mit der Menüschaltfläche in der Kopfleiste; sie schließt beim Seitenwechsel, mit Esc oder durch einen Klick auf den Hintergrund. Welche Berechtigungen eine Rolle gewährt und ob ihr Datenbereich alles oder ausgewählte Kunden umfasst, konfiguriert ein Systemadministrator unter „Rollen“ im Backoffice — ganz ohne Codeänderung.',
             },
             {
               type: 'note',
@@ -180,8 +180,44 @@ export const userGuideDe: HelpPart = {
           ],
         },
         {
+          id: 'ug-profile',
+          title: '1.4 Profil, Favoriten und meine BOMs',
+          blocks: [
+            {
+              type: 'para',
+              text: 'Das „Profil“ im Kontomenü des Seitenkopfs (/account/profile) verwaltet, wie Sie für andere erscheinen: der Anzeigename (sobald gesetzt, ersetzt er im Seitenkopf und im Kontomenü die E-Mail-Adresse, höchstens 40 Zeichen), die Position, die Organisation und der Avatar.',
+            },
+            {
+              type: 'table',
+              head: ['Funktion', 'So wird sie benutzt'],
+              rows: [
+                [
+                  'Avatar',
+                  'Wählen Sie eine PNG- / JPEG- / WebP-Datei (höchstens 512 KB) und laden Sie sie hoch: Der Server prüft den Dateikopf, nimmt sie dann an, schneidet sie mittig quadratisch zu und erzeugt ein 384-Pixel-WebP-Original; die quadratische Vorschau auf der Seite zeigt genau diesen Zuschnitt, und die Seiten rufen je nach Bedarf die Größen 96 / 192 / 384 ab. Der Seitenkopf aktualisiert sich sofort nach der Änderung; „Avatar löschen“ entfernt die gespeicherte Datei samt Datensatz und kehrt zum Initialenkreis zurück',
+                ],
+                [
+                  'Benutzer-ID',
+                  'Eine feste Kennung, die beim Anlegen des Kontos erzeugt wird (ein U gefolgt von 8 Zeichen), eindeutig und unveränderlich. Teilen Sie sie statt Ihrer E-Mail-Adresse, wenn jemand Ihr Profil finden soll — weder die Avatar-Adresse noch der Seitenkopf zeigen Ihre E-Mail-Adresse. „Kopieren“ daneben kopiert sie in die Zwischenablage',
+                ],
+                [
+                  'E-Mail und Telefon',
+                  'Auf dieser Seite schreibgeschützt: Die Telefonnummer ändert ein Administrator, Passwort und zweistufige Verifizierung ändern Sie auf der Seite Kontosicherheit. Der Seitenkopf aktualisiert sich sofort nach dem Speichern',
+                ],
+              ],
+            },
+            {
+              type: 'para',
+              text: 'Favoriten: Die Bauteilsuche-Liste und der Kopf der Bauteildetailseite haben beide einen Stern — klicken Sie auf „Zu Favoriten hinzufügen“, erneut klicken entfernt. Favoriten sind privat pro Konto, eines je Bauteil, und wiederholtes Klicken auf denselben Stern führt nie zu einem Fehler. „Meine Favoriten“ in der Gruppe „Konto“ der Seitenleiste (/account/favorites) listet die Bauteile, die Sie favorisiert haben: Bauteilcode, Name, Hersteller, Teilenummer und die Zeit, jede Zeile verlinkt zur Bauteildetailseite. Wird Ihr Konto gelöscht, werden Ihre Favoriten gelöscht; wird ein Bauteil gelöscht, verschwindet es aus allen Listen.',
+            },
+            {
+              type: 'para',
+              text: 'Meine BOMs (/account/my-boms) hat zwei Registerkarten: „Von mir hochgeladen“ listet die BOMs, deren Hochlader Sie sind; „Von mir geprüft“ listet die BOMs, bei denen Sie eine Prüfentscheidung festgehalten haben (eine Zeile je BOM, mit der letzten Prüfzeit). Beide Registerkarten sind nach Ihrem Datenbereich gefiltert — was außerhalb liegt, erscheint nicht; die Zeilen verlinken zur BOM-Detailseite.',
+            },
+          ],
+        },
+        {
           id: 'ug-security',
-          title: '1.4 Kontosicherheit',
+          title: '1.5 Kontosicherheit',
           blocks: [
             {
               type: 'para',
@@ -207,8 +243,8 @@ export const userGuideDe: HelpPart = {
                   'Listet Anmeldezeit und Ablauf jeder Sitzung auf. Mit „Abmelden (Sign one session out)“ wird eine Sitzung sofort widerrufen — nützlich, wenn Sie das Abmelden an einem gemeinsam genutzten Computer vergessen haben; „Überall abmelden (Sign out everywhere)“ meldet Sie auf jedem Gerät ab, auch auf dem aktuellen — nach einer Passwortänderung oder bei Verdacht auf eine Kontoübernahme',
                 ],
                 [
-                  'Enterprise Single Sign-On (Enterprise single sign-on)',
-                  'Ist die Bereitstellung für Single Sign-On konfiguriert, zeigt dies, ob Ihr Konto verknüpft ist oder nicht. Single Sign-On ersetzt nur den Anmeldungsschritt; Berechtigungen, Rollen und Kundenbereich werden weiterhin in AutoBOM verwaltet. Führt die Schaltfläche „Enterprise Single Sign-On (OIDC)“ auf der Anmeldeseite nicht zum Ziel, erscheint eine kurze Meldung (in der Sprache der Oberfläche): Enterprise Single Sign-On ist vorübergehend nicht verfügbar, wenden Sie sich an einen Administrator (Fehlkonfiguration der Bereitstellung oder Unternehmensdienst nicht erreichbar); Ihre E-Mail-Adresse wurde von der Unternehmensseite nicht verifiziert; es wurde keine verwendbare E-Mail-Adresse zurückgegeben; das Konto ist noch nicht registriert und ein Administrator muss es einrichten — keine dieser Meldungen verrät, ob zu dieser E-Mail-Adresse ein Konto existiert. Ist das Konto deaktiviert oder gesperrt, wenden Sie sich an einen Administrator; wenn eine Meldung auffordert, die Anmeldung neu zu starten, gehen Sie zur Anmeldeseite zurück und klicken Sie erneut auf die Schaltfläche',
+                  'Unternehmenskonten (Enterprise accounts)',
+                  'Wenn Administratoren die Unternehmensanmeldung konfiguriert haben, listet dieser Block die mit Ihrem Konto verknüpften externen Identitäten (Anbieter, Verknüpfungszeit, letzte Anmeldung) und bietet an, einen neuen Anbieter zu verknüpfen: Klicken Sie auf „Verknüpfen“, um zur Autorisierungsseite des Unternehmens zu wechseln, und kehren Sie danach zurück. Das Aufheben der Verknüpfung verlangt zwei Bestätigungen; ein Konto, dessen Unternehmensidentität sein einziger verbleibender Anmeldeweg ist, kann sie nicht aufheben. Die Unternehmensanmeldung ersetzt nur den Anmeldungsschritt; Berechtigungen, Rollen und Kundenbereich werden weiterhin in AutoBOM verwaltet. Führt eine Unternehmensanmelde-Schaltfläche auf der Anmeldeseite nicht zum Ziel, erscheint eine kurze Meldung (in der Sprache der Oberfläche): Die Unternehmensanmeldung ist vorübergehend nicht verfügbar, wenden Sie sich an einen Administrator (Fehlkonfiguration der Bereitstellung oder Unternehmensdienst nicht erreichbar); Ihre E-Mail-Adresse wurde von der Unternehmensseite nicht verifiziert; es wurde keine verwendbare E-Mail-Adresse zurückgegeben; das Konto ist noch nicht registriert und ein Administrator muss es einrichten — keine dieser Meldungen verrät, ob zu dieser E-Mail-Adresse ein Konto existiert. Ist das Konto deaktiviert oder gesperrt, wenden Sie sich an einen Administrator; wenn eine Meldung auffordert, die Anmeldung neu zu starten, gehen Sie zur Anmeldeseite zurück und klicken Sie erneut auf die Schaltfläche',
                 ],
                 [
                   'Benachrichtigungssprache (Notification language)',

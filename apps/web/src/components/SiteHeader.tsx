@@ -7,6 +7,7 @@ import { NotificationBell } from '@/components/NotificationBell'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { UserChip } from '@/components/UserChip'
 import { getCurrentUser } from '@/lib/auth/currentUser'
+import { avatarUrlOf } from '@/lib/auth/session'
 import { getPayloadClient } from '@/lib/payload'
 import { selfRegistrationOpen } from '@/lib/settings'
 import { SITE_LOCALES } from '@/i18n/config'
@@ -74,7 +75,13 @@ export const SiteHeader = async ({ active }: { active?: string }) => {
           {/* 已登录时官网页头也有通知铃铛（与工作台同一个组件、同一个未读数口径）；未登录不显示 */}
           {loggedIn && <NotificationBell initialUnread={notificationUnread} />}
           {loggedIn && user ? (
-            <UserChip email={user.email || String(user.id)} href="/dashboard" title={t('site.nav.workbench')} />
+            <UserChip
+              avatarUrl={avatarUrlOf(user)}
+              displayName={user.displayName}
+              email={user.email || String(user.id)}
+              href="/dashboard"
+              title={t('site.nav.workbench')}
+            />
           ) : (
             account
           )}

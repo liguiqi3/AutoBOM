@@ -31,9 +31,9 @@ const DAY = 24 * HOUR
 type ActorDoc = Awaited<ReturnType<Payload['findByID']>> & { collection: 'users' }
 
 // 阶段 6 第一轮（N6-01 / N6-02 / N6-03）：数据库级 BOM 互斥锁、系统设置及其开关、队列监控与诊断。
-// 系统设置是整库共用的一份：会影响到别的用例的开关（IM 推送、通知保留期、默认复核时限、自助注册、自动沿用）
+// 系统设置是整库共用的一份：会影响到别的用例的开关（IM 推送、通知保留期、默认复核时限、自动沿用）
 // 不去改库里那一份，而是用一份替代的读取结果预热读取器的进程内缓存（primeSettings），用完清掉，
-// 这样别的用例文件看到的仍是默认值
+// 这样别的用例文件看到的仍是默认值；自助注册的开关是注册入口实时读库的，那一条例外：改库并在 finally 还原
 describe('阶段 6：BOM 任务互斥锁、系统设置、队列监控与诊断', () => {
   let payload: Payload
   const marker = `ops-${Date.now().toString(36)}`
@@ -171,7 +171,7 @@ describe('阶段 6：BOM 任务互斥锁、系统设置、队列监控与诊断'
     expect(normalizeSystemSettings({ jobOutboxRetentionDays: 0, webhookDeliveryRetentionDays: 0 } as never)).toMatchObject({ jobOutboxRetentionDays: 0, webhookDeliveryRetentionDays: 0 })
     expect(normalizeSystemSettings({ autoReclaimOrphanObjects: true } as never).autoReclaimOrphanObjects).toBe(true)
 
-    // 审计快照取系统设置的那十四项（含数据维护的四项与发布前仿真的三项）
+    // 审计快照取系统设置的那十五项（含数据维护的四项、发布前仿真的三项与注册邀请码）
     expect(Object.keys(pickSystemSettings(null))).toEqual([
       'siteName',
       'defaultReviewSlaHours',
@@ -187,6 +187,7 @@ describe('阶段 6：BOM 任务互斥锁、系统设置、队列监控与诊断'
       'ruleSimulationGateEnabled',
       'ruleSimulationMaxRateDrop',
       'ruleSimulationSampleBomIds',
+      'registrationInviteCode',
     ])
 
     // 缓存：两次读取是同一份对象，失效之后重新读
@@ -354,18 +355,33 @@ describe('阶段 6：BOM 任务互斥锁、系统设置、队列监控与诊断'
         }),
       )
 
-    await primeSettings({ enableSelfRegistration: false })
-    const closed = await call(newEmail)
-    expect(closed.status).toBe(403)
-    expect(((await closed.json()) as { message: string }).message).toContain('自助注册')
-    // 没有留下半截账号
-    expect((await payload.count({ collection: 'users', where: { email: { equals: newEmail } }, overrideAccess: true })).totalDocs).toBe(0)
+    // 注册入口的开关是实时读库的（不走 15 秒缓存），所以这一条改库里的系统设置并在 finally 还原（带 skipAudit，不留审计）
+    const previous = (await payload.findGlobal({ slug: 'system-settings', overrideAccess: true })) as { enableSelfRegistration?: boolean }
+    const setSelfRegistration = async (value: boolean) => {
+      await payload.updateGlobal({
+        slug: 'system-settings',
+        data: { enableSelfRegistration: value } as never,
+        overrideAccess: true,
+        context: { skipAudit: true },
+      })
+    }
+    try {
+      await setSelfRegistration(false)
+      const closed = await call(newEmail)
+      expect(closed.status).toBe(403)
+      expect(((await closed.json()) as { message: string }).message).toContain('自助注册')
+      // 没有留下半截账号
+      expect((await payload.count({ collection: 'users', where: { email: { equals: newEmail } }, overrideAccess: true })).totalDocs).toBe(0)
 
-    // 打开：请求进入正常校验（这里用一个已存在的邮箱，停在「邮箱已被使用」，不真的建账号）
-    invalidateSystemSettings()
-    const open = await call(`${marker}-admin@autobom.local`)
-    expect(open.status).toBe(422)
-    expect(((await open.json()) as { message: string }).message).toContain('邮箱已被使用')
+      // 打开：请求进入正常校验（这里用一个已存在的邮箱，停在「邮箱已被使用」，不真的建账号）
+      await setSelfRegistration(true)
+      const open = await call(`${marker}-admin@autobom.local`)
+      expect(open.status).toBe(422)
+      expect(((await open.json()) as { message: string }).message).toContain('邮箱已被使用')
+    } finally {
+      await setSelfRegistration(previous.enableSelfRegistration ?? true)
+      invalidateSystemSettings()
+    }
   })
 
   it('N6-02：队列监控读取 6 个队列计数；重试与清理按权限点拦截、校验任务状态并记审计', async () => {

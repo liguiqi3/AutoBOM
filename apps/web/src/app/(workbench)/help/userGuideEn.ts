@@ -17,7 +17,7 @@ export const userGuideEn: HelpPart = {
           blocks: [
             {
               type: 'para',
-              text: 'AutoBOM is a workbench for converting BOMs: customer BOM sheets are parsed and normalized, matched against your material library, reviewed line by line by engineers, and exported as a converted BOM. Every step is traceable and audited. The language switcher in the header opens from the current language name and offers the six languages; the workbench and the admin panel share that choice, and error messages, this guide, the files you export and the verification-code email follow it. The "Theme" button at the bottom of the sidebar switches between "Light", "Auto (follow system)" and "Dark"; with nothing chosen it stays on "Auto" and follows the system, and the choice is kept in your browser.',
+              text: 'AutoBOM is a workbench for converting BOMs: customer BOM sheets are parsed and normalized, matched against your material library, reviewed line by line by engineers, and exported as a converted BOM. Every step is traceable and audited. The language switcher in the header opens from the current language name and offers the six languages; the workbench and the admin panel share that choice, and error messages, this guide, the files you export and the verification-code email follow it. The "Theme" button at the bottom of the sidebar switches between "Light", "Auto" and "Dark"; with nothing chosen it stays on "Auto" and follows the system, and the choice is kept in your browser.',
             },
             {
               type: 'table',
@@ -90,11 +90,11 @@ export const userGuideEn: HelpPart = {
             },
             {
               type: 'para',
-              text: 'There are three ways to sign in: with a password; with a phone number and an SMS code (the phone number has to be registered by an administrator; when the deployment has no working SMS service, the sign-in page does not offer this method); and, when the deployment is configured for it, the "Enterprise single sign-on (OIDC)" button on the sign-in page. Forgot password: use "Forgot password" on the sign-in page to reset by email link or SMS code (when the deployment has no working email or SMS service, the page says that the service is not configured). After 5 wrong passwords in a row the account is temporarily locked for 10 minutes; the page says how long to wait, and SMS code sign-in still works. An email address that has no account gets the same message after the same number of wrong passwords. On a deployment with a public live demo, the published trial account is not locked out. Contact an administrator if the account is disabled or locked.',
+              text: 'There are three ways to sign in: with a password; with a phone number and an SMS code (the phone number has to be registered by an administrator; when the deployment has no working SMS service, the sign-in page does not offer this method); and, when administrators have configured enterprise sign-in, one button per provider on the sign-in page (each shows the name the administrator gave it). Forgot password: use "Forgot password" on the sign-in page to reset by email link or SMS code (when the deployment has no working email or SMS service, the page says that the service is not configured). After 5 wrong passwords in a row the account is temporarily locked for 10 minutes; the page says how long to wait, and SMS code sign-in still works. An email address that has no account gets the same message after the same number of wrong passwords. On a deployment with a public live demo, the published trial account is not locked out. Contact an administrator if the account is disabled or locked.',
             },
             {
               type: 'para',
-              text: 'A self-registered account is always a regular user without any customer scope; an administrator has to grant customers under "Users" in the admin panel before it can upload BOMs. Administrators can also switch self-registration off in the system settings; the sign-up entry points hide themselves as well while the deployment has no working email service, and come back once it is configured. Sidebar entries follow permission points: an entry you hold no permission point for does not appear at all, instead of failing only after you click it. On a wide screen, the button next to the brand at the top of the sidebar collapses it to a rail of icons (remembered in your browser); in a narrower window (1200px or below) the sidebar becomes a drawer — open it with the menu button in the top bar; it closes when you navigate, press Esc or click the backdrop. Which permission points a role grants, and whether its data scope is everything or selected customers, is configured by a system administrator under "Roles" in the admin panel — no code change needed.',
+              text: 'When self-registration is switched on, the sign-up page offers two paths: the email code path (enter your email, a display name and a password, agree to the terms of service, and finish with the 6-digit code from the email); and, when the deployment has a working SMS service, the phone number path (receive an SMS code; the account becomes active when you submit). When an administrator has set a registration invite code in the system settings, it must be entered correctly to register (case-sensitive); without one the form has no such field. A self-registered account is always a regular user without any customer scope; an administrator has to grant customers under "Users" in the admin panel before it can upload BOMs. Administrators can also switch self-registration off in the system settings; the email path hides itself while the deployment has no working email service and the phone path does not appear without a working SMS service, and both come back once the service is configured. Sidebar entries follow permission points: an entry you hold no permission point for does not appear at all, instead of failing only after you click it. On a wide screen, the button next to the brand at the top of the sidebar collapses it to a rail of icons (remembered in your browser); in a narrower window (1200px or below) the sidebar becomes a drawer — open it with the menu button in the top bar; it closes when you navigate, press Esc or click the backdrop. Which permission points a role grants, and whether its data scope is everything or selected customers, is configured by a system administrator under "Roles" in the admin panel — no code change needed.',
             },
             {
               type: 'note',
@@ -103,8 +103,35 @@ export const userGuideEn: HelpPart = {
           ],
         },
         {
+          id: 'ug-profile',
+          title: '1.4 Profile, favorites and my BOMs',
+          blocks: [
+            {
+              type: 'para',
+              text: '"Profile" in the account menu of the page header (/account/profile) manages how you appear to others: the display name (shown in the page header and the account menu instead of the email once set, up to 40 characters), job title, organization, and the avatar.',
+            },
+            {
+              type: 'table',
+              head: ['Feature', 'How to use it'],
+              rows: [
+                ['Avatar', 'Pick a PNG / JPEG / WebP file (up to 512 KB) and upload it: the server checks the file header, crops it to a centered square and builds a 384-pixel WebP master; the square preview shows exactly how it will be cropped, and pages fetch 96 / 192 / 384 sizes as needed. The header updates right after a change; "Delete avatar" removes the stored file and its record and returns you to the initial circle'],
+                ['User ID', 'A fixed identifier generated when the account was created (a U followed by 8 characters), unique and immutable. Share it instead of your email when you want somebody to find your profile — neither the avatar address nor the header shows your email. "Copy" next to it copies the ID to the clipboard'],
+                ['Email and phone', 'Read-only on this page: ask an administrator to change the phone number, and change the password and two-factor settings on the account security page. The header refreshes right after saving'],
+              ],
+            },
+            {
+              type: 'para',
+              text: 'Favorites: the material search list and the header of a material\'s detail page both have a star button — click "Favorite", click again to remove it. Favorites are private to your account, one per material, and tapping the same star repeatedly never errors. "My favorites" in the "Account" group of the sidebar (/account/favorites) lists the materials you favorited: material code, name, manufacturer, part number and the time, with every row linking to the material detail. Deleting your account deletes your favorites, and deleting a material removes it from everybody\'s list.',
+            },
+            {
+              type: 'para',
+              text: 'My BOMs (/account/my-boms) has two tabs: "Uploaded by me" lists the BOMs whose uploader is you; "Reviewed by me" lists the BOMs where you recorded a review decision (one row per BOM, with the most recent review time). Both tabs are filtered by your data scope — anything outside it does not appear; rows link to the BOM detail.',
+            },
+          ],
+        },
+        {
           id: 'ug-security',
-          title: '1.4 Account security',
+          title: '1.5 Account security',
           blocks: [
             {
               type: 'para',
@@ -117,7 +144,7 @@ export const userGuideEn: HelpPart = {
                 ['Two-factor authentication (双因素认证)', 'Besides the password you enter a 6-digit code from an authenticator (changes every 30 seconds; Google Authenticator, Microsoft Authenticator and 1Password all work). Start enabling it (开启双因素认证) to get the Base32 key, add it to the authenticator, store the 8 one-time backup recovery codes offline (they are shown only once), then enter the current code and confirm (验证并启用)'],
                 ['Turning it off', 'Enter the current code or one backup recovery code, then disable it (停用双因素认证). With the phone lost and the backup codes used up, ask an administrator holding the "Users: manage" permission to turn it off for you in the admin panel'],
                 ['Active sessions (当前在线会话)', 'Lists the sign-in time and expiry of every session. Sign one session out (下线) to revoke it at once — use it after forgetting to sign out on a shared computer; sign out everywhere (全部设备下线) signs you out on every device including this one — use it after changing the password or suspecting an account takeover'],
-                ['Enterprise single sign-on (企业单点登录)', 'When the deployment is configured for single sign-on, this shows whether your account is linked or not. Single sign-on only replaces the sign-in step; permissions, roles and customer scope are still managed inside AutoBOM. When the "Enterprise single sign-on (OIDC)" button on the sign-in page does not get you through, you get a short message (in the interface language): enterprise sign-in is temporarily unavailable, contact an administrator (the deployment is misconfigured, or the company service is unreachable); your email address was not verified by the company side; no usable email address was returned; the account is not registered yet and an administrator has to set it up — none of these reveals whether that email address has an account. If the account is disabled or locked, contact an administrator; when a message tells you to start the sign-in again, go back to the sign-in page and click the button once more'],
+                ['Enterprise accounts (企业账号)', 'When administrators have configured enterprise sign-in, this block lists the external identities linked to your account (provider, linked at, last sign-in) and offers to link a new provider: click "Link" to jump to the company\'s authorization page and come back. Unlinking asks for confirmation twice; an account whose enterprise identity is its only remaining way in cannot unlink it. Enterprise sign-in replaces the sign-in step only; permissions, roles and customer scope are still managed inside AutoBOM. When an enterprise sign-in button on the sign-in page does not get you through, you get a short message (in the interface language): enterprise sign-in is temporarily unavailable, contact an administrator (the deployment is misconfigured, or the company service is unreachable); your email address was not verified by the company side; no usable email address was returned; the account is not registered yet and an administrator has to set it up — none of these reveals whether that email address has an account. If the account is disabled or locked, contact an administrator; when a message tells you to start the sign-in again, go back to the sign-in page and click the button once more'],
                 ['Notification language (通知语言)', 'Notification emails sent to you (review assignments and overdue reminders, approval results, mentions in comments, material change requests, API quota alerts) are written in the language chosen here. While nothing is chosen the page shows "System default (Chinese)"; pick a language and click "Save", it takes effect at once and every email sent afterwards uses it. This setting is separate from the interface language in the page header: the bell and the notifications page follow the interface language'],
                 ['My API usage (我的 API 用量)', 'A link to /account/api-usage: today\'s conversions against the daily quota of every API key under your name, and the requests and conversions of the last 7 days, exportable as CSV'],
               ],

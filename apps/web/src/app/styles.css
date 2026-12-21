@@ -442,7 +442,7 @@ textarea:focus {
 }
 
 .sidebar-footer .theme-toggle-wrap {
-  /* 主题按钮独占底栏的一行：按钮上带着当前档位的文字，法文 « Automatique (selon le système) » 有两百多像素，
+  /* 主题按钮独占底栏的一行：按钮上带着当前档位的文字（法文 « Automatique » 最长），
      与版本号同一行放不下——中文 134px 刚好够，英、日、法、德文都超出，按钮的右边被侧栏的边裁掉
      （v2.24.0 重截 README 截图时看出来的）。版本号与窄屏的登出在第一行，它在第二行 */
   flex: 1 1 100%;
@@ -566,6 +566,19 @@ textarea:focus {
   font-weight: 700;
 }
 
+/* 传了头像地址时的那一档：img 元素本身就是圆形头像，盖住首字母圆标的底色 */
+img.user-avatar--img {
+  object-fit: cover;
+}
+
+/* 个人资料页上的头像（上传前页内预览的方形裁切与服务端裁出来的一致） */
+.profile-avatar-preview {
+  border-radius: 8px;
+  height: 96px;
+  object-fit: cover;
+  width: 96px;
+}
+
 .user-email {
   overflow: hidden;
   max-width: 200px;
@@ -575,9 +588,131 @@ textarea:focus {
   white-space: nowrap;
 }
 
+/* 页头账户菜单（UserMenu）：点开是「个人资料 / 我的收藏 / 我的 BOM / 账号安全 / 我的 API 用量 / 登出」。
+   .user-menu 本身仍是页头里那行 flex（上面 515 行起），这里只加定位 */
+.user-menu {
+  position: relative;
+}
+
+.user-menu-panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgb(15 23 42 / 12%);
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  padding: 6px;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 60;
+}
+
+.user-menu-panel a,
+.user-menu-panel button {
+  border-radius: 6px;
+  color: var(--text);
+  display: block;
+  font-size: 13px;
+  padding: 7px 10px;
+  text-align: left;
+  text-decoration: none;
+  width: 100%;
+}
+
+.user-menu-panel a:hover,
+.user-menu-panel button:hover {
+  background: var(--panel-soft);
+}
+
+.user-menu-head {
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding: 8px 10px;
+}
+
+.user-menu-head .user-avatar {
+  height: 30px;
+  width: 30px;
+}
+
+.user-menu-name {
+  font-size: 13px;
+  font-weight: 600;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-menu-mail {
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 菜单里的账号 ID（可复制的那一格） */
+.user-menu-publicid {
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+/* 物料行与详情页头上的收藏星标：空心是未收藏，实心是已收藏 */
+.favorite-star {
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  display: inline-grid;
+  line-height: 1;
+  padding: 2px;
+  place-items: center;
+}
+
+.favorite-star.is-on {
+  color: #f59e0b;
+}
+
+.favorite-star:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.favorite-star svg {
+  height: 18px;
+  width: 18px;
+}
+
+.favorite-star--sm svg {
+  height: 16px;
+  width: 16px;
+}
+
+/* 蜜罐字段：给机器人填的，真人看不见、点不到 */
+.honeypot-field {
+  height: 0;
+  left: -9999px;
+  opacity: 0;
+  overflow: hidden;
+  position: absolute;
+  width: 0;
+}
+
 .user-menu .button {
   min-height: 28px;
   padding: 3px 10px;
+}
+
+/* 开菜单的小箭头按钮：窄一点的方按钮，只画一个下箭头 */
+.user-menu .user-menu-toggle {
+  min-height: 28px;
+  padding: 3px 6px;
 }
 
 .user-menu-error {
@@ -1517,7 +1652,7 @@ tbody tr:hover {
 }
 
 /* ---- Theme Toggle ---- */
-/* 主题三选一（浅色 / 自动（跟随系统）/ 深色，清单第 195 节）：按钮沿用 .theme-toggle，
+/* 主题三选一（浅色 / 自动 / 深色，清单第 195 节）：按钮沿用 .theme-toggle，
    官网页头、登录页与侧栏底栏各自的圆角与配色覆盖不动；高度与字号在这里统一成 28px / 12.5px——
    与三处页头里并排的语言切换器、账号按钮同高同字号（侧栏底栏的那一份一直是这个尺寸；官网与登录页
    原先套着胶囊尺寸，去掉之后落回了这里的 32px / 14px，比并排的控件高出一截，合并之后按实测值改回）。

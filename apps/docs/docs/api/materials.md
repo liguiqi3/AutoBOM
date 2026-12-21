@@ -134,6 +134,10 @@ sidebar_position: 5.5
 
 返回 `{ primaryId, duplicateId, copiedAliases, copiedParameters }`，写审计 `merge_materials`。两个 ID 相同（`422`）、重复物料本来就停用（`422`）、任一不存在（`404`）都会被拒。
 
+## 收藏 {#favorite}
+
+`POST /api/materials/{id}/favorite`，要登录。请求体可选 `{ "favorite": true }` 或 `{ "favorite": false }`；不给就按现状切换。返回 `{ favorited }`。幂等：重复收藏保留第一次的收藏时间，取消没收藏的也回成功；物料不存在或已下架回 `422`。我的收藏列表见[认证接口 › 个人资料、头像与收藏](/api/auth#account)。
+
 ## 物料使用记录与复用统计 {#usage}
 
 物料复用率怎么看、怎么算，见[物料检索](/user-guide/materials#reuse)与[物料数据治理](/user-guide/material-governance#reuse)；这里两个接口给脚本取数用，要「物料：查看」。使用数据按调用人的数据范围收窄：全局范围的账号看全部，客户范围受限的账号只看得到自己客户名下的使用——与物料使用集合在后台里的可见范围是同一个判定。数据由 Worker 每分钟按人工复核的当前结论推导，刚确认的行最多要等一分钟（管理员也可以手动触发，见 [触发一轮物料使用的同步](/api/admin#usage-sync)）。

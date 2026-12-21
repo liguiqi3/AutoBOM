@@ -1,6 +1,6 @@
 ---
 title: Accounts and Sign-in
-description: Signing in (password, SMS code, single sign-on), two-factor authentication, notification language, registration and email verification, password reset, signing out, active sessions, how account status affects sign-in, and the security audit and API usage on the account security page
+description: Signing in (password, SMS code, enterprise sign-in), two-factor authentication, self-service registration (email code, phone number, terms and invite code), profile and avatar, favorites, my BOMs, notification language, password reset, signing out, active sessions, how account status affects sign-in, and enterprise accounts, the security audit and API usage on the account security page
 sidebar_position: 2
 ---
 
@@ -15,7 +15,7 @@ Open the <AppLink to="/login">sign-in page</AppLink>. There are two ways to sign
 | Password | Email or phone number + password | With "Remember me" ticked, the session is kept for 30 days; otherwise 8 hours |
 | SMS code | Phone number + 6-digit verification code | An administrator must first register a phone number for the account. When the deployment has no working SMS service, the sign-in page does not offer this method |
 
-When single sign-on is configured at deployment, the sign-in page also offers a "Sign in with your company account (OIDC)" button, see [Single sign-on](#sso) below. For an account with two-factor authentication on, one more authenticator code is asked after the password, see [Two-factor authentication](#two-factor).
+When enterprise sign-in is configured, the sign-in page also offers one button per provider (for example "Sign in with ACME Pass"), see [Enterprise sign-in](#sso) below. For an account with two-factor authentication on, one more authenticator code is asked after the password, see [Two-factor authentication](#two-factor).
 
 :::info When the SMS provider is mock
 By default the repository connects to no SMS service (`sms.provider` is `mock` in `apps/web/config/messaging.json`): the code is not really sent, it is only recorded in the outbox and the log on the server, and outside production the API that issues a code returns it directly and the page shows it. This is only for intranet trials and automated testing. An outward-facing deployment must switch the provider to a real service and keep `ALIYUN_SMS_RETURN_VERIFY_CODE` at `false`. See [Email and SMS](/deploy/messaging). In production the code is not returned, which amounts to no SMS going out, so the sign-in page does not show the "SMS code" tab, and calling the API directly gets the message that the SMS service is not configured.
@@ -27,15 +27,49 @@ There is one exception: on a deployment that publishes the trial account ([Live 
 
 The default password published in this documentation (the one the initial administrator uses in the quickstart) is meant for your own machine only. A production deployment refuses to sign in with it, and the page says why and how the administrator should change the password. See [Production](/deploy/production#first-run).
 
-## Registration and email verification {#register}
+## Self-service registration {#register}
 
-1. On the <AppLink to="/register">registration page</AppLink>, enter your email and a password (at least 8 characters), and agree to the terms.
-2. The system sends an email with a 6-digit verification code in the current interface language.
-3. Enter the code on the page to complete verification. The account changes from "Pending verification" to "Active". Repeated submissions while the code is valid are idempotent: submitting again for an already verified account only gets an "already verified" response.
+When the deployment allows self-registration (see the switch at the end of this section), the <AppLink to="/register">registration page</AppLink> offers two paths:
+
+**Email verification code** (shown by default):
+
+1. Enter your email, a display name and a password (at least 8 characters, entered twice), and tick "I agree to the terms of service" (the full terms open from the form on the `/terms` page; the terms version and the time of acceptance are recorded when you tick it).
+2. Click the button to send a code. The system sends an email with a 6-digit verification code in the current interface language.
+3. Enter the code and finish the verification. The account changes from "Pending verification" to "Active". Repeated submissions while the code is valid are idempotent: submitting again for an already verified account only gets an "already verified" response.
+
+**Phone number path** (this tab only appears when the deployment has a working SMS service): enter your phone number and receive an SMS code; the code is checked when the registration is submitted and the account becomes "Active" right away. An account created this way gets a placeholder email in the system (`<phone number>@sms.local`) — Payload requires a non-empty email on accounts, and signing in with the phone code still uses this account.
+
+**Registration invite code**: when an administrator has set an invite code in the [system settings](/user-guide/admin#system-settings), it must be entered correctly to register (case-sensitive); without one the form has no such field at all.
 
 Newly registered accounts are all **regular users** with no customer scope. An administrator must first assign customers to the account on the <AppLink to="/admin/collections/users">Users</AppLink> page before it can upload BOMs. To grant more permissions, an administrator adjusts the role in the same place.
 
-Self-registration can be turned off in the [system settings](/user-guide/admin#system-settings): the registration page then only shows a short notice and a link to sign in, the registration API answers 403, and accounts are created by administrators only. The entry points hide themselves as well when the deployment has no working email service (registration verifies the address by email): the registration API answers 503 with the message that the email service is not configured, and the entry points come back once the service is configured. See [Code entry points follow the services](/deploy/production#code-channels).
+Self-registration can be turned off in the [system settings](/user-guide/admin#system-settings): the registration page then only shows a short notice and a link to sign in, the registration API answers 403, and accounts are created by administrators only. The email tab hides itself when the deployment has no working email service (registration verifies the address by email), and the phone tab does not appear without a working SMS service. With both services missing and registration switched off, the registration API answers 503 with the message that the email service is not configured, and the entry points come back once the service is configured. See [Code entry points follow the services](/deploy/production#code-channels).
+
+## Profile {#profile}
+
+"Profile" in the account menu of the page header (<AppLink to="/account/profile">/account/profile</AppLink>) manages how you appear to others:
+
+- **Avatar**: click "Choose an image" and pick a PNG, JPEG or WebP file (up to 512 KB), then "Upload avatar". The server checks the file header before accepting it, crops it to a centered square and builds a 384-pixel WebP master; the square preview on the page shows exactly how it will be cropped. The interface and pages fetch 96 / 192 / 384 sizes as needed. After a change the avatar in the page header and in comments updates right away (the address carries a version number, so caches do not serve the old one); "Delete avatar" removes the stored file and its record together and returns you to the default initial circle.
+- **Display name**: once set, it shows in the account area of the page header and in the account menu instead of the email (up to 40 characters, duplicates allowed).
+- **Job title** and **organization**: optional, up to 80 and 120 characters.
+- **User ID**: a fixed identifier generated when the account was created (a `U` followed by 8 characters), unique and immutable. Share this instead of your email when you want somebody to find your profile — neither the avatar address nor the page header shows your email. "Copy" next to it copies the ID to the clipboard.
+
+Email and phone are read-only on this page: ask an administrator to change the phone number, and change the password and two-factor settings on [account security](#two-factor). The page header refreshes right after saving.
+
+## My favorites {#favorites}
+
+The material search list and the header of a material's detail page both have a star button: click "Favorite", click again to remove the favorite. Favorites are private to your account, one row per account and material; tapping the same star repeatedly never errors.
+
+"My favorites" in the "Account" group of the sidebar (<AppLink to="/account/favorites">/account/favorites</AppLink>) lists the materials you favorited: material code, name, manufacturer, part number and the time you favorited them; every row links to the material detail. Favorites only affect this list, not the materials themselves; deleting your account deletes your favorites, and deleting a material removes it from everybody's list.
+
+## My BOMs {#my-boms}
+
+"My BOMs" in the "Account" group of the sidebar (<AppLink to="/account/my-boms">/account/my-boms</AppLink>) has two tabs:
+
+- **Uploaded by me**: BOMs whose uploader is you.
+- **Reviewed by me**: BOMs where you recorded a review decision on the review workbench (one row per BOM, with the most recent review time).
+
+Both tabs are filtered by your [data scope](/dev/access-control#data-scope): customers and BOMs outside it do not appear. Columns: customer, rows, status and updated at; "Reviewed by me" adds the version label and the last reviewed time. Rows link to the BOM detail.
 
 ## Password reset {#forgot}
 
@@ -101,19 +135,20 @@ Sessions are kept on the server, not in the browser. The lower half of the accou
 
 A session with "Remember me" expires after 30 days, without it after 8 hours. Signing out and signing off a device both **delete the session record on the server**, and the previous token becomes invalid immediately.
 
-## Single sign-on {#sso}
+## Enterprise sign-in {#sso}
 
-When the company runs a central identity provider (anything that speaks OIDC), administrators can configure single sign-on: the sign-in page shows the "Sign in with your company account (OIDC)" button, which takes you to the company's sign-in page and back to AutoBOM. The account security page shows whether the company account is linked or not (it reads "not configured" when single sign-on is not set up).
+When the company runs a central identity provider, administrators can configure enterprise sign-in: the sign-in page shows a button for it, which takes you to the company's sign-in page and back to AutoBOM. There can be several buttons — one per provider the administrator has configured and enabled (the button shows the name the administrator gave it, for example "Sign in with ACME Pass"), plus the built-in one configured via environment variables, labelled "Sign in with your company account (OIDC)". Supported protocols: OIDC (discovery), generic OAuth 2 (authorization code + PKCE) and OAuth 1.0a — as a user they all work the same: click the button, sign in on the company page, come back.
 
-- On the first single sign-on, AutoBOM looks for a local account by the identifier from the identity provider first and by email address second; when neither matches, an account is created only when the administrator switched "auto-provision" on explicitly, otherwise the sign-in is refused.
-- Linking an existing account by email address requires the company side to have confirmed that the address is yours (the provider sends an `email_verified` flag, or the administrator has confirmed that this provider is trustworthy). An unconfirmed address cannot claim an existing account, and by default it cannot create a new one either.
+- On the first enterprise sign-in, AutoBOM looks for a local account by the identifier from the identity provider first and by email address second; when neither matches, an account is created only when the administrator switched "auto-provision" on explicitly, otherwise the sign-in is refused.
+- Linking an existing account by email address requires the company side to have confirmed that the address is yours (the provider sends a verified flag, or the administrator has confirmed that this provider is trustworthy). An unconfirmed address cannot claim an existing account, and by default it cannot create a new one either.
 - When the sign-in does not go through, the browser receives a short message (in the interface language). The possible ones:
   - "Enterprise single sign-on is temporarily unavailable. Contact an administrator." — the deployment is misconfigured, or the company's service is temporarily unreachable; the concrete reason is only in the server log, please contact an administrator.
   - Messages that the email address was not verified, that no usable email address was returned, or that the account is not registered in AutoBOM yet — one for each of those situations. None of them reveals whether that email address has an account in the system.
   - A message that the account is disabled or locked — contact an administrator.
-  - A message that the state is invalid or has expired and the sign-in should be started again — the sign-in was left open too long, or the same sign-in was submitted twice; go back to the sign-in page and click the button once more.
-- Single sign-on replaces the sign-in step only; permissions, roles and customer scope are still managed inside AutoBOM.
-- The configuration is in [Configuration · Single sign-on](/dev/configuration#oidc).
+  - A message that the enterprise sign-in state is invalid or has expired and the sign-in should be started again — the sign-in was left open too long, or the same sign-in was submitted twice; go back to the sign-in page and click the button once more.
+- Somebody who is already signed in can **link** an external identity to their account in the "Enterprise accounts" block on the account security page (click "Link `{name}`", which jumps to the company's authorization page and comes back), and sign in with it afterwards. The linked list shows provider, linked at and last sign-in per row; "Unlink" asks for confirmation twice. An account whose enterprise identity is its only remaining way in cannot unlink it (for instance when the account has no password).
+- Enterprise sign-in replaces the sign-in step only; permissions, roles and customer scope are still managed inside AutoBOM.
+- The configuration is in [Configuration · Enterprise sign-in](/dev/configuration#oidc) and [Configuration · Providers configured in the admin panel](/dev/configuration#sso-providers); the security design is in [Security · Enterprise sign-in](/dev/security#sso).
 
 ## Security audit {#audit}
 

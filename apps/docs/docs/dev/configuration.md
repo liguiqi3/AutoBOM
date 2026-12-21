@@ -152,7 +152,7 @@ Payload 的 `number` 字段只要配了 `defaultValue`（共 7 列），drizzle 
 
 ## 单点登录（OIDC） {#oidc}
 
-登录页上的「企业单点登录」由环境变量打开。凭据只从环境变量读，不入库、不进配置文件；登录走 Authorization Code + PKCE，ID Token 强制验签（验签公钥从签发方的发现文档或 `OIDC_JWKS_URI` 拿），state 用 HMAC-SHA256 签名后放在 Cookie 里、用过即清，防 CSRF 与重放。企业登录要用到的每一个地址（发现文档、授权、令牌、公钥表、userinfo）都只允许 https。行为细节见[安全设计 › 单点登录](/dev/security#oidc)。
+登录页上的「企业单点登录」由环境变量打开。这一家的凭据只从环境变量读，不入库、不进配置文件；登录走 Authorization Code + PKCE，ID Token 强制验签（验签公钥从签发方的发现文档或 `OIDC_JWKS_URI` 拿），state 用 HMAC-SHA256 签名后放在 Cookie 里、用过即清，防 CSRF 与重放。企业登录要用到的每一个地址（发现文档、授权、令牌、公钥表、userinfo）都只允许 https。内置这一家之外还能在后台配置更多提供方（含通用 OAuth 2 与 OAuth 1.0a），见下面的[后台配置的更多提供方](#sso-providers)。行为细节见[安全设计 › 企业登录](/dev/security#sso)。
 
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
@@ -172,6 +172,18 @@ Payload 的 `number` 字段只要配了 `defaultValue`（共 7 列），drizzle 
 | `OIDC_DEFAULT_ROLE` | `user` | 自动建账号时给的角色编码 |
 
 升级之后可能登不上的几种情形与处理办法，见[升级 · 企业单点登录](/deploy/upgrade#oidc)。
+
+### 后台配置的更多提供方 {#sso-providers}
+
+环境变量配置的内置那一家之外，管理员还可以在后台的「企业登录提供方」集合里配置更多提供方，每家一个「使用 `{名称}` 登录」按钮出现在登录页上。进后台谁都可以（`admin.access`），但新建、修改、删除要有 `sso.manage` 权限点（内置角色里只有系统管理员有），每次保存都进审计日志。要点：
+
+- **类型**：`oidc`（走发现文档与 ID Token 验签，slug `oidc` 保留给内置那一家，后台建不出同名提供方）、`oauth2`（通用 OAuth 2：授权码 + PKCE/S256，可不带 OIDC 的 ID Token）、`oauth1`（OAuth 1.0a：HMAC-SHA1 或 RSA-SHA1 签名，临时令牌 → 授权 → 换访问令牌）。
+- **标识（slug）**：小写字母、数字与连字符，全局唯一，创建后不能改；它出现在登录发起与回调的地址里（`/api/auth/sso/<slug>/login`、`/callback`），`slug=oidc` 会原样转到内置那一路。
+- **端点**：逐条校验必须 `https://`。OAuth 2 填授权、令牌、userinfo 三个地址；OAuth 1.0a 填临时令牌、访问令牌与 userinfo；OIDC 填签发方地址即可走发现文档，也可以逐条显式覆盖。OAuth 1.0a 的地址不要带查询串——签名基串只含路径，查询串不参与签名，严格的提供方会签名对不上。
+- **密钥**：Client Secret（OAuth 2 / OAuth 1.0a HMAC）与 RSA 私钥（OAuth 1.0a RSA-SHA1）是**只写**输入：提交后用 AES-256-GCM 加密入库，后台表单与 REST 都读不回明文；留空表示沿用库里已存的密文，不提交密文就不会被改动。
+- **账号关联**：`linkByEmail` 默认关——开了之后，外部身份映射出的邮箱**并且提供方确认已验证**（或运维显式开了 `trustEmail`）才允许认领同邮箱的本地账号；`trustEmail` 的风险（有人能在提供方那边填任意邮箱时冒用别人的账号）写在字段说明里。`autoProvision` 开着时，关联不上的外部身份自动新建账号，建出来的账号不标「邮箱已验证」，默认角色可选（不填用普通用户）。
+- **回调地址的基准**：后台配置的每一家都以 `PAYLOAD_SERVER_URL` 为回调地址的基准（`<PAYLOAD_SERVER_URL>/api/auth/sso/<slug>/callback`），提供方那边要把它登记为允许的跳转地址；`PAYLOAD_SERVER_URL` 没配时用请求自己的 origin，反向代理后面的部署要显式配置。登录发起与回调两个接口各有限流（与内置那一家共用每分钟 60 次的桶）。
+- 登录页按钮按提供方的「启用」开关显隐，名称按界面语言取（名称与英文名两个字段）。行为与安全的细节见[安全设计 › 企业登录](/dev/security#sso)。
 
 ## 本地脚本与演示 {#scripts}
 

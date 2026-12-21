@@ -179,6 +179,20 @@ export const SystemSettings: GlobalConfig = {
         ),
       },
     },
+    {
+      // 注册邀请码（资料这一轮）：留空不需要；填了之后自助注册必须带对它（表单里才显示输入框）。
+      // 值按去掉首尾空白后的原文比较（大小写有区分），避免看着一致却过不了的困扰
+      name: 'registrationInviteCode',
+      label: L('注册邀请码（留空则不需要）', 'Registration invite code (blank to disable)'),
+      type: 'text',
+      maxLength: 64,
+      admin: {
+        description: L(
+          '填了之后，自助注册必须带对它才能建号；注册表单只在填了邀请码时显示输入框。留空表示不需要邀请码。',
+          'When set, self-registration requires this code and the sign-up form shows the field only then. Leave it empty to accept everyone.',
+        ),
+      },
+    },
   ],
   hooks: {
     afterChange: [

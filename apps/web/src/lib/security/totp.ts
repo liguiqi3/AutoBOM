@@ -1,4 +1,6 @@
-import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+
+import { decryptSecret, encryptSecret } from './secretBox'
 
 // RFC 6238 TOTP 双因素认证（零外部依赖，使用 Node 原生 crypto）：
 // - Base32 (RFC 4648) 密钥编解码
@@ -92,28 +94,14 @@ export const buildOtpAuthUri = (input: { issuer: string; account: string; secret
   return `otpauth://totp/${label}?secret=${input.secret}&issuer=${issuer}&algorithm=SHA1&digits=6&period=30`
 }
 
-const deriveEncryptionKey = (appSecret: string): Buffer =>
-  createHash('sha256').update(`autobom-totp-v1:${appSecret}`, 'utf8').digest()
-
-export const encryptTotpSecret = (plainSecret: string, appSecret: string): string => {
-  const key = deriveEncryptionKey(appSecret)
-  const iv = randomBytes(12)
-  const cipher = createCipheriv('aes-256-gcm', key, iv)
-  const encrypted = Buffer.concat([cipher.update(plainSecret, 'utf8'), cipher.final()])
-  const tag = cipher.getAuthTag()
-  return `v1:${iv.toString('base64')}:${tag.toString('base64')}:${encrypted.toString('base64')}`
-}
+// 密钥的加密盒改走 lib/security/secretBox 的通用件（2026-12-19）：派生前缀保持 autobom-totp-v1，
+// 已入库的密文照旧解得开，行为不变；解析失败的报错文案也保持原句
+export const encryptTotpSecret = (plainSecret: string, appSecret: string): string => encryptSecret(plainSecret, appSecret, 'totp-v1')
 
 export const decryptTotpSecret = (ciphertext: string, appSecret: string): string => {
   const parts = ciphertext.split(':')
   if (parts.length !== 4 || parts[0] !== 'v1') throw new Error('无法解析加密的双因素密钥')
-  const key = deriveEncryptionKey(appSecret)
-  const iv = Buffer.from(parts[1]!, 'base64')
-  const tag = Buffer.from(parts[2]!, 'base64')
-  const data = Buffer.from(parts[3]!, 'base64')
-  const decipher = createDecipheriv('aes-256-gcm', key, iv)
-  decipher.setAuthTag(tag)
-  return Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8')
+  return decryptSecret(ciphertext, appSecret, 'totp-v1')
 }
 
 export const normalizeBackupCode = (code: string): string => code.toUpperCase().replace(/[^A-Z0-9]/g, '')

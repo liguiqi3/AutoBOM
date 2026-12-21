@@ -38,6 +38,8 @@ export type SystemSettingsValues = {
   ruleSimulationMaxRateDrop: number
   // 发布前仿真的固定样本清单（BOM 的 ID，至多 20 份）；非空时仿真默认用它，门槛也只认用它的仿真
   ruleSimulationSampleBomIds: string[]
+  // 注册邀请码（资料这一轮）：留空表示不需要；填了之后自助注册必须带对它。给需要控制注册对象的部署用
+  registrationInviteCode: string
 }
 
 export const SETTING_KEYS = [
@@ -55,6 +57,7 @@ export const SETTING_KEYS = [
   'ruleSimulationGateEnabled',
   'ruleSimulationMaxRateDrop',
   'ruleSimulationSampleBomIds',
+  'registrationInviteCode',
 ] as const satisfies readonly (keyof SystemSettingsValues)[]
 
 export const DEFAULT_SYSTEM_SETTINGS: SystemSettingsValues = {
@@ -72,6 +75,7 @@ export const DEFAULT_SYSTEM_SETTINGS: SystemSettingsValues = {
   ruleSimulationGateEnabled: false,
   ruleSimulationMaxRateDrop: 0,
   ruleSimulationSampleBomIds: [],
+  registrationInviteCode: '',
 }
 
 const numberOr = (value: unknown, fallback: number) => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : fallback)
@@ -106,6 +110,7 @@ export const normalizeSystemSettings = (doc: Record<string, unknown> | null | un
   ruleSimulationMaxRateDrop: boundedIntOr(doc?.ruleSimulationMaxRateDrop, DEFAULT_SYSTEM_SETTINGS.ruleSimulationMaxRateDrop, 0, 100),
   // 至多 20 份：与一次仿真能带的 BOM 数上限（RULE_SIMULATION_MAX_BOMS）一致
   ruleSimulationSampleBomIds: idsOr(doc?.ruleSimulationSampleBomFiles, 20),
+  registrationInviteCode: textOr(doc?.registrationInviteCode, '').trim(),
 })
 
 // 审计里要记的那几项（afterData 与 meta.previous）
@@ -116,6 +121,11 @@ export const pickSystemSettings = (doc: Record<string, unknown> | null | undefin
 
 export const SYSTEM_SETTINGS_SLUG = 'system-settings'
 const CACHE_TTL_MS = 15_000
+
+// 注册时勾选的条款版本（资料这一轮）：记在 users.termsVersion。条款文字是 /terms 的静态内容；
+// 条款改版就换一个版本号，老账号记录的是他们各自勾选时的版本。改号时要一起改的还有词典里的
+// terms.version（i18n/dictionaries，六个语言块各一份，条款页上显示的就是它）——端到端断言取的就是这个常量
+export const REGISTER_TERMS_VERSION = '2026-12'
 
 let cache: { value: SystemSettingsValues; expiresAt: number } | null = null
 
@@ -152,4 +162,24 @@ export const loadSystemSettings = async (options: { fresh?: boolean } = {}): Pro
 // 自助注册现在开没开：系统设置里开着，并且邮件通道能把验证码送出去（注册后要通过邮件验证邮箱）。
 // 没配邮件服务的部署里照常开着的话，访客注册出来的是一个永远验证不了的账号，邮箱还被占着。页面上的注册入口都看这一个判断
 export const selfRegistrationOpen = async (): Promise<boolean> =>
-  (await loadSystemSettings()).enableSelfRegistration && codeChannelUsable('email')
+  (await loadSystemSettings({ fresh: true })).enableSelfRegistration && codeChannelUsable('email')
+
+// 注册入口现在通到哪些路（资料这一轮）：邮箱验证码的路看邮件通道，手机号 + 短信验证码的路看短信通道，
+// 判法与 selfRegistrationOpen 相同（系统设置开着、通道把码送得出去）。inviteRequired：设置里填了注册邀请码，
+// 注册表单显示邀请码输入框、注册接口校验它；没填的时候输入框收起、接口也不看
+export type RegistrationGate = {
+  open: boolean
+  smsOpen: boolean
+  inviteRequired: boolean
+}
+
+export const registrationGate = async (): Promise<RegistrationGate> => {
+  // 注册入口的开关与邀请码实时读库：管理员在别的实例（或测试进程）改了设置也要立即生效，不沿用 15 秒缓存
+  const settings = await loadSystemSettings({ fresh: true })
+  const enabled = settings.enableSelfRegistration
+  return {
+    open: enabled && codeChannelUsable('email'),
+    smsOpen: enabled && codeChannelUsable('sms'),
+    inviteRequired: enabled && settings.registrationInviteCode.length > 0,
+  }
+}

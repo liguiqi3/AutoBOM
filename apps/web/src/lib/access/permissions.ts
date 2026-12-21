@@ -21,6 +21,12 @@ export const permissionCatalog = {
   ),
   'roles.read': entry('角色：查看', 'Roles: view', '查看角色、权限点与数据范围', 'View roles, their permissions and data scope'),
   'roles.manage': entry('角色：管理', 'Roles: manage', '新建角色；调整角色的权限点与数据范围', 'Create roles; change the permissions and data scope of a role'),
+  'sso.manage': entry(
+    '企业登录：管理',
+    'Enterprise SSO: manage',
+    '配置企业登录的提供方（OIDC / OAuth 2 / OAuth 1.0a）：端点、字段映射、密钥与启用开关',
+    'Configure enterprise sign-in providers (OIDC / OAuth 2 / OAuth 1.0a): endpoints, claim mapping, secrets and the enabled switch',
+  ),
   'rules.read': entry(
     '规则：查看',
     'Rules: view',
@@ -146,6 +152,7 @@ const GROUP_OF_DOMAIN: Record<string, string> = {
   admin: 'accounts',
   users: 'accounts',
   roles: 'accounts',
+  sso: 'accounts',
   rules: 'rules',
   jobs: 'imports',
   exports: 'imports',

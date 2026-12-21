@@ -280,7 +280,7 @@ export const forceLogoutAllSessions = async (
 export const issueSessionForUser = async (
   payload: Payload,
   user: { id: string; email: string },
-  options: { rememberMe?: boolean; source: 'oidc' | 'password' | 'sms' },
+  options: { rememberMe?: boolean; source: 'oidc' | 'password' | 'sms'; ssoProvider?: string },
 ) => {
   const tokenExpiration = options.rememberMe ? 60 * 60 * 24 * 30 : 60 * 60 * 8
   const now = new Date()
@@ -309,40 +309,81 @@ export const issueSessionForUser = async (
   })
 
   // 「登录」审计与企业单点登录同一个出口。来源照旧：单点登录记 oidc，其余不另记（recordAudit 补成「接口」）——
-  // 短信验证码登录此前是在接口里登记的，换到这里之后审计记录的形状不变
+  // 短信验证码登录此前是在接口里登记的，换到这里之后审计记录的形状不变。
+  // 可配置的那几家提供方在 meta.ssoProvider 里带上 slug（内置的那一家不带，与既有审计形状一致）
   await recordAudit(payload, {
     actor: user.id,
     module: 'security',
     action: options.source === 'oidc' ? 'login_oidc' : 'login',
     targetType: 'users',
     targetId: user.id,
-    meta: { auth: true, ...(options.source === 'oidc' ? { source: 'oidc' } : {}) },
+    meta: {
+      auth: true,
+      ...(options.source === 'oidc' ? { source: 'oidc', ...(options.ssoProvider ? { ssoProvider: options.ssoProvider } : {}) } : {}),
+    },
   })
 
   return { token, sid, expiresAt: expiresAt.toISOString(), maxAge: tokenExpiration }
 }
 
-// 企业单点登录的账号关联与建号。入参 identity 来自回调路由（验签通过之后）：
-// subject 是 users.oidc_subject 的存值（${iss}|${sub}）；emailVerified 只有在提供方确认邮箱已验证
-// （或运维以 OIDC_TRUST_EMAIL 显式确认）时才为 true。
-// 邮箱归属的规矩（2026-12-19 起）：只有确认已验证的邮箱才能用来关联已有账号——有的企业身份提供方允许用户
-// 自己填没验证过的邮箱，不看这个标记就能用别人的邮箱登进别人的账号。没有例外开关；未验证的邮箱要用来
-// 新建账号必须同时打开 OIDC_AUTO_PROVISION 与 OIDC_ALLOW_UNVERIFIED_EMAIL_PROVISION 两个开关。
-// 拒绝时的措辞不透露这个邮箱在系统里有没有账号：「邮箱没有通过验证」这一句对「有账号但没关联」与「没有账号」
-// 两种情况一致，与「尚未注册」那一条同一个口径。
-// 审计：登录在 issueSessionForUser 里记 login_oidc；关联在这里记一条 update；建号由用户集合的
+// 企业单点登录的账号关联与建号——内置的那一家（slug oidc）与后台配置的那几家共用这一条路（2026-12-19 泛化）。
+// 入参 identity 来自回调路由（验签通过之后）：
+//   providerSlug === 'oidc'：subject 是 users.oidc_subject 的存值（${iss}|${sub}），绑定记在用户行上（存量不动）；
+//   其余提供方：subject 是用户信息里映射出的唯一标识，绑定记在 sso-identities 表（(providerSlug, subject) 唯一）。
+// emailVerified 只有在提供方确认邮箱已验证（或运维以 trustEmail 显式确认）时才为 true。
+// 邮箱归属的规矩（2026-12-19 起，两条路同一个口径）：只有确认已验证的邮箱才能用来关联已有账号——
+// 有的企业身份提供方允许用户自己填没验证过的邮箱，不看这个标记就能用别人的邮箱登进别人的账号。
+// 按邮箱关联还要这家提供方开了 linkByEmail（内置的那一家视为永远开；通用的 OAuth 2 / OAuth 1.0a 默认关）。
+// 内置的那一家保留既有的两个开关：autoProvision（OIDC_AUTO_PROVISION）与未验证邮箱建号
+// （OIDC_ALLOW_UNVERIFIED_EMAIL_PROVISION）；其余提供方 autoProvision 一个开关就是显式选择，
+// 未验证邮箱建出来的账号不标「邮箱已验证」（不能用「找回密码」把口令改到别人手里，这条路只走企业登录）。
+// 拒绝时的措辞不透露这个邮箱在系统里有没有账号：相关几句对「有账号但没关联」与「没有账号」一致。
+// 审计：登录在 issueSessionForUser 里记 login_oidc；补绑在这里记一条 update；建号由用户集合的
 // auditAfterChange 钩子记一条 create（本服务不再重复记）
-export const completeOidcLogin = async (payload: Payload, identity: OidcLoginIdentity) => {
-  const config = getOidcConfig()
+export interface SsoLoginIdentity {
+  providerSlug: string
+  subject: string
+  email: string | null
+  emailVerified: boolean
+  name?: string
+}
+
+export interface SsoLoginProviderOptions {
+  /** 这家提供方允不允许按邮箱关联已有账号（内置 oidc 恒为 true；其余看 linkByEmail 配置） */
+  linkByEmail: boolean
+  /** 对不上任何账号时自动建号 */
+  autoProvision: boolean
+  /** 自动建号的默认角色：内置 oidc 按 OIDC_DEFAULT_ROLE 解析出的角色 ID；其余按提供方的 defaultRole 关系，缺省内置 user */
+  defaultRoleId?: string
+  /** 只有内置的那一家有这个环境变量开关；其余提供方不传（false） */
+  allowUnverifiedEmailProvision?: boolean
+}
+
+export const completeSsoLogin = async (
+  payload: Payload,
+  identity: SsoLoginIdentity,
+  options: { provider: SsoLoginProviderOptions },
+) => {
+  const provider = options.provider
   const pool = getDbPool()
+  const isBuiltInOidc = identity.providerSlug === 'oidc'
   const subjectKey = identity.subject
 
-  // 1. 优先按 oidc_subject 精确命中；其次只有已验证的邮箱才允许按邮箱匹配已有账号并补绑
+  // 1. 优先按外部身份精确命中：内置的按 oidc_subject，其余按 sso-identities 的 (providerSlug, subject) 唯一索引
   let matchedId: string | null = null
-  const bySub = await pool.query<{ id: string }>('SELECT id FROM users WHERE oidc_subject = $1 LIMIT 1', [subjectKey])
-  if (bySub.rows[0]) {
-    matchedId = bySub.rows[0].id
-  } else if (identity.email && identity.emailVerified) {
+  if (isBuiltInOidc) {
+    const bySub = await pool.query<{ id: string }>('SELECT id FROM users WHERE oidc_subject = $1 LIMIT 1', [subjectKey])
+    if (bySub.rows[0]) matchedId = bySub.rows[0].id
+  } else {
+    const byIdentity = await pool.query<{ user_id: string }>(
+      'SELECT user_id FROM sso_identities WHERE provider_slug = $1 AND subject = $2 LIMIT 1',
+      [identity.providerSlug, subjectKey],
+    )
+    if (byIdentity.rows[0]) matchedId = byIdentity.rows[0].user_id
+  }
+
+  // 其次只有「这家提供方允许按邮箱关联」且邮箱确认已验证时，才按邮箱匹配已有账号并补绑
+  if (!matchedId && identity.email && identity.emailVerified && provider.linkByEmail) {
     const byEmail = await pool.query<{ id: string }>('SELECT id FROM users WHERE lower(email) = lower($1) LIMIT 1', [
       identity.email,
     ])
@@ -358,36 +399,77 @@ export const completeOidcLogin = async (payload: Payload, identity: OidcLoginIde
         action: 'login_blocked',
         targetType: 'users',
         targetId: String(found.id),
-        afterData: { source: 'oidc', status: found.status },
+        afterData: { source: 'oidc', status: found.status, provider: identity.providerSlug },
         meta: { auth: true },
       })
-      throw new APIError('账号处于禁用、锁定或未激活状态，无法通过 OIDC 登录。', 403)
+      throw new APIError(
+        isBuiltInOidc
+          ? '账号处于禁用、锁定或未激活状态，无法通过 OIDC 登录。'
+          : '账号处于禁用、锁定或未激活状态，无法通过企业登录进入。',
+        403,
+      )
     }
-    // 补绑 oidc_subject（直接更新指定列，不冲掉会话）
-    await pool.query('UPDATE users SET oidc_subject = COALESCE(oidc_subject, $2) WHERE id = $1', [
-      String(found.id),
-      subjectKey,
-    ])
-    // 关联记一条审计（动作沿用「更新」：词典里已有叫法；来源与含义写在 afterData / meta 里）
-    await recordAudit(payload, {
-      module: 'security',
-      action: 'update',
-      targetType: 'users',
-      targetId: String(found.id),
-      afterData: { source: 'oidc', oidcLinked: true },
-      meta: { auth: true, source: 'oidc' },
-    })
+    if (isBuiltInOidc) {
+      // 补绑 oidc_subject（直接更新指定列，不冲掉会话）
+      await pool.query('UPDATE users SET oidc_subject = COALESCE(oidc_subject, $2) WHERE id = $1', [
+        String(found.id),
+        subjectKey,
+      ])
+      // 关联记一条审计（动作沿用「更新」：词典里已有叫法；来源与含义写在 afterData / meta 里）
+      await recordAudit(payload, {
+        module: 'security',
+        action: 'update',
+        targetType: 'users',
+        targetId: String(found.id),
+        afterData: { source: 'oidc', oidcLinked: true },
+        meta: { auth: true, source: 'oidc' },
+      })
+    } else {
+      // 补绑 sso-identities：唯一索引兜底，并发登录补绑同一对时后到的那条不动
+      const linked = await pool.query<{ id: string }>(
+        `INSERT INTO sso_identities (id, user_id, provider_slug, subject, linked_at, linked_by)
+         VALUES (gen_random_uuid(), $1, $2, $3, now(), 'self_login')
+         ON CONFLICT DO NOTHING
+         RETURNING id`,
+        [String(found.id), identity.providerSlug, subjectKey],
+      )
+      if (linked.rows[0]) {
+        await recordAudit(payload, {
+          module: 'security',
+          action: 'update',
+          targetType: 'users',
+          targetId: String(found.id),
+          afterData: { source: 'oidc', ssoIdentityLinked: true, provider: identity.providerSlug },
+          meta: { auth: true, source: 'oidc' },
+        })
+      }
+      // 最近一次经这个外部身份登录的时间；顺带把提供方行的 lastLoginAt 也刷新（后台列表里看得到）
+      await pool.query('UPDATE sso_identities SET last_login_at = now() WHERE provider_slug = $1 AND subject = $2', [
+        identity.providerSlug,
+        subjectKey,
+      ])
+      await pool.query('UPDATE sso_providers SET last_login_at = now() WHERE slug = $1', [identity.providerSlug])
+    }
     userDoc = { id: String(found.id), email: found.email, status: found.status }
-  } else if (identity.email && config.autoProvision && (identity.emailVerified || config.allowUnverifiedEmailProvision)) {
-    // 建号：默认只允许用已验证的邮箱；未验证的邮箱要显式打开 OIDC_ALLOW_UNVERIFIED_EMAIL_PROVISION 才行。
-    // 邮箱没有通过验证却允许建号时，同邮箱已经有账号的不建（建也会撞唯一约束），回与下面同一句——
-    // 不透露这个邮箱有没有账号，也不把没验证的邮箱绑到别人的账号上
-    if (!identity.emailVerified) {
+  } else if (identity.email && provider.autoProvision && (identity.emailVerified || provider.allowUnverifiedEmailProvision === true)) {
+    // 建号：内置的那一家默认只允许用已验证的邮箱（未验证的要显式打开环境变量开关）；
+    // 其余提供方的 autoProvision 本身就是显式选择，未验证的邮箱也可以建——建出来的账号不标「邮箱已验证」。
+    // 建号前先按邮箱预查一遍：同邮箱已有账号的不建、不绑（直接建会撞 users.email 的唯一约束，
+    // 调用方拿到的是 Payload 的 400 校验文案，读不出原因）。两类提供方都查：
+    //   内置那一家未验证的邮箱回「邮箱没有通过验证」——不把没验证的邮箱绑到别人的账号上，也不透露有没有账号；
+    //   其余（未验证的邮箱，或 linkByEmail 关着的通用提供方）一律回「尚未注册」那句——linkByEmail 关着时
+    //   能不能按邮箱关联是配置决定的，不是这个人该看出来的。
+    //   linkByEmail 开着且邮箱已验证的用不着查：上面第二步已经按邮箱关联过，走到这里说明没有同邮箱的账号
+    if (!identity.emailVerified && isBuiltInOidc) {
       const existing = await pool.query<{ id: string }>('SELECT id FROM users WHERE lower(email) = lower($1) LIMIT 1', [identity.email])
       if (existing.rows[0]) throw new APIError('企业账号的邮箱没有通过验证，暂时不能登录，请联系管理员。', 403)
     }
-    const defaultRoleId = await roleIdByCode(payload, config.defaultRoleCode)
-    if (!defaultRoleId) throw new APIError(`OIDC 默认角色「${config.defaultRoleCode}」不存在。`, 500)
+    if (!isBuiltInOidc && (!identity.emailVerified || !provider.linkByEmail)) {
+      const existing = await pool.query<{ id: string }>('SELECT id FROM users WHERE lower(email) = lower($1) LIMIT 1', [identity.email])
+      if (existing.rows[0]) throw new APIError('该企业单点登录账号尚未在 AutoBOM 注册，请联系管理员开通。', 403)
+    }
+    const defaultRoleId = provider.defaultRoleId ?? (await roleIdByCode(payload, 'user'))
+    if (!defaultRoleId) throw new APIError(`企业登录的默认角色不存在。`, 500)
     const created = await payload.create({
       collection: 'users',
       data: {
@@ -399,10 +481,20 @@ export const completeOidcLogin = async (payload: Payload, identity: OidcLoginIde
         // 邮箱只有提供方确认过才算已验证：没验证的账号不能用「找回密码」把口令改到别人手里（这条路只走企业登录）
         _verified: identity.emailVerified,
         authMethods: ['oidc'],
-        oidcSubject: subjectKey,
+        ...(isBuiltInOidc ? { oidcSubject: subjectKey } : {}),
       },
       overrideAccess: true,
     })
+    if (!isBuiltInOidc) {
+      // 新账号的第一条外部身份关联
+      await pool.query(
+        `INSERT INTO sso_identities (id, user_id, provider_slug, subject, linked_at, linked_by)
+         VALUES (gen_random_uuid(), $1, $2, $3, now(), 'self_login')
+         ON CONFLICT DO NOTHING`,
+        [String(created.id), identity.providerSlug, subjectKey],
+      )
+      await pool.query('UPDATE sso_providers SET last_login_at = now() WHERE slug = $1', [identity.providerSlug])
+    }
     userDoc = { id: String(created.id), email: created.email, status: created.status }
   } else if (identity.email && !identity.emailVerified) {
     // 邮箱没验证又关联不上、也不许建号：对「有账号但没关联」与「没有账号」回同一句，不透露邮箱有没有注册过
@@ -414,6 +506,29 @@ export const completeOidcLogin = async (payload: Payload, identity: OidcLoginIde
     throw new APIError('该企业单点登录账号尚未在 AutoBOM 注册，请联系管理员开通。', 403)
   }
 
-  const session = await issueSessionForUser(payload, { id: userDoc.id, email: userDoc.email }, { source: 'oidc' })
+  const session = await issueSessionForUser(payload, { id: userDoc.id, email: userDoc.email }, {
+    source: 'oidc',
+    ssoProvider: isBuiltInOidc ? undefined : identity.providerSlug,
+  })
   return { user: userDoc, ...session }
+}
+
+// 内置的那一家（环境变量配置）：把既有入参整理成泛化形状，行为与 2026-12-19 之前一致。
+// 默认角色在包装层解析（OIDC_DEFAULT_ROLE，缺了回那句带角色编码的错），泛化函数不再回退查 user 角色
+export const completeOidcLogin = async (payload: Payload, identity: OidcLoginIdentity) => {
+  const config = getOidcConfig()
+  const defaultRoleId = await roleIdByCode(payload, config.defaultRoleCode)
+  if (!defaultRoleId) throw new APIError(`OIDC 默认角色「${config.defaultRoleCode}」不存在。`, 500)
+  return completeSsoLogin(
+    payload,
+    { providerSlug: 'oidc', subject: identity.subject, email: identity.email, emailVerified: identity.emailVerified, name: identity.name },
+    {
+      provider: {
+        linkByEmail: true,
+        autoProvision: config.autoProvision,
+        allowUnverifiedEmailProvision: config.allowUnverifiedEmailProvision,
+        defaultRoleId,
+      },
+    },
+  )
 }

@@ -198,6 +198,21 @@ How the identity maps to an account: first an exact match on the subject recorde
 
 On failure the endpoints answer JSON instead of redirecting, and the rejection messages follow the language of the request. The three endpoints go through the unified error exit like every other one: an unexpected error is a `500` with a tracking ID (see [API overview › Status codes](/api/overview#status-codes)). The state is signed with HMAC-SHA256 and kept in a cookie valid for 10 minutes, and is checked again when the code is exchanged.
 
+## Enterprise sign-in (providers configured in the admin panel) {#sso}
+
+Besides the provider configured through environment variables (previous section), administrators can configure more providers in the "Enterprise SSO providers" collection of the admin panel (OIDC discovery, generic OAuth 2, OAuth 1.0a). These endpoints serve the sign-in page and the account security page; they share the auth rate limits (per source IP).
+
+| Endpoint | Sign-in required | Description |
+| --- | --- | --- |
+| `GET /api/auth/sso/providers` | No | Public list for the sign-in page: enabled providers with `slug`, `name`, `nameEn` and `kind` only; the built-in provider comes first when configured. No endpoints or secrets are returned |
+| `GET /api/auth/sso/{slug}/login` | No | Starts sign-in (optional `next` query parameter): `slug=oidc` forwards to the provider configured through environment variables; other providers redirect to their authorization endpoint (OAuth 2 uses PKCE, OAuth 1.0a fetches a request token first). Unknown or disabled providers return `404` |
+| `GET /api/auth/sso/{slug}/callback` | No | Callback: verifies state (signature, provider match, single use; OAuth 1.0a also checks the request token) → exchanges the token → fetches user info → matches an existing external identity, links by configuration or provisions an account, then redirects to `next` or `/dashboard`. Protocol failures return `503` (`oidc_unavailable`) |
+| `GET /api/auth/sso/{slug}/link` | Yes | A signed-in user starts linking this enterprise account; the flow returns to the account security page. `slug=oidc` does not support starting a link here (`400`) |
+| `GET /api/auth/sso/identities` | Yes | The caller's linked external identities (provider name, linked at, last sign-in); other users' identities are not visible |
+| `DELETE /api/auth/sso/identities/{id}` | Yes | Unlinks an identity; refused (`400`) when it is the only remaining way to sign in. Another user's identity and a missing ID return the same `404` |
+
+How accounts are matched: an exact match on `sso_identities` by provider slug and external subject first; when none is found, the email is used to link an existing account only if the provider enables linking by email (or explicitly trusts email) and the email is verified; otherwise an account is provisioned when the provider enables automatic provisioning (its role is the provider's default role, and unverified emails are not marked verified). Refusal messages follow the request language.
+
 ## Active sessions {#sessions}
 
 Every account's sessions are recorded on the server. The account security page and the account edit page in the admin panel use these endpoints to list and revoke them. A revoked token is invalid immediately.
@@ -219,6 +234,16 @@ An account can record a notification language. Notification emails sent to the a
 | `PATCH /api/auth/notification-locale` | login | Changes the notification language of the current account. Input `{ "locale": "en" }`, where the value is one of `zh`, `en`, `ja`, `fr`, `de`, `ko`; an empty string or `null` means "follow the system default". Returns `{ notificationLocale }`, which is `null` when none is set |
 
 Only your own account can be changed. A `locale` outside the six languages returns `422`; without login the endpoint returns `401`. The change is not audited (it affects neither permissions nor data). Somebody with the "Users: manage" permission point can change it for other accounts on the account edit page in the admin panel, where every save is audited as usual.
+
+## Profile, avatar and favorites {#account}
+
+| Endpoint | Sign-in required | Description |
+| --- | --- | --- |
+| `PATCH /api/account/profile` | Yes | Changes the caller's display name, job title and organization (three whitelisted fields; an empty string clears the field; 40 / 80 / 120 character limits, `422` when exceeded). Writes only these three columns rather than the whole row; returns the four fields including `publicId` |
+| `POST /api/account/avatar` | Yes | Uploads an avatar (multipart `file` field): PNG / JPEG / WebP, at most 512 KB of raw bytes (`413` when larger); the type is detected from the file header, the image is center-cropped to a 384×384 WebP master in object storage, and the previous file is removed on replacement |
+| `DELETE /api/account/avatar` | Yes | Deletes the avatar; succeeds when there is none (idempotent) |
+| `GET /api/account/avatar/{userId}` | Yes | Returns the avatar image of the given account (the `size` query parameter accepts 96 / 192 / 384, default 96, derived from the master); the URL carries a `v` version; `404` when there is no avatar |
+| `GET /api/account/favorites` | Yes | The caller's favorites (`page` and `limit` query parameters, defaults 1 and 20, at most 100): each row carries a material snapshot (AB code, name, manufacturer, part number) and the favorited time; only the caller's own favorites |
 
 ## Recover a password {#forgot-password}
 

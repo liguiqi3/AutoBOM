@@ -86,7 +86,7 @@ curl -s -H "X-API-Key: $AUTOBOM_API_KEY" "$BASE/api/v1/boms?limit=5"
 2. **权限点**：例如「有 `rules.publish` 才能发布规则」→ `403`。先判权限，再查记录
 3. **客户范围**：普通用户只能操作自己客户范围内的数据 → `403`，或对于按 ID 读取的记录直接返回 `404`（不暴露记录是否存在）
 
-权限点全集（42 个）在 `src/lib/access/permissions.ts`，判断只有 `src/lib/access/policy.ts` 这一个入口；四个预置角色与完整的权限矩阵见 [角色权限](/user-guide/admin#roles)，做法见[权限、访问控制与审计](/dev/access-control)。开放 API 的作用域与权限点是两回事：密钥的作用域决定它能调哪些接口，绑定账号的权限点与客户范围同时生效，两者取交集。
+权限点全集（43 个）在 `src/lib/access/permissions.ts`，判断只有 `src/lib/access/policy.ts` 这一个入口；四个预置角色与完整的权限矩阵见 [角色权限](/user-guide/admin#roles)，做法见[权限、访问控制与审计](/dev/access-control)。开放 API 的作用域与权限点是两回事：密钥的作用域决定它能调哪些接口，绑定账号的权限点与客户范围同时生效，两者取交集。
 
 ## 请求与返回 {#contract}
 

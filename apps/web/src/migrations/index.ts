@@ -61,6 +61,13 @@ import * as migration_processingFeeLibrary from './20261221_010100_processing_fe
 import * as migration_processingFeePermissionsData from './20261221_010200_processing_fee_permissions_data';
 import * as migration_solderBoards from './20261222_010000_solder_boards';
 import * as migration_solderRolesData from './20261222_010100_solder_roles_data';
+import * as migration_ssoProvidersAndIdentities from './20261225_010000_sso_providers_and_identities';
+import * as migration_ssoPermissionEnum from './20261225_010100_sso_permission_enum';
+import * as migration_ssoPermissionData from './20261225_010200_sso_permission_data';
+import * as migration_userProfile from './20261225_010300_user_profile';
+import * as migration_userProfilePublicIdBackfill from './20261225_010400_user_profile_public_id_backfill';
+import * as migration_materialFavorites from './20261225_010500_material_favorites';
+import * as migration_registrationTerms from './20261225_010600_registration_terms';
 
 // 注意：payload.config.ts 只给适配器传了 migrationDir、没有传 migrations 数组，
 // 所以 `payload migrate` 并不读取本文件，而是按 migrationDir 下文件名的字母序自动发现并执行迁移
@@ -382,5 +389,40 @@ export const migrations = [
     up: migration_apiKeyFilesScope.up,
     down: migration_apiKeyFilesScope.down,
     name: '20261222_010300_api_key_files_scope',
+  },
+  {
+    up: migration_ssoProvidersAndIdentities.up,
+    down: migration_ssoProvidersAndIdentities.down,
+    name: '20261225_010000_sso_providers_and_identities',
+  },
+  {
+    up: migration_ssoPermissionEnum.up,
+    down: migration_ssoPermissionEnum.down,
+    name: '20261225_010100_sso_permission_enum',
+  },
+  {
+    up: migration_ssoPermissionData.up,
+    down: migration_ssoPermissionData.down,
+    name: '20261225_010200_sso_permission_data',
+  },
+  {
+    up: migration_userProfile.up,
+    down: migration_userProfile.down,
+    name: '20261225_010300_user_profile',
+  },
+  {
+    up: migration_userProfilePublicIdBackfill.up,
+    down: migration_userProfilePublicIdBackfill.down,
+    name: '20261225_010400_user_profile_public_id_backfill',
+  },
+  {
+    up: migration_materialFavorites.up,
+    down: migration_materialFavorites.down,
+    name: '20261225_010500_material_favorites',
+  },
+  {
+    up: migration_registrationTerms.up,
+    down: migration_registrationTerms.down,
+    name: '20261225_010600_registration_terms',
   },
 ];

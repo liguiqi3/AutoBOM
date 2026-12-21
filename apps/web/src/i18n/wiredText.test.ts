@@ -11,11 +11,21 @@ import { describe, expect, it } from 'vitest'
 const SOURCE_ROOT = path.resolve(process.cwd(), 'src')
 
 const WIRED_FILES = [
-  // 账号安全
+  // 登录页与企业登录按钮（2026-12-19 起：按钮文案全部走词典）
+  'app/(auth)/login/page.tsx',
+  'app/(auth)/login/LoginForm.tsx',
+  // 账号安全（含企业账号一块）
   'app/(workbench)/account/security/page.tsx',
   'app/(workbench)/account/security/SecurityClient.tsx',
+  'app/(workbench)/account/security/SsoAccountsCard.tsx',
   // 我的 API 用量
   'app/(workbench)/account/api-usage/page.tsx',
+  // 个人资料（资料这一轮）：页面与表单、头像上传与用户 ID 复制
+  'app/(workbench)/account/profile/page.tsx',
+  'app/(workbench)/account/profile/ProfileClient.tsx',
+  // 我的收藏与我的 BOM
+  'app/(workbench)/account/favorites/page.tsx',
+  'app/(workbench)/account/my-boms/page.tsx',
   // 报表与交付台账
   'app/(workbench)/reports/page.tsx',
   'app/(workbench)/reports/ReportActions.tsx',
@@ -93,6 +103,15 @@ const WIRED_FILES = [
   'app/(site)/page.tsx',
   'app/(site)/demo/page.tsx',
   'components/site/SolderMock.tsx',
+  // 注册（资料这一轮）：表单的条款勾选、邀请码与蜜罐、短信验证码路，与条款页
+  'app/(auth)/register/page.tsx',
+  'app/(auth)/register/RegisterForm.tsx',
+  'app/(auth)/terms/page.tsx',
+  // 页头账户菜单与头像胶囊、收藏星标、侧栏导航（资料这一轮接进词典的那几个组件）
+  'components/UserMenu.tsx',
+  'components/UserChip.tsx',
+  'components/FavoriteStar.tsx',
+  'components/SidebarNav.tsx',
 ]
 
 // 清单里的文件中，这几句中文字面量是数据、不是界面文字：导入任务上存的取值（排列方式、匹配模式）、

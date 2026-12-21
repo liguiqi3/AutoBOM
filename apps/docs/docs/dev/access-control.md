@@ -8,7 +8,7 @@ AutoBOM 的权限模型是「权限点 + 角色 + 数据范围」三层，审计
 
 ## 权限点 {#permissions}
 
-权限点全集（42 个）定义在一个文件里：`src/lib/access/permissions.ts` 的 `permissionCatalog`，按「域.动作」命名，类型即文档。账号能做什么只看它有没有对应的权限点，不再看「它是什么角色」。
+权限点全集（43 个）定义在一个文件里：`src/lib/access/permissions.ts` 的 `permissionCatalog`，按「域.动作」命名，类型即文档。账号能做什么只看它有没有对应的权限点，不再看「它是什么角色」。
 
 | 域 | 权限点 |
 | --- | --- |
@@ -23,6 +23,7 @@ AutoBOM 的权限模型是「权限点 + 角色 + 数据范围」三层，审计
 | 主数据 | `customers.read`、`customers.write`、`materials.read`、`materials.write` |
 | 成本与报价 | `prices.read`、`prices.manage`（价格表、价格条目、汇率与报价条款）、`quotes.read`（报价单、明细、成本与毛利，导出与下载）、`quotes.create`（生成、重新计价、批量报价）、`quotes.issue`（发布，以及接受 / 拒绝 / 作废）、`fees.read`（加工费规则库的版本、基线、检查项与代码映射）、`fees.manage`（复制草稿、整份替换、统一上调、发布、登记代码与设置映射） |
 | 文件、审计与数据 | `files.read`、`audit.read`、`data.maintain`（修改或删除 BOM、匹配记录、导入配置、文件库、暂存记录；设置或取消 BOM 行上的子 BOM 引用） |
+| 企业登录 | `sso.manage`（在后台配置企业登录的提供方：端点、字段映射、密钥与启用开关；内置角色里只有系统管理员有） |
 
 ### 新增一个权限点 {#add-permission}
 

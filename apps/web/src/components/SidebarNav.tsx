@@ -80,6 +80,15 @@ const navGroups: Array<{ labelKey: string; items: NavItem[] }> = [
       ['nav.adminPanel', ADMIN_ROUTES.panel, ['admin.access'], 'console'],
     ],
   },
+  {
+    // 账号（资料这一轮）：三个页面都只放本人的数据；页头的账户菜单里有同样的三条
+    labelKey: 'nav.group.account',
+    items: [
+      ['nav.profile', '/account/profile', 'any', 'users'],
+      ['nav.myFavorites', '/account/favorites', 'any', 'check'],
+      ['nav.myBoms', '/account/my-boms', 'any', 'file'],
+    ],
+  },
 ]
 
 const canSee = (access: NavAccess, user?: NavUser) => access === 'any' || access.every((permission) => can(user, permission))
@@ -176,6 +185,10 @@ const rootTitles: Record<string, string> = {
   // 账号安全中心从页头账号胶囊进来；我的 API 用量从账号安全页与额度提醒的通知进来
   '/account/security': 'nav.accountSecurity',
   '/account/api-usage': 'nav.apiUsage',
+  // 账号组的三个页面（资料这一轮）：个人资料、我的收藏、我的 BOM
+  '/account/profile': 'nav.profile',
+  '/account/favorites': 'nav.myFavorites',
+  '/account/my-boms': 'nav.myBoms',
 }
 
 export const Breadcrumb = ({ siteName = 'AutoBOM' }: { siteName?: string }) => {

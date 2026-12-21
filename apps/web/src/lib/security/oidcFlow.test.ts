@@ -681,4 +681,47 @@ describe('企业单点登录协议层（假身份提供方全链路）', () => {
     const runtime = await resolveOidcRuntime(cfg, { allowLoopbackHttp: true, fetchImpl: injected })
     expect(runtime.jwksUri).toBe(`${baseUrl}/jwks.json`)
   })
+
+  it('内置的那一家经新路由发起与回调：/api/auth/sso/oidc/* 原样转到 /api/auth/oidc/*', async () => {
+    // 路由处理函数读的是 process.env（getOidcConfig 的默认入参）：这里把内置那一家指到假提供方，收尾还原
+    const previous = {
+      OIDC_ISSUER_URL: process.env.OIDC_ISSUER_URL,
+      OIDC_CLIENT_ID: process.env.OIDC_CLIENT_ID,
+      OIDC_CLIENT_SECRET: process.env.OIDC_CLIENT_SECRET,
+      PAYLOAD_SERVER_URL: process.env.PAYLOAD_SERVER_URL,
+    }
+    process.env.OIDC_ISSUER_URL = baseUrl
+    process.env.OIDC_CLIENT_ID = CLIENT_ID
+    process.env.OIDC_CLIENT_SECRET = CLIENT_SECRET
+    process.env.PAYLOAD_SERVER_URL = 'https://bom.example.com'
+    try {
+      // 发起：307 到 /api/auth/oidc/login，next 原样带过去；这条路上不需要数据库（限流在进程内）
+      const { GET: ssoLogin } = await import('@/app/api/auth/sso/[slug]/login/route')
+      const loginRes = await ssoLogin(new Request('https://bom.example.com/api/auth/sso/oidc/login?next=%2Fmaterials'), {
+        params: Promise.resolve({ slug: 'oidc' }),
+      } as never)
+      expect(loginRes.status).toBe(307)
+      expect(loginRes.headers.get('location')).toBe('https://bom.example.com/api/auth/oidc/login?next=%2Fmaterials')
+      // 没配置环境变量时回 404（可读原因，经 jsonError 渲染）
+      delete process.env.OIDC_ISSUER_URL
+      delete process.env.OIDC_CLIENT_ID
+      delete process.env.OIDC_CLIENT_SECRET
+      const notConfigured = await ssoLogin(new Request('https://bom.example.com/api/auth/sso/oidc/login'), {
+        params: Promise.resolve({ slug: 'oidc' }),
+      } as never)
+      expect(notConfigured.status).toBe(404)
+      // 回调：code / state 原样带到 /api/auth/oidc/callback
+      const { GET: ssoCallback } = await import('@/app/api/auth/sso/[slug]/callback/route')
+      const callbackRes = await ssoCallback(new Request('https://bom.example.com/api/auth/sso/oidc/callback?code=code-1&state=st-1'), {
+        params: Promise.resolve({ slug: 'oidc' }),
+      } as never)
+      expect(callbackRes.status).toBe(307)
+      expect(callbackRes.headers.get('location')).toBe('https://bom.example.com/api/auth/oidc/callback?code=code-1&state=st-1')
+    } finally {
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[key]
+        else process.env[key] = value
+      }
+    }
+  })
 })

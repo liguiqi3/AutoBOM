@@ -25,7 +25,7 @@ export const THEME_STORAGE_KEY = 'autobom-theme'
 // 切换时派发的自定义事件名（历史名字，组件与测试都认它）
 export const THEME_CHANGE_EVENT = 'autobom-theme-change'
 
-// 菜单里的顺序照 v2ex：浅色 / 自动（跟随系统）/ 深色
+// 菜单里的顺序照 v2ex：浅色 / 自动 / 深色
 export const THEME_PREFERENCE_OPTIONS: readonly ThemePreference[] = ['light', 'auto', 'dark']
 
 // 认不出的值按 auto：没有存储值（getItem 返回 null）也落在这里

@@ -3,9 +3,17 @@
 import Link from 'next/link'
 import { useState } from 'react'
 
-import { useT } from '@/i18n/I18nProvider'
+import { useLocale, useT } from '@/i18n/I18nProvider'
 
 type LoginMode = 'password' | 'code'
+
+// 后台配置的企业登录提供方在登录页上的形状：只有 slug、两种语言的名称与类型（服务端给的可序列化数据）
+export interface SsoProviderButton {
+  slug: string
+  name: string
+  nameEn: string
+  kind: 'oidc' | 'oauth2' | 'oauth1'
+}
 
 // P0-04：密码登录 + 手机验证码登录双模式（验证码链路本机走 devCode 降级）
 // next：登录后要回去的站内地址（没登录就访问后台页面时带过来的），登录页已经校验过；没有就回工作台首页。
@@ -13,12 +21,14 @@ type LoginMode = 'password' | 'code'
 // smsLoginEnabled：短信通道不能用时不给验证码登录的页签（登录页传入）
 // initialIdentifier：地址上带的 ?email=，只预填账号这一栏（在线演示页带过来，少敲一次）；不预填密码、不自动提交
 // oidcProviderName：部署方在环境变量里配置的单点登录提供方名称；没配置时按当前语言显示通用的叫法
+// ssoProviders：后台配置的其余企业登录提供方（登录页服务端取好清单传进来）；内置的那一家走上面两个属性
 export const LoginForm = ({
   next,
   selfRegistrationEnabled = true,
   smsLoginEnabled = true,
   oidcEnabled = false,
   oidcProviderName,
+  ssoProviders = [],
   initialIdentifier = '',
 }: {
   next?: string
@@ -26,9 +36,11 @@ export const LoginForm = ({
   smsLoginEnabled?: boolean
   oidcEnabled?: boolean
   oidcProviderName?: string
+  ssoProviders?: SsoProviderButton[]
   initialIdentifier?: string
 }) => {
   const t = useT()
+  const locale = useLocale()
   const [mode, setMode] = useState<LoginMode>('password')
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -234,15 +246,35 @@ export const LoginForm = ({
       <button className="primary" disabled={loading} type="submit">
         {loading ? t('login.signingIn') : t('login.submit')}
       </button>
-      {oidcEnabled && (
-        <a
-          className="button"
-          data-testid="login-oidc-btn"
-          href={next ? `/api/auth/oidc/login?next=${encodeURIComponent(next)}` : '/api/auth/oidc/login'}
-          style={{ textAlign: 'center' }}
-        >
-          {oidcProviderName || t('login.ssoDefault')}
-        </a>
+      {/* 企业登录按钮：内置的那一家（环境变量配置、ready 才传进来）在前，后台配置的按登录顺序跟在后面。
+          名称按界面语言取（中文用 name，其余语言用 nameEn，都空回通用叫法）；分隔线只在有按钮时出现 */}
+      {(oidcEnabled || ssoProviders.length > 0) && (
+        <>
+          <div className="muted" data-testid="login-sso-or" style={{ textAlign: 'center' }}>
+            {t('login.ssoOr')}
+          </div>
+          {oidcEnabled && (
+            <a
+              className="button"
+              data-testid="login-oidc-btn"
+              href={next ? `/api/auth/oidc/login?next=${encodeURIComponent(next)}` : '/api/auth/oidc/login'}
+              style={{ textAlign: 'center' }}
+            >
+              {oidcProviderName || t('login.ssoDefault')}
+            </a>
+          )}
+          {ssoProviders.map((provider) => (
+            <a
+              className="button"
+              data-testid={`login-sso-btn-${provider.slug}`}
+              href={next ? `/api/auth/sso/${provider.slug}/login?next=${encodeURIComponent(next)}` : `/api/auth/sso/${provider.slug}/login`}
+              key={provider.slug}
+              style={{ textAlign: 'center' }}
+            >
+              {t('login.ssoButton').replace('{name}', locale === 'zh' ? provider.name || provider.nameEn : provider.nameEn || provider.name)}
+            </a>
+          ))}
+        </>
       )}
       {message && <p className="muted">{message}</p>}
       {error && <p role="alert" style={{ color: '#b91c1c' }}>{error}</p>}

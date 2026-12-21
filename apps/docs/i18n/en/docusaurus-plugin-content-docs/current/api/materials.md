@@ -134,6 +134,10 @@ The state machine has three states: `pending` → `approved` or `rejected`, no w
 
 Returns `{ primaryId, duplicateId, copiedAliases, copiedParameters }` and writes the audit `merge_materials`. The same ID twice (`422`), a duplicate that is already inactive (`422`) or a missing material (`404`) are refused.
 
+## Favorite {#favorite}
+
+`POST /api/materials/{id}/favorite`, sign-in required. The optional body is `{ "favorite": true }` or `{ "favorite": false }`; when omitted the state is toggled. Returns `{ favorited }`. Idempotent: favoriting again keeps the first favorited time, and unfavoriting an unfavorited material also succeeds; `422` when the material is missing or inactive. The favorites list is under [Auth APIs › Profile, avatar and favorites](/api/auth#account).
+
 ## Material usage records and reuse statistics {#usage}
 
 Where the material reuse rate is shown and how it is computed is described under [Material Search](/user-guide/materials#reuse) and [Material data governance](/user-guide/material-governance#reuse); the two endpoints below are for scripts and need "Materials: view". Usage data is narrowed by the caller's data scope: accounts with the global scope see everything, accounts restricted to a customer scope only see the usage under their own customers — the same rule that decides what the material usage collections show in the admin panel. The data is derived by the worker every minute from the current review decisions, so a freshly confirmed row can take up to a minute to show up (an administrator can also trigger a round manually, see [Triggering a material usage sync](/api/admin#usage-sync)).

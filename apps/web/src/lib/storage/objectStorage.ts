@@ -5,7 +5,7 @@ import path from 'path'
 
 import { DeleteObjectCommand, DeleteObjectsCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
 
-export type StoredObjectType = 'bom' | 'materials' | 'truth' | 'rules' | 'export' | 'prices'
+export type StoredObjectType = 'bom' | 'materials' | 'truth' | 'rules' | 'export' | 'prices' | 'avatar'
 
 export type PutObjectInput = {
   type: StoredObjectType

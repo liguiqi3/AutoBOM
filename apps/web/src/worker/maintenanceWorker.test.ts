@@ -60,6 +60,7 @@ const settings = (overrides: Partial<SystemSettingsValues> = {}): SystemSettings
   ruleSimulationGateEnabled: false,
   ruleSimulationMaxRateDrop: 0,
   ruleSimulationSampleBomIds: [],
+  registrationInviteCode: '',
   ...overrides,
 })
 
