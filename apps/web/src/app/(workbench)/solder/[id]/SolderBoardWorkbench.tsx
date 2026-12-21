@@ -21,6 +21,57 @@ import { EMPTY_SOLDER_FILTER, filterSolderRows, rowFullyDone, type SolderBoardDe
 //   按行的键记，筛选后行序变了也落得回去）。
 //   进度勾完立即保存（PUT 全量），失败回滚并提示。
 //   主题：iframe 地址带 ?theme=dark|light；页头的主题切换事件来了就换地址重新加载。
+//   左右分隔（第 203 节）：左表与查看器之间是一条可拖动的竖向分隔栏（双击恢复默认、方向键微调，宽度按比例记在本机，
+//   跨标签页与存储事件同步）；页头的「全屏查看」让整页进入浏览器的全屏（Esc 或再点退出），左表与查看器铺满窗口。
+//   存储与全屏状态都经 useSyncExternalStore 读取（服务端快照是默认值，不在 effect 里 setState，水合不闪）。
+const SPLIT_STORAGE_KEY = 'autobom-solder-split'
+const SPLIT_CHANGE_EVENT = 'autobom-solder-split-change'
+const DEFAULT_SPLIT = 46
+const MIN_SPLIT = 25
+const MAX_SPLIT = 75
+
+const clampSplit = (value: number): number => Math.min(MAX_SPLIT, Math.max(MIN_SPLIT, value))
+
+const readStoredSplit = (): number | null => {
+  try {
+    const stored = Number.parseFloat(window.localStorage.getItem(SPLIT_STORAGE_KEY) ?? '')
+    return Number.isFinite(stored) ? clampSplit(stored) : null
+  } catch {
+    return null
+  }
+}
+
+const subscribeSplit = (listener: () => void): (() => void) => {
+  window.addEventListener(SPLIT_CHANGE_EVENT, listener)
+  window.addEventListener('storage', listener)
+  return () => {
+    window.removeEventListener(SPLIT_CHANGE_EVENT, listener)
+    window.removeEventListener('storage', listener)
+  }
+}
+
+const readSplitSnapshot = (): number => readStoredSplit() ?? DEFAULT_SPLIT
+const serverSplitSnapshot = (): number => DEFAULT_SPLIT
+
+const writeStoredSplit = (value: number) => {
+  const next = clampSplit(value)
+  try {
+    window.localStorage.setItem(SPLIT_STORAGE_KEY, String(Math.round(next * 10) / 10))
+  } catch {
+    // 存储不可用：本页照样生效（下面的事件仍会让组件重读）
+  }
+  window.dispatchEvent(new Event(SPLIT_CHANGE_EVENT))
+}
+
+const subscribeFullscreen = (listener: () => void): (() => void) => {
+  document.addEventListener('fullscreenchange', listener)
+  return () => document.removeEventListener('fullscreenchange', listener)
+}
+const readFullscreenSnapshot = (): boolean => document.fullscreenElement?.classList.contains('solder-page') ?? false
+const emptySubscribe = (): (() => void) => () => undefined
+const readCanFullscreenSnapshot = (): boolean => typeof document.documentElement.requestFullscreen === 'function'
+const falseSnapshot = (): boolean => false
+
 export const SolderBoardWorkbench = ({ board, canDelete }: { board: SolderBoardDetail; canDelete: boolean }) => {
   const router = useRouter()
   const t = useT()
@@ -31,6 +82,69 @@ export const SolderBoardWorkbench = ({ board, canDelete }: { board: SolderBoardD
   const [saving, setSaving] = useState(false)
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const tableRef = useRef<HTMLTableElement>(null)
+  // 左右分栏：左栏占工作台宽度的百分比（默认 46%），拖动分隔栏或方向键改，记在本机
+  const pageRef = useRef<HTMLDivElement>(null)
+  const workbenchRef = useRef<HTMLDivElement>(null)
+  const dragPointerRef = useRef<number | null>(null)
+  const [dragging, setDragging] = useState(false)
+  const split = useSyncExternalStore(subscribeSplit, readSplitSnapshot, serverSplitSnapshot)
+  const isFullscreen = useSyncExternalStore(subscribeFullscreen, readFullscreenSnapshot, falseSnapshot)
+  const canFullscreen = useSyncExternalStore(emptySubscribe, readCanFullscreenSnapshot, falseSnapshot)
+
+  const ratioFromPointer = (clientX: number): number => {
+    const box = workbenchRef.current?.getBoundingClientRect()
+    if (!box || box.width <= 0) return split
+    return clampSplit(((clientX - box.left) / box.width) * 100)
+  }
+
+  const startDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return
+    event.preventDefault()
+    dragPointerRef.current = event.pointerId
+    setDragging(true)
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+    writeStoredSplit(ratioFromPointer(event.clientX))
+  }
+
+  const moveDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (dragPointerRef.current !== event.pointerId) return
+    writeStoredSplit(ratioFromPointer(event.clientX))
+  }
+
+  const endDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (dragPointerRef.current !== event.pointerId) return
+    dragPointerRef.current = null
+    setDragging(false)
+    try {
+      event.currentTarget.releasePointerCapture?.(event.pointerId)
+    } catch {
+      // 指针已经不在捕获里：不用管
+    }
+  }
+
+  const onSplitterKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = event.shiftKey ? 5 : 2
+    let next: number | null = null
+    if (event.key === 'ArrowLeft') next = split - step
+    else if (event.key === 'ArrowRight') next = split + step
+    else if (event.key === 'Home') next = MIN_SPLIT
+    else if (event.key === 'End') next = MAX_SPLIT
+    else if (event.key === 'Enter') next = DEFAULT_SPLIT
+    if (next === null) return
+    event.preventDefault()
+    writeStoredSplit(next)
+  }
+
+  const resetSplit = () => writeStoredSplit(DEFAULT_SPLIT)
+
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else await pageRef.current?.requestFullscreen()
+    } catch {
+      setSaveError(t('solder.board.fullscreenFailed'))
+    }
+  }
 
   // 主题跟随页头（ThemeToggle 会发 autobom-theme-change；别的标签页改了会发 storage）：换地址重新加载 iframe。
   // 订阅与取值跟 ThemeToggle 是同一套（useSyncExternalStore，不在 effect 里 setState）
@@ -157,7 +271,7 @@ export const SolderBoardWorkbench = ({ board, canDelete }: { board: SolderBoardD
   const filtered = visibleRows.length !== rows.length
 
   return (
-    <>
+    <div className="solder-page" ref={pageRef}>
       <PageTitle
         title={board.title}
         description={t('solder.board.stats').replace('{components}', String(board.stats.components)).replace('{top}', String(board.stats.top)).replace('{bottom}', String(board.stats.bottom))}
@@ -169,6 +283,11 @@ export const SolderBoardWorkbench = ({ board, canDelete }: { board: SolderBoardD
             {canDelete && (
               <button className="button sm danger" data-testid="solder-board-delete" onClick={remove} type="button">
                 {t('common.delete')}
+              </button>
+            )}
+            {canFullscreen && (
+              <button className="button sm" data-testid="solder-fullscreen" onClick={() => void toggleFullscreen()} type="button">
+                {isFullscreen ? t('solder.board.exitFullscreen') : t('solder.board.fullscreen')}
               </button>
             )}
           </span>
@@ -186,7 +305,12 @@ export const SolderBoardWorkbench = ({ board, canDelete }: { board: SolderBoardD
           </ul>
         </details>
       )}
-      <div className="solder-workbench" data-testid="solder-workbench">
+      <div
+        className="solder-workbench"
+        data-testid="solder-workbench"
+        ref={workbenchRef}
+        style={{ '--solder-split': split } as React.CSSProperties}
+      >
         <div className="solder-workbench-table">
           <div className="solder-toolbar">
             <input
@@ -276,12 +400,31 @@ export const SolderBoardWorkbench = ({ board, canDelete }: { board: SolderBoardD
           )}
           <p className="muted solder-keys">{t('solder.board.keys')}</p>
         </div>
+        <div
+          aria-label={t('solder.board.splitter')}
+          aria-orientation="vertical"
+          aria-valuemax={MAX_SPLIT}
+          aria-valuemin={MIN_SPLIT}
+          aria-valuenow={Math.round(split)}
+          className="solder-splitter"
+          data-dragging={dragging ? 'true' : undefined}
+          data-testid="solder-splitter"
+          onDoubleClick={resetSplit}
+          onKeyDown={onSplitterKeyDown}
+          onPointerCancel={endDrag}
+          onPointerDown={startDrag}
+          onPointerMove={moveDrag}
+          onPointerUp={endDrag}
+          role="separator"
+          tabIndex={0}
+          title={t('solder.board.splitterHint')}
+        />
         <div className="solder-workbench-viewer">
           <h2>{t('solder.board.viewerTitle')}</h2>
           <iframe data-testid="solder-viewer" ref={iframeRef} src={`/solder/${board.id}/viewer?theme=${theme}`} title={board.title} />
         </div>
       </div>
       {filtered && <p className="muted">{t('solder.board.filteredNote')}</p>}
-    </>
+    </div>
   )
 }

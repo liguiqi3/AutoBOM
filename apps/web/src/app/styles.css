@@ -5082,21 +5082,104 @@ select:not([multiple]):not([size]) {
   white-space: nowrap;
 }
 
-/* 板子工作台：左表 + 右侧查看器。表格与查看器各自内部滚动，页面不出横向滚动 */
+/* 板子工作台：左表 + 可拖动的竖向分隔栏 + 右侧查看器（第 203 节）。左栏的宽度按比例由 --solder-split 给出（默认 46%，
+   拖动对角线把手或方向键改，记在本机）；表格与查看器各自内部滚动，页面不出横向滚动 */
 .solder-workbench {
   align-items: stretch;
-  display: flex;
-  gap: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, calc(var(--solder-split, 46) * 1%)) 16px minmax(0, 1fr);
 }
 
 .solder-workbench-table {
-  flex: 1 1 46%;
   min-width: 0;
+}
+
+.solder-splitter {
+  align-items: center;
+  cursor: col-resize;
+  display: flex;
+  justify-content: center;
+  outline: none;
+  position: relative;
+  touch-action: none;
+}
+
+.solder-splitter::before {
+  background: var(--line);
+  border-radius: 2px;
+  content: '';
+  height: 100%;
+  transition: background-color 0.15s ease;
+  width: 2px;
+}
+
+/* 中段一枚小握把：让人看得出这一条可以拖 */
+.solder-splitter::after {
+  background: var(--line-strong);
+  border-radius: 2px;
+  content: '';
+  height: 34px;
+  left: 50%;
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  transition: background-color 0.15s ease;
+  width: 4px;
+}
+
+.solder-splitter:hover::before,
+.solder-splitter:focus-visible::before,
+.solder-splitter[data-dragging='true']::before {
+  background: var(--brand);
+  width: 3px;
+}
+
+.solder-splitter:hover::after,
+.solder-splitter:focus-visible::after,
+.solder-splitter[data-dragging='true']::after {
+  background: var(--brand);
+}
+
+.solder-splitter:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--brand) 45%, transparent);
+  outline-offset: -4px;
+  border-radius: var(--radius-sm, 6px);
+}
+
+/* 全屏查看：整页进入浏览器的全屏，左表与查看器铺满窗口（页头的按钮仍在，再点或按 Esc 退出） */
+.solder-page:fullscreen {
+  background: var(--bg);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: auto;
+  padding: 16px 20px 18px;
+}
+
+.solder-page:fullscreen .solder-workbench {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.solder-page:fullscreen .solder-workbench-table {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.solder-page:fullscreen .solder-workbench-table .table-wrap {
+  flex: 1 1 auto;
+  max-height: none;
+  min-height: 0;
+}
+
+.solder-page:fullscreen .solder-workbench-viewer iframe {
+  min-height: 0;
 }
 
 .solder-workbench-viewer {
   display: flex;
-  flex: 1 1 54%;
   flex-direction: column;
   min-width: 0;
 }
@@ -5148,10 +5231,14 @@ select:not([multiple]):not([size]) {
   background: var(--brand-soft);
 }
 
-/* 窄屏（≤1200px）：上下堆叠，表格与查看器各自滚动，不出横向滚动 */
+/* 窄屏（≤1200px）：上下堆叠，分隔栏收起，表格与查看器各自滚动，不出横向滚动 */
 @media (max-width: 1200px) {
   .solder-workbench {
-    flex-direction: column;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .solder-splitter {
+    display: none;
   }
 
   .solder-workbench-table .table-wrap {

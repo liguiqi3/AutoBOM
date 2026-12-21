@@ -183,6 +183,77 @@ test.describe('BOM焊接（清单第 194 节）', () => {
     await page.setViewportSize({ width: 1440, height: 900 })
   })
 
+  // 第 203 节：左表与查看器之间的竖向分隔栏可拖动、可键盘调整、双击恢复默认，宽度按比例记在本机；
+  // 页头的「全屏查看」让整页进入浏览器的全屏，按钮变成「退出全屏」，再点回到普通页面
+  test('左右分隔栏可拖动、可键盘调整、刷新后保持；全屏查看可以进出', async () => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(boardPath)
+    const splitter = page.getByTestId('solder-splitter')
+    await expect(splitter).toBeVisible()
+    await expect(splitter).toHaveAttribute('role', 'separator')
+    await expect(splitter).toHaveAttribute('aria-valuenow', '46')
+    const ratio = () =>
+      page.getByTestId('solder-workbench').evaluate((node) => {
+        const table = node.querySelector('.solder-workbench-table')?.getBoundingClientRect()
+        const box = node.getBoundingClientRect()
+        return table && box.width ? Math.round((table.width / box.width) * 1000) / 10 : 0
+      })
+    expect(await ratio(), '默认左栏约占 46%').toBeGreaterThan(44)
+    expect(await ratio(), '默认左栏约占 46%').toBeLessThan(48)
+
+    // 键盘：方向键微调（Shift 步长 5），Home / End 到头尾，回车恢复默认
+    await splitter.focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(splitter).toHaveAttribute('aria-valuenow', '48')
+    await page.keyboard.press('Shift+ArrowRight')
+    await expect(splitter).toHaveAttribute('aria-valuenow', '53')
+    await page.keyboard.press('Enter')
+    await expect(splitter).toHaveAttribute('aria-valuenow', '46')
+    await page.keyboard.press('End')
+    await expect(splitter).toHaveAttribute('aria-valuenow', '75')
+    await page.keyboard.press('ArrowRight')
+    await expect(splitter).toHaveAttribute('aria-valuenow', '75')
+    await page.keyboard.press('Home')
+    await expect(splitter).toHaveAttribute('aria-valuenow', '25')
+    await page.keyboard.press('Enter')
+    await expect(splitter).toHaveAttribute('aria-valuenow', '46')
+
+    // 拖动：按住分隔栏往右拖，左栏变宽、比例记在本机，刷新之后还在
+    const box = await splitter.boundingBox()
+    const workbenchBox = await page.getByTestId('solder-workbench').boundingBox()
+    if (!box || !workbenchBox) throw new Error('找不到分隔栏或工作台')
+    const startX = box.x + box.width / 2
+    const startY = box.y + box.height / 2
+    await page.mouse.move(startX, startY)
+    await page.mouse.down()
+    await page.mouse.move(startX + workbenchBox.width * 0.15, startY, { steps: 5 })
+    await page.mouse.up()
+    const afterDrag = Number(await splitter.getAttribute('aria-valuenow'))
+    expect(afterDrag).toBeGreaterThan(55)
+    const storedAfterDrag = await page.evaluate(() => window.localStorage.getItem('autobom-solder-split'))
+    expect(Number(storedAfterDrag), '拖动之后的宽度按比例记在本机').toBeGreaterThan(55)
+    await page.reload()
+    await expect(page.getByTestId('solder-splitter')).toHaveAttribute('aria-valuenow', String(Math.round(Number(storedAfterDrag))))
+
+    // 双击恢复默认
+    await page.getByTestId('solder-splitter').dblclick()
+    await expect(page.getByTestId('solder-splitter')).toHaveAttribute('aria-valuenow', '46')
+    expect(await page.evaluate(() => window.localStorage.getItem('autobom-solder-split'))).toBe('46')
+
+    // 全屏查看：整页进入浏览器的全屏，按钮变成「退出全屏」；再点回到普通页面
+    const fullscreenButton = page.getByTestId('solder-fullscreen')
+    await expect(fullscreenButton).toHaveText('全屏查看')
+    await fullscreenButton.click()
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(true)
+    await expect(fullscreenButton).toHaveText('退出全屏')
+    await expect(page.getByTestId('solder-workbench')).toBeVisible()
+    await expect(page.getByTestId('solder-splitter')).toBeVisible()
+    await fullscreenButton.click()
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(false)
+    await expect(fullscreenButton).toHaveText('全屏查看')
+    await page.setViewportSize({ width: 1440, height: 900 })
+  })
+
   test('点一行 → 查看器收到高亮；点板上的元件 → 左表选中对应行', async () => {
     await page.goto(boardPath)
     // 左表按每组的首个位号自然序排：C1 一行在前（下标 2），R1+R2 一组在后。点 R1+R2 那一行——
