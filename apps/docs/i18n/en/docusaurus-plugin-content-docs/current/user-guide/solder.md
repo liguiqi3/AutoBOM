@@ -29,7 +29,7 @@ Coordinates of both kinds are converted to millimetres; the direction of the Y a
 
 ## Exporting from Altium Designer {#altium}
 
-Both the pick-and-place file and the BOM can be exported straight from Altium Designer. The menu paths and dialog names below were checked against Altium's official documentation ("Preparing Assembly Data" and "Preparing a BOM in the Report Manager"):
+The pick-and-place file, the BOM and the board outline can all be exported straight from Altium Designer. The menu paths and dialog names below were checked against Altium's official documentation ("Preparing Assembly Data", "Preparing a BOM in the Report Manager" and "AutoCAD-DXF Import-Export Support"):
 
 1. **Pick and place**: open the PCB and run `File » Assembly Outputs » Generates pick and place files` (or add an Assembly Output in an OutputJob). In the **Pick and Place Setup** dialog:
    - set **Units** to Metric;
@@ -38,8 +38,9 @@ Both the pick-and-place file and the BOM can be exported straight from Altium De
    - the generated report carries the position, rotation and board side of every component, and the layer column is kept as is.
 2. **Do not tick Y-Flip Bottom Side Components** (the Output Settings option that negates the Y values of bottom-side components): the platform reads top and bottom in one coordinate direction, and with the option on, bottom-side components come out mirrored vertically in the board view.
 3. **BOM**: run `Reports » Bill of Materials` to open the Report Manager, make sure the Designator column is not folded away into grouping, then pick `MS-Excel (*.xls, *.xlsx, *.xlsm)` or `CSV (Comma Delimited)` in the File Format drop-down of **Export Options** and export. Several references in one cell (`R1, R2, R3`) and range notation both parse.
+4. **Board outline DXF**: in the PCB editor run `File » Export » DXF/DWG` (or add an export output under "AutoCAD dwg/dxf PCB" in an OutputJob). In the **Export to AutoCAD** dialog pick DXF as the Format, set Units to Metric, and tick the layer that carries the board outline in the layer list below (usually a mechanical layer or the Keep-Out layer). The platform reads the LINE / ARC / CIRCLE / LWPOLYLINE / POLYLINE primitives of an ASCII text DXF; units follow `$INSUNITS` in the file (millimetres or inches; without a declaration or with an unrecognised value, millimetres are assumed and a note says so).
 
-The two official pages behind these steps: [Preparing Assembly Data](https://www.altium.com/documentation/altium-designer/preparing-for-manufacture/output-jobs/assembly-data) and [Preparing a BOM in the Report Manager](https://www.altium.com/documentation/altium-designer/preparing-for-manufacture/output-jobs/bom-report-manager).
+The official pages behind these steps: [Preparing Assembly Data](https://www.altium.com/documentation/altium-designer/preparing-for-manufacture/output-jobs/assembly-data), [Preparing a BOM in the Report Manager](https://www.altium.com/documentation/altium-designer/preparing-for-manufacture/output-jobs/bom-report-manager) and [AutoCAD-DXF Import-Export Support](https://www.altium.com/documentation/altium-designer/design-tools-interfacing/autocad-dxf-import-export).
 
 ## Uploading, and the board list {#upload}
 

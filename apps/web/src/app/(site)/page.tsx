@@ -5,6 +5,7 @@ import { FeatureIcon } from '@/components/FeatureIcon'
 import { DiffMock } from '@/components/site/DiffMock'
 import { ProductMock } from '@/components/site/ProductMock'
 import { SectionHead } from '@/components/site/SectionHead'
+import { SolderMock } from '@/components/site/SolderMock'
 import { SiteCTA } from '@/components/site/SiteCTA'
 import { SiteShell } from '@/components/site/SiteShell'
 import { SolutionCard } from '@/components/site/SolutionCard'
@@ -30,11 +31,17 @@ const homeFeatures = homeOrder.map((slug) => findFeature(slug)).filter((feature)
 // 「多路候选匹配」与「人工确认」两张占半行；「BOM焊接」与「多语言」两张是通栏
 const largeSlugs = new Set(['matching', 'review'])
 const wideSlugs = new Set(['solder', 'i18n'])
-// 「BOM 对比」专节的三条要点与「开放 API」专节的四条要点：图标与词典键（site.cmp.<键>.t / .d、site.api.<键>.t / .d）
+// 「BOM 对比」专节的三条要点、「BOM焊接」专节的三条要点与「开放 API」专节的四条要点：
+// 图标与词典键（site.cmp.<键>.t / .d、site.solder.<键>.t / .d、site.api.<键>.t / .d）
 const comparePoints: Array<[AppIconName, string]> = [
   ['compare', 'b1'],
   ['table', 'b2'],
   ['file', 'b3'],
+]
+const solderPoints: Array<[AppIconName, string]> = [
+  ['upload', 'b1'],
+  ['target', 'b2'],
+  ['check', 'b3'],
 ]
 const apiPoints: Array<[AppIconName, string]> = [
   ['api', 'b1'],
@@ -84,8 +91,8 @@ const openPoints: Array<[AppIconName, string]> = [
 // 技术栈名称在所有语言下原样显示（与其余几项一样用英文名），不进词典
 const stack = ['Next.js', 'Payload CMS 3', 'PostgreSQL', 'Redis · BullMQ', 'S3 Object Storage', 'TypeScript']
 
-// 官网首页：首屏 → 数字带 → 工作流程 → BOM 对比 → 能力 → 可追溯性 → 角色 → 开放 API → 解决方案 → 开源与部署 → 一起共建 → 行动号召
-// 深浅两色的节交替：工作流程（浅）、BOM 对比（深）、能力（浅）、可追溯性（墨色带）、角色（浅）、开放 API（深）、解决方案（浅）、开源与部署（深）、共建（浅）
+// 官网首页：首屏 → 数字带 → 工作流程 → BOM 对比 → BOM焊接 → 能力 → 可追溯性 → 角色 → 开放 API → 解决方案 → 开源与部署 → 一起共建 → 行动号召
+// 深浅两色的节交替：工作流程（浅）、BOM 对比（深）、BOM焊接（浅）、能力（深）、可追溯性（墨色带）、角色（浅）、开放 API（深）、解决方案（浅）、开源与部署（深）、共建（浅）
 export default async function HomePage() {
   const { locale, t } = await getT()
   const loggedIn = Boolean(await getCurrentUser())
@@ -204,7 +211,42 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <section className="section" id="features">
+      {/* BOM焊接（清单第 194 节）：左边讲它解决什么，右边是拼出来的左表右板示意；登录了直接进焊接页，没登录的去在线演示 */}
+      <section className="section" id="solder">
+        <div className="wrap split">
+          <div>
+            <span className="eyebrow">{t('site.solder.eyebrow')}</span>
+            <h2>{t('site.solder.title')}</h2>
+            <p className="lead">{t('site.solder.lead')}</p>
+            <ul className="points">
+              {solderPoints.map(([icon, key]) => (
+                <li key={key}>
+                  <span className="point-icon">
+                    <AppIcon name={icon} />
+                  </span>
+                  <div>
+                    <b>{t(`site.solder.${key}.t`)}</b>
+                    <span>{t(`site.solder.${key}.d`)}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="split-actions">
+              <Link className="button primary lg" data-testid="home-solder-cta" href={loggedIn ? '/solder' : demo ? '/demo#solder' : '/login'}>
+                {t('site.solder.cta')}
+                <span aria-hidden="true">→</span>
+              </Link>
+              <Link className="button lg" href="/product/solder">
+                {t('site.features.more')}
+                <span aria-hidden="true">→</span>
+              </Link>
+            </div>
+          </div>
+          <SolderMock />
+        </div>
+      </section>
+
+      <section className="section alt" id="features">
         <div className="wrap">
           <SectionHead desc={t('feat.section.desc')} eyebrow={t('feat.section.eyebrow')} title={t('feat.section.title')}>
             <Link className="more-link" href="/product">

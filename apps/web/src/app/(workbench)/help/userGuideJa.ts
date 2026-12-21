@@ -1036,7 +1036,7 @@ export const userGuideJa: HelpPart = {
             },
             {
               type: 'para',
-              text: 'Altium Designer からの書き出し（手順は Altium の公式ドキュメントで確認済み）：PCB を開いて File » Assembly Outputs » Generates pick and place files を実行し、Pick and Place Setup ダイアログで Units を Metric に、Formats で CSV と Text のどちらか（両方でも可）にチェック、座標列は Center-X と Center-Y を有効にします。Y-Flip Bottom Side Components（裏面の Y 値を反転する選択肢）にはチェックを付けないでください。プラットフォームは表面と裏面を同じ座標方向で読むため、チェックを付けると裏面の部品が基板ビューで上下反転します。BOM は Reports » Bill of Materials を実行し、Export Options から MS-Excel か CSV で書き出します（Designator 列を出力に残す）。',
+              text: 'Altium Designer からの書き出し（手順は Altium の公式ドキュメントで確認済み）：PCB を開いて File » Assembly Outputs » Generates pick and place files を実行し、Pick and Place Setup ダイアログで Units を Metric に、Formats で CSV と Text のどちらか（両方でも可）にチェック、座標列は Center-X と Center-Y を有効にします。Y-Flip Bottom Side Components（裏面の Y 値を反転する選択肢）にはチェックを付けないでください。プラットフォームは表面と裏面を同じ座標方向で読むため、チェックを付けると裏面の部品が基板ビューで上下反転します。BOM は Reports » Bill of Materials を実行し、Export Options から MS-Excel か CSV で書き出します（Designator 列を出力に残す）。基板外形は PCB エディタで File » Export » DXF/DWG を実行し（または OutputJob に AutoCAD dwg/dxf PCB の書き出し出力を追加し）、Export to AutoCAD ダイアログで Format を DXF、Units を Metric にして、外形を描いている層（通常は機械層か Keep-Out 層）にチェックを付けます。プラットフォームは ASCII テキストの DXF を読み、単位はファイルの $INSUNITS に従います。',
             },
             {
               type: 'list',

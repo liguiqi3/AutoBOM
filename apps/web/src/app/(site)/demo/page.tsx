@@ -22,6 +22,8 @@ export async function generateMetadata(): Promise<Metadata> {
 const stepIcons: AppIconName[] = ['dashboard', 'upload', 'table', 'check', 'download']
 // 「看一次 BOM 对比」的四步：进总览的面板、看差异、沿用结论、再打开转换对比
 const compareIcons: AppIconName[] = ['compare', 'target', 'check', 'table']
+// 「试一次 BOM焊接」的三步：打开列表里的演示板、点行看高亮、空格勾已焊
+const solderIcons: AppIconName[] = ['table', 'target', 'check']
 // 登录页支持 ?email= 预填账号（只预填，不自动提交）：从这一页过去少敲一次
 const loginHref = (email: string) => `/login?email=${encodeURIComponent(email)}`
 
@@ -112,7 +114,27 @@ export default async function DemoPage() {
         </div>
       </section>
 
-      <section className="section alt" id="samples">
+      {/* BOM焊接（清单第 194 节）：演示库里有一块 seed:demo 建的虚构演示板，这一节写明从哪里进、进去看什么 */}
+      <section className="section alt" id="solder">
+        <div className="wrap">
+          <SectionHead eyebrow={t('site.demo.solder.eyebrow')} title={t('site.demo.solder.title')} />
+          <ol className="demo-steps">
+            {solderIcons.map((icon, index) => (
+              <li className="demo-step" key={icon}>
+                <span className="step-top">
+                  <span className="icon-tile">
+                    <AppIcon name={icon} />
+                  </span>
+                  <span className="step-no mono-num">{String(index + 1).padStart(2, '0')}</span>
+                </span>
+                <p>{t(`site.demo.solder.${index + 1}`)}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      <section className="section" id="samples">
         <div className="wrap">
           <SectionHead desc={t('site.demo.samples.desc')} eyebrow={t('site.demo.samples.eyebrow')} title={t('site.demo.samples.title')} />
           {recommended.length === 0 ? (
@@ -133,7 +155,7 @@ export default async function DemoPage() {
         </div>
       </section>
 
-      <section className="section" id="good-to-know">
+      <section className="section alt" id="good-to-know">
         <div className="wrap split">
           <div className="demo-notice">
             <span className="eyebrow">{t('site.demo.notice.title')}</span>

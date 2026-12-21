@@ -227,9 +227,9 @@ Payload 后台里的表单校验写在集合钩子里，后台表单与接口共
 
 ## 国际化 {#i18n}
 
-前端的位置：词典在 `src/i18n/dictionaries.ts`（一个文件里六个语言块，3,920 个带命名空间的键）；服务端取词 `getT()`、请求路由取语言 `localeOfRequest()` 在 `src/i18n/server.ts`，客户端 `useT()` / `useLocale()` 在 `src/i18n/I18nProvider.tsx`。语言由两个 Cookie 决定：`autobom-locale`（工作台）与 `payload-lng`（Payload 后台）——工作台的语言切换器把两个都写成同一个值，后台里切换只写后者，取词以它为准，所以前台与后台始终同一种语言。后台的自定义组件用 `components/admin/useAdminLocale.ts` 取语言，要复用依赖 `I18nProvider` 的工作台组件时外面套 `AppLocaleProvider`。
+前端的位置：词典在 `src/i18n/dictionaries.ts`（一个文件里六个语言块，3,944 个带命名空间的键）；服务端取词 `getT()`、请求路由取语言 `localeOfRequest()` 在 `src/i18n/server.ts`，客户端 `useT()` / `useLocale()` 在 `src/i18n/I18nProvider.tsx`。语言由两个 Cookie 决定：`autobom-locale`（工作台）与 `payload-lng`（Payload 后台）——工作台的语言切换器把两个都写成同一个值，后台里切换只写后者，取词以它为准，所以前台与后台始终同一种语言。后台的自定义组件用 `components/admin/useAdminLocale.ts` 取语言，要复用依赖 `I18nProvider` 的工作台组件时外面套 `AppLocaleProvider`。
 
-写死中文会被守护查出来：`src/i18n/wiredText.test.ts` 按文件清单（现在 56 个）检查注释之外不出现汉字；`dictionaryKeys.test.ts` 查词典的键齐全、占位符一致、英文与法、德、韩的取值不夹汉字；`enumKeys.test.ts` 查按取值拼出来的键。新增文案的六语步骤、取词用法表与还没接全的地方都写在[国际化](/dev/i18n)里，本页不重复。
+写死中文会被守护查出来：`src/i18n/wiredText.test.ts` 按文件清单（现在 64 个）检查注释之外不出现汉字；`dictionaryKeys.test.ts` 查词典的键齐全、占位符一致、英文与法、德、韩的取值不夹汉字；`enumKeys.test.ts` 查按取值拼出来的键。新增文案的六语步骤、取词用法表与还没接全的地方都写在[国际化](/dev/i18n)里，本页不重复。
 
 ## Payload 后台定制 {#admin}
 
@@ -266,7 +266,7 @@ Payload 后台里的表单校验写在集合钩子里，后台表单与接口共
 
 照实写，避免读的人把它当成设想中的行为：
 
-- **写死中文的页面还有**：`wiredText.test.ts` 的清单只有 56 个文件，清单之外的文件不受「不得写死中文」的约束，还有页面没接词典（清单里怎么补、接好一个加一个的做法见 `wiredText.test.ts` 的注释与[国际化](/dev/i18n)）。哪些页面还没接全没有机械统计，数不出总数。
+- **写死中文的页面还有**：`wiredText.test.ts` 的清单只有 64 个文件，清单之外的文件不受「不得写死中文」的约束，还有页面没接词典（清单里怎么补、接好一个加一个的做法见 `wiredText.test.ts` 的注释与[国际化](/dev/i18n)）。哪些页面还没接全没有机械统计，数不出总数。
 - **仍然是中文或只有中英的文字**（都是数据或生成的文字，不是界面框架）：导入配置预览里由导入器包生成的校验提示是中文；自定义角色的名称是数据、只有中英两份；使用者自己在导出模板里写的表名、表头与默认值不翻译，导出时只有能认出的内置说法才换成导出语言（预置模板自带的部分已按词典键本地化）。
 - **详情页没有加载骨架**：骨架只挂在列表路由上，详情页进入时是整页等待；这是有意的（让 `notFound()` 返回真实 404），不是遗漏，但首屏体验上列表页与详情页不一致。
 - **开发模式下 `/admin` 的编译问题**（见[构建与运行](#build)）尚未根治，只在开发模式出现。

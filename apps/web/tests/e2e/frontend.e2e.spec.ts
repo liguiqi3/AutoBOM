@@ -12,8 +12,8 @@ import {
 import { cleanupTestUser, seedTestUser } from '../helpers/seedUser'
 
 const serverURL = 'http://localhost:3000'
-// 官网上不登录就能打开的页面（能力详情页拿正则那一页代表）
-const publicRoutes = ['/', '/product', '/product/regex', '/solutions', '/deploy', '/demo', '/login', '/register']
+// 官网上不登录就能打开的页面（能力详情页拿正则与焊接两页代表）
+const publicRoutes = ['/', '/product', '/product/regex', '/product/solder', '/solutions', '/deploy', '/demo', '/login', '/register']
 
 // 给几种语言各下好语言 Cookie，逐档宽度、逐页量页面级的横向溢出；widen 为真时每页先把文字人为加宽。
 // scripts 为假时（脚本文件被拦下来的那一遍）不等页头的分档、不量页头的高度与折行（那时按样式表的兜底排，账号区可以折行），

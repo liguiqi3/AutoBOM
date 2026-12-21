@@ -1032,7 +1032,7 @@ export const userGuideKo: HelpPart = {
             },
             {
               type: 'para',
-              text: 'Altium Designer에서 내보내기(단계는 Altium 공식 문서로 확인했습니다): PCB를 열고 File » Assembly Outputs » Generates pick and place files를 실행한 뒤, Pick and Place Setup 대화상자에서 Units를 Metric으로, Formats에서 CSV와 Text(둘 중 하나 또는 둘 다)에 표시하고, 좌표 열은 Center-X와 Center-Y를 켭니다. Y-Flip Bottom Side Components(뒷면 Y 값을 부호 반전하는 옵션)에는 표시하지 마십시오. 플랫폼은 앞면과 뒷면을 한 좌표 방향으로 읽으므로, 이 옵션을 켜면 뒷면 부품이 기판 보기에서 위아래로 뒤집혀 보입니다. BOM은 Reports » Bill of Materials를 실행해 Export Options에서 MS-Excel이나 CSV로 내보내고, Designator 열을 출력에 남겨 둡니다.',
+              text: 'Altium Designer에서 내보내기(단계는 Altium 공식 문서로 확인했습니다): PCB를 열고 File » Assembly Outputs » Generates pick and place files를 실행한 뒤, Pick and Place Setup 대화상자에서 Units를 Metric으로, Formats에서 CSV와 Text(둘 중 하나 또는 둘 다)에 표시하고, 좌표 열은 Center-X와 Center-Y를 켭니다. Y-Flip Bottom Side Components(뒷면 Y 값을 부호 반전하는 옵션)에는 표시하지 마십시오. 플랫폼은 앞면과 뒷면을 한 좌표 방향으로 읽으므로, 이 옵션을 켜면 뒷면 부품이 기판 보기에서 위아래로 뒤집혀 보입니다. BOM은 Reports » Bill of Materials를 실행해 Export Options에서 MS-Excel이나 CSV로 내보내고, Designator 열을 출력에 남겨 둡니다. 기판 외곽선은 PCB 편집기에서 File » Export » DXF/DWG를 실행하고(또는 OutputJob에 AutoCAD dwg/dxf PCB 내보내기 출력을 추가하고), Export to AutoCAD 대화상자에서 Format을 DXF로, Units를 Metric으로 정한 뒤 외곽선이 그려진 층(보통 기계 층이나 Keep-Out 층)에 표시하십시오. 플랫폼은 ASCII 텍스트 DXF를 읽으며, 단위는 파일의 $INSUNITS를 따릅니다.',
             },
             {
               type: 'list',

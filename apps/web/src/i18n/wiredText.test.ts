@@ -89,6 +89,10 @@ const WIRED_FILES = [
   'app/(workbench)/solder/SolderBoardActions.tsx',
   'app/(workbench)/solder/[id]/page.tsx',
   'app/(workbench)/solder/[id]/SolderBoardWorkbench.tsx',
+  // 官网首页（BOM 对比、BOM焊接、开放 API 三个专节）、在线演示页与焊接专节的示意图（清单第 200 节）
+  'app/(site)/page.tsx',
+  'app/(site)/demo/page.tsx',
+  'components/site/SolderMock.tsx',
 ]
 
 // 清单里的文件中，这几句中文字面量是数据、不是界面文字：导入任务上存的取值（排列方式、匹配模式）、

@@ -704,7 +704,7 @@ export const helpParts: HelpPart[] = [
               },
               {
                 type: 'para',
-                text: '从 Altium Designer 导出（步骤对着 Altium 官方文档核实）：打开 PCB 后走 File » Assembly Outputs » Generates pick and place files，在 Pick and Place Setup 对话框里把 Units 选 Metric、Formats 勾 CSV 和/或 Text、坐标列勾 Center-X 与 Center-Y；不要勾 Y-Flip Bottom Side Components（底面 Y 取反）——平台按同一套坐标方向读顶面与底面，勾了它，底面元器件在板子视图里会上下镜像。BOM 走 Reports » Bill of Materials，在 Export Options 里以 MS-Excel 或 CSV 导出，保持位号列（Designator）在输出里。',
+                text: '从 Altium Designer 导出（步骤对着 Altium 官方文档核实）：打开 PCB 后走 File » Assembly Outputs » Generates pick and place files，在 Pick and Place Setup 对话框里把 Units 选 Metric、Formats 勾 CSV 和/或 Text、坐标列勾 Center-X 与 Center-Y；不要勾 Y-Flip Bottom Side Components（底面 Y 取反）——平台按同一套坐标方向读顶面与底面，勾了它，底面元器件在板子视图里会上下镜像。BOM 走 Reports » Bill of Materials，在 Export Options 里以 MS-Excel 或 CSV 导出，保持位号列（Designator）在输出里。板框走 PCB 编辑器的 File » Export » DXF/DWG（或在 OutputJob 里加一个 AutoCAD dwg/dxf PCB 的导出输出），在 Export to AutoCAD 对话框里把 Format 选 DXF、Units 选 Metric，并勾上画板子外形的那一层（通常是某个机械层或 Keep-Out 层）；平台读 ASCII 文本 DXF，单位按文件里的 $INSUNITS。',
               },
               {
                 type: 'list',

@@ -29,7 +29,7 @@ import { AppLink } from '@site/src/components/AppLink';
 
 ## 从 Altium Designer 导出 {#altium}
 
-贴装坐标与 BOM 都可以直接从 Altium Designer 导出。菜单与对话框的写法对着 Altium 官方文档（「Preparing Assembly Data」与「Preparing a BOM in the Report Manager」）核实过：
+贴装坐标、BOM 与板框都可以直接从 Altium Designer 导出。菜单与对话框的写法对着 Altium 官方文档（「Preparing Assembly Data」「Preparing a BOM in the Report Manager」与「AutoCAD-DXF Import-Export Support」）核实过：
 
 1. **贴装坐标**：打开 PCB，菜单 `File » Assembly Outputs » Generates pick and place files`（或者在 OutputJob 里加一个 Assembly Output），在 **Pick and Place Setup** 对话框里：
    - **Units** 选 Metric（公制）；
@@ -38,8 +38,9 @@ import { AppLink } from '@site/src/components/AppLink';
    - 生成的报告包含每只元器件的位置、旋转角与所在面，层列原样保留。
 2. **不要勾 Y-Flip Bottom Side Components**（Output Settings 里把底面元器件的 Y 值取反的选项）：平台按同一套坐标方向读顶面与底面，勾了它，底面元器件在板子视图里会上下镜像。
 3. **BOM**：菜单 `Reports » Bill of Materials` 打开 Report Manager，确认 Designator（位号）列没有被折进分组，然后在 **Export Options** 的 File Format 里选 `MS-Excel (*.xls, *.xlsx, *.xlsm)` 或 `CSV (Comma Delimited)`，点 Export 导出。一格写多个位号（`R1, R2, R3`）与范围写法都能解析。
+4. **板框 DXF**：PCB 编辑器里走菜单 `File » Export » DXF/DWG`（或者在 OutputJob 里加一个 AutoCAD dwg/dxf PCB 的导出输出），在 **Export to AutoCAD** 对话框里把 Format 选 DXF、Units 选 Metric，并在层列表里勾上画板子外形的那一层（通常是某个机械层或 Keep-Out 层）。平台读 ASCII 文本 DXF 的 LINE / ARC / CIRCLE / LWPOLYLINE / POLYLINE 图元，单位按文件里的 `$INSUNITS`（毫米或英寸；没有声明或取值不认时按毫米处理并提示）。
 
-上一步的两个官方页面：[Preparing Assembly Data](https://www.altium.com/documentation/altium-designer/preparing-for-manufacture/output-jobs/assembly-data) 与 [Preparing a BOM in the Report Manager](https://www.altium.com/documentation/altium-designer/preparing-for-manufacture/output-jobs/bom-report-manager)。
+前两步与第三步的官方页面：[Preparing Assembly Data](https://www.altium.com/documentation/altium-designer/preparing-for-manufacture/output-jobs/assembly-data)、[Preparing a BOM in the Report Manager](https://www.altium.com/documentation/altium-designer/preparing-for-manufacture/output-jobs/bom-report-manager) 与 [AutoCAD-DXF Import-Export Support](https://www.altium.com/documentation/altium-designer/design-tools-interfacing/autocad-dxf-import-export)。
 
 ## 上传与列表 {#upload}
 

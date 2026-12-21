@@ -947,6 +947,7 @@ html:not([lang='zh']) .hero-copy h1 {
 /* ---- BOM 对比示意（首页专节，纯 HTML/CSS；行与数字同示例数据包里控制板的第三版 → 第四版） ---- */
 /* 两个专节里的示意图沿用首屏的窗口，带着溢出的光晕（hero-visual::before）：节自己裁掉，手机宽度下不把页面撑宽 */
 #compare,
+#solder,
 #api {
   overflow: hidden;
 }
@@ -1115,6 +1116,199 @@ html:not([lang='zh']) .hero-copy h1 {
   color: var(--site-muted);
   font-family: var(--font-mono);
   font-size: 11.5px;
+}
+
+/* ---- BOM焊接示意（首页专节）：左表右板拼在一个窗口里，右半是 SVG 画的板框与封装，选中那组的几只一起高亮 ---- */
+.soldermock {
+  max-width: 640px;
+}
+
+.soldermock-body {
+  display: grid;
+  grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
+}
+
+.soldermock-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.soldermock-table th {
+  padding: 9px 8px;
+  border-bottom: 1px solid var(--site-line-soft);
+  color: var(--site-faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.soldermock-table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--site-line-soft);
+  color: var(--site-body);
+  white-space: nowrap;
+}
+
+.soldermock-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.soldermock-table .mono {
+  color: var(--site-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.soldermock-num {
+  text-align: right;
+}
+
+.soldermock-value {
+  font-weight: 600;
+}
+
+/* 勾选框是示意用的图形，不是真的输入框；已焊行打勾并压暗一行 */
+.soldermock-check {
+  width: 26px;
+  padding-right: 0 !important;
+  text-align: center;
+}
+
+.soldermock-box {
+  display: inline-grid;
+  width: 14px;
+  height: 14px;
+  place-items: center;
+  border: 1px solid var(--site-line-strong);
+  border-radius: 4px;
+  color: var(--ok);
+  font-size: 10px;
+  line-height: 1;
+}
+
+.soldermock-table tr.is-done .soldermock-box {
+  border-color: color-mix(in srgb, var(--ok) 55%, var(--site-line));
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
+}
+
+.soldermock-table tr.is-done td {
+  color: var(--site-faint);
+}
+
+.soldermock-table tr.is-done .soldermock-value,
+.soldermock-table tr.is-done .mono {
+  color: var(--site-faint);
+}
+
+/* 正在焊的那一行：与官网的强调色同一套变量 */
+.soldermock-table tr.is-active td {
+  background: var(--site-brand-soft);
+}
+
+.soldermock-table tr.is-active .soldermock-value {
+  color: var(--site-brand);
+}
+
+/* 板子：SVG 的板框、封装与高亮；高亮的填充与描边用同一组强调色变量 */
+.soldermock-board {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-left: 1px solid var(--site-line-soft);
+  background: var(--site-wash);
+}
+
+.soldermock-board svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.soldermock-outline {
+  fill: var(--site-card);
+  stroke: var(--site-line-strong);
+  stroke-width: 2;
+}
+
+.soldermock-part {
+  fill: color-mix(in srgb, var(--site-line-strong) 55%, transparent);
+}
+
+.soldermock-part.is-hot {
+  fill: color-mix(in srgb, var(--site-brand) 26%, transparent);
+  stroke: var(--site-brand);
+  stroke-width: 2;
+}
+
+/* 板子下面一条进度：已焊 46 / 73 加一条小进度条，右边是正面 / 双面 / 背面的三档 */
+.soldermock-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--site-muted);
+}
+
+.soldermock-progress-label {
+  flex: none;
+}
+
+.soldermock-progress-bar {
+  display: inline-block;
+  overflow: hidden;
+  flex: 1;
+  height: 6px;
+  border: 1px solid var(--site-line);
+  border-radius: 999px;
+  background: var(--site-card);
+}
+
+.soldermock-progress-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--site-brand);
+}
+
+.soldermock-faces {
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+}
+
+.soldermock-faces span {
+  padding: 1px 6px;
+  border: 1px solid var(--site-line);
+  border-radius: var(--site-radius-sm);
+  color: var(--site-faint);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.soldermock-faces span.is-on {
+  border-color: color-mix(in srgb, var(--site-brand) 45%, var(--site-line));
+  color: var(--site-brand);
+}
+
+@media (max-width: 1180px) {
+  /* 这一档窗口只有 400–530 像素宽：左表与板子改成上下排，表格收紧 */
+  .soldermock-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .soldermock-board {
+    border-left: 0;
+    border-top: 1px solid var(--site-line-soft);
+  }
+
+  .soldermock-table th,
+  .soldermock-table td {
+    padding: 6px 5px;
+  }
 }
 
 /* ---- 开放 API 示意（首页专节）：SDK 的调用片段，下面一排关键词 ---- */
