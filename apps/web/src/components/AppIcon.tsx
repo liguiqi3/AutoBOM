@@ -21,12 +21,14 @@ export type AppIconName =
   | 'layers'
   | 'lock'
   | 'menu'
+  | 'moon'
   | 'panel-collapse'
   | 'panel-expand'
   | 'quote'
   | 'regex'
   | 'roles'
   | 'rules'
+  | 'sun'
   | 'table'
   | 'target'
   | 'upload'
@@ -213,6 +215,14 @@ const icons: Record<AppIconName, ReactNode> = {
       <path d="m14.5 9.5 2.5 2.5-2.5 2.5" />
     </>
   ),
+  // 主题切换：浅色下显示太阳（点它切到深色），深色下显示月亮——与文档站的图标同一个口径
+  sun: (
+    <>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2.5v2.5M12 19v2.5M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M2.5 12H5M19 12h2.5M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" />
+    </>
+  ),
+  moon: <path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a7 7 0 0 0 10.7 10.7z" />,
   // 开放接口：一对花括号中间一条连线（系统之间对接）
   api: (
     <>

@@ -58,7 +58,7 @@ Regular users cannot see the "Import Jobs" list, but they can open the detail of
 
 ## Theme and status {#theme}
 
-- **Theme**: the theme button at the bottom of the sidebar (at the bottom of the drawer on narrow screens) opens a three-item menu: "Light", "Auto" and "Dark", with a check mark next to the current item. Without a stored choice you get "Auto", which follows the system light/dark setting in real time. The choice is kept in your browser, stays in sync across the tabs of the same browser and is reused on your next visit. The same button sits in the top-right corner of the sign-in page and in the site header (in the site header it is icon only when the window is narrower than 1280px, and it sits in the menu at the top right on phones).
+- **Theme**: the theme icon at the bottom of the sidebar (at the bottom of the drawer on narrow screens) — a sun when light, a moon when dark; click it to switch between the two. Without a stored choice the theme follows the system light/dark setting in real time, shown by a small dot in the icon's bottom-right corner; after you have picked by hand, Shift-click the icon (Shift + Enter or Space on the keyboard) to follow the system again. The choice is kept in your browser, stays in sync across the tabs of the same browser and is reused on your next visit. The same icon sits in the top-right corner of the sign-in page and in the site header (in the site header it sits in the menu at the top right on phones).
 - **Service status**: the small dot next to the version number is the result of the health check. Green means the database, Redis and object storage are all healthy. When it turns red, the `GET /api/health` endpoint tells you exactly which one is abnormal.
 
 ## Common conventions {#conventions}

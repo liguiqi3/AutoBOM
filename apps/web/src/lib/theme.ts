@@ -1,4 +1,4 @@
-// 前台主题偏好（浅色 / 深色 / 自动三选一，清单第 195 节，需求 R6）的集中读写：
+// 前台主题偏好（浅色 / 深色 / 跟随系统，清单第 195 节定口径、需求 R6，第 202 节把入口改成一个图标按钮）的集中读写：
 // ThemeScript 的内联首屏脚本、ThemeToggle 与跨标签页同步都走这里定义的同一套口径。
 // 纯工具模块：不引任何业务模块（内联脚本复制的是这里的口径，不是代码）。
 //
@@ -25,7 +25,7 @@ export const THEME_STORAGE_KEY = 'autobom-theme'
 // 切换时派发的自定义事件名（历史名字，组件与测试都认它）
 export const THEME_CHANGE_EVENT = 'autobom-theme-change'
 
-// 菜单里的顺序照 v2ex：浅色 / 自动 / 深色
+// 三个取值的列出顺序（浅色 / 自动 / 深色）：v2.30.0 及之前的菜单按它排，现在留给排查与文档
 export const THEME_PREFERENCE_OPTIONS: readonly ThemePreference[] = ['light', 'auto', 'dark']
 
 // 认不出的值按 auto：没有存储值（getItem 返回 null）也落在这里
@@ -45,6 +45,14 @@ export const readThemePreference = (): ThemePreference => {
 export const systemPrefersDark = (): boolean => {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
   return window.matchMedia('(prefers-color-scheme: dark)').matches
+}
+
+// 系统深浅的订阅（给 useSyncExternalStore 用，ThemeToggle 的图标与按下态跟着它重画）。环境里没有 matchMedia、
+// 或是不支持 addEventListener 的旧实现时只读不订阅
+export const subscribeSystemDark = (listener: () => void): (() => void) => {
+  const media = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null
+  media?.addEventListener?.('change', listener)
+  return () => media?.removeEventListener?.('change', listener)
 }
 
 // 三选一的解析：auto 以系统的深浅为准，light / dark 原样返回

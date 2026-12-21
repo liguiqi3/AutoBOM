@@ -25,7 +25,7 @@ sidebar_position: 8.5
 
 ## 主题 {#theme}
 
-后台的深浅主题由 Payload 自己的 `ThemeProvider`（`@payloadcms/ui`）管，不跟随前台的实时切换：Cookie 键是 `payload-theme`（本项目没有设 `payload.config.ts` 的 `cookiePrefix`），只认 `light` / `dark` 两个值，「跟随系统」没有取值——删掉 Cookie、回退系统偏好。前台三选一（浅色 / 自动 / 深色，见[前端架构 › 主题三选一](/dev/frontend#theme)）切换时顺手同步这个 Cookie（`lib/theme.ts` 的 `syncPayloadThemeCookie`）：选浅色 / 深色写成同一个值，选「自动」删掉它。所以前台的选择只在下次进后台时起一个起始值的作用；后台里自己切换不受前台影响，也不写回前台——两边各管各的，是弱同步。后台的界面颜色来自 `custom.scss` 里映射的设计令牌（见下面的[设计令牌](#tokens)）。
+后台的深浅主题由 Payload 自己的 `ThemeProvider`（`@payloadcms/ui`）管，不跟随前台的实时切换：Cookie 键是 `payload-theme`（本项目没有设 `payload.config.ts` 的 `cookiePrefix`），只认 `light` / `dark` 两个值，「跟随系统」没有取值——删掉 Cookie、回退系统偏好。前台的主题按钮（浅色 / 跟随系统 / 深色，见[前端架构 › 主题](/dev/frontend#theme)）切换时顺手同步这个 Cookie（`lib/theme.ts` 的 `syncPayloadThemeCookie`）：选浅色 / 深色写成同一个值，回到跟随时删掉它。所以前台的选择只在下次进后台时起一个起始值的作用；后台里自己切换不受前台影响，也不写回前台——两边各管各的，是弱同步。后台的界面颜色来自 `custom.scss` 里映射的设计令牌（见下面的[设计令牌](#tokens)）。
 
 后台里的文字有三个来源，都是六种语言：Payload 自带的后台文字（按钮、分页、表单提示）用 Payload 随包提供的译文；集合、字段、分组与权限点的叫法来自 `L()` / `N()` / `entry()` 与 `labelTranslations.ts`；应用自己加的后台组件（首页总览、开放集成台、数据维护台、运维台、导入任务详情这些）从应用词典取词。只有自定义角色的名称是数据、只有中英两份：中文界面显示中文名，其余语言显示英文名。
 

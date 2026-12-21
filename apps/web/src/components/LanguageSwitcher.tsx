@@ -9,6 +9,8 @@ import { useLocale, useT } from '@/i18n/I18nProvider'
 import { listboxKeyAction } from './languageSwitcherKeys'
 
 const COOKIE_TTL_SECONDS = 60 * 60 * 24 * 365
+// 菜单离屏幕右边的最小距离
+const VIEWPORT_MARGIN = 8
 
 // 右上角语言切换（第 195 节起为自绘列表：触发按钮 + listbox，替代原生 <select>——原生控件套圆角时会露出
 // 自带边框的台阶，弹出的选项列表也吃不到主题配色）。键位 → 动作的口径见 languageSwitcherKeys.ts。
@@ -40,6 +42,25 @@ export const LanguageSwitcher = ({ locales = LOCALES }: { locales?: readonly Loc
   // 打开后把 DOM 焦点落到列表上（tabIndex=-1），当前那一项经 aria-activedescendant 交给读屏
   useEffect(() => {
     if (open) menuRef.current?.focus()
+  }, [open])
+
+  // 菜单的左缘贴着按钮的左缘（v2.30.1 起；此前是右缘对齐，菜单比按钮宽，向左伸出六七十像素，看着像偏到了一边）。
+  // 按钮离屏幕右边太近、菜单伸出屏幕时整体左移，右边留出边距；窗口大小变了再量一次。
+  // 窄屏（560px 及以下）样式表把菜单改成通栏贴在吸顶页头之下，不归这里管
+  useEffect(() => {
+    const menu = menuRef.current
+    if (!open || !menu) return
+    const place = () => {
+      menu.style.left = ''
+      if (window.innerWidth <= 560) return
+      const root = rootRef.current
+      if (!root) return
+      const overflow = root.getBoundingClientRect().left + menu.offsetWidth + VIEWPORT_MARGIN - window.innerWidth
+      if (overflow > 0) menu.style.left = `-${Math.ceil(overflow)}px`
+    }
+    place()
+    window.addEventListener('resize', place)
+    return () => window.removeEventListener('resize', place)
   }, [open])
 
   // 点到菜单外面收起；焦点留在点击的地方（与通知铃铛的面板同一套做法）

@@ -56,7 +56,7 @@ export const WorkShell = ({
               </span>
               {/* 窄屏的页头不放登出（样式表决定显示哪一个） */}
               <LogoutButton className="button sidebar-logout" />
-              {/* 主题按钮独占底栏的一行（样式表里给它整行的宽度），所以排在登出之后：版本号与登出在第一行，它在第二行 */}
+              {/* 主题的图标按钮靠底栏的右边，与版本号同一行；窄屏抽屉里放不下时才折到下一行 */}
               <ThemeToggle />
             </div>
           }

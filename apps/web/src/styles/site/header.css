@@ -211,7 +211,7 @@
   text-decoration: none;
 }
 
-/* 主题切换与（窄屏下放不下的）账号入口排在菜单底部；主题按钮就是工作台的那个组件，不再另配尺寸 */
+/* 主题切换与（窄屏下放不下的）账号入口排在菜单底部；主题按钮就是工作台的那个图标按钮，不再另配尺寸 */
 .site-menu-tools {
   display: flex;
   flex-wrap: wrap;
@@ -222,35 +222,22 @@
   border-top: 1px solid var(--line);
 }
 
-/* 主题按钮上的文字在法文、德文里很长（实测两百多像素）：1280px 以下页头的导航与账号按钮放不下它，只留图标
-   （title 与 aria-label 仍是「主题」，菜单里三项写全）；更宽的窗口里带文字，与工作台侧栏底栏一样。
-   合并之后六种语言 × 二十四档宽度逐个量过：不收这段文字，法文到 1200px、德文到 1150px 都出横向滚动 */
-@media (max-width: 1279.98px) {
-  .site-actions > .theme-toggle-wrap .theme-toggle-label {
-    display: none;
-  }
-}
-
 /* ---- 按放不放得下分档（components/SiteHeaderFit.tsx）----
    同样的窗口宽度，系统字体更宽的机器上（Linux 没有 Segoe UI 与苹方，文字落到 DejaVu Sans 一类的字体上，宽一到三成）
-   这一行的文字就放不下：v2.24.0 与 v2.24.1 在 981–1279px 宽的德文、法文里整行伸出屏幕（公开仓库的云端检查就是这样红的）。
+   这一行文字就放不下：v2.24.0 与 v2.24.1 在 981–1279px 宽的德文、法文里整行伸出屏幕（公开仓库的云端检查就是这样红的）。
    现在由脚本量这一行在每一档下需要的宽度，把结果写在 .site-header 的 data-fit 上：
-     full     导航、语言、主题按钮、登录与注册都在一行（主题按钮上的文字照下面的规则：1280px 以下只留图标）
-     nolabel  full 放不下：主题按钮只留图标
-     compact  还是放不下：导航收进右上角的菜单、登录按钮收起，与 980px 以下的排法相同
-   981px 以下导航本来就不显示，脚本写 auto，不在这里管。full 与 nolabel 两档量过放得下才用，所以不折行 */
+     full     导航、语言、主题图标、登录与注册都在一行
+     compact  放不下：导航收进右上角的菜单、登录按钮收起，与 980px 以下的排法相同
+   981px 以下导航本来就不显示，脚本写 auto，不在这里管。full 量过放得下才用，所以不折行
+   （v2.30.1 之前还有一档 nolabel：主题按钮带着文字，先收起文字；改成图标按钮之后没有文字可收，这一档去掉了） */
 @media (min-width: 980.02px) {
-  .site-header:is([data-fit='full'], [data-fit='nolabel']) .site-actions,
+  .site-header[data-fit='full'] .site-actions,
   .site-header[data-fit='compact'] .site-actions {
     flex-wrap: nowrap;
   }
 
-  .site-header:is([data-fit='full'], [data-fit='nolabel']) .site-nav a {
+  .site-header[data-fit='full'] .site-nav a {
     white-space: nowrap;
-  }
-
-  .site-header[data-fit='nolabel'] .site-actions > .theme-toggle-wrap .theme-toggle-label {
-    display: none;
   }
 
   .site-header[data-fit='compact'] .site-nav {
@@ -296,8 +283,7 @@
 
 @media (max-width: 640px) {
   /* 官网的顶栏窄屏下还要放下品牌名与汉堡菜单：主题切换、通知铃铛与账号入口都收起来（主题与账号在菜单里仍可及；
-     通知回工作台看），只留品牌、语言与已登录的头像 + 账号（邮箱只给一小截，不把顶栏撑出横向滚动）。
-     主题按钮带着文字包在外层 .theme-toggle-wrap 里，收的是这一层（三选一之前按钮自己就是外层，规则跟着改） */
+     通知回工作台看），只留品牌、语言与已登录的头像 + 账号（邮箱只给一小截，不把顶栏撑出横向滚动） */
   .site-actions > .theme-toggle-wrap,
   .site-actions > .button,
   .site-actions > .notif-bell {

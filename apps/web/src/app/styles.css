@@ -416,7 +416,7 @@ textarea:focus {
 
 .sidebar-footer {
   display: flex;
-  /* 换行：主题按钮独占一行（见下面 .theme-toggle-wrap 的注释）；不跟着导航收缩，始终在侧栏底部 */
+  /* 换行只在放不下时发生（窄屏抽屉里版本号、登出与主题图标放不进一行时）；不跟着导航收缩，始终在侧栏底部 */
   flex: none;
   flex-wrap: wrap;
   align-items: center;
@@ -441,12 +441,11 @@ textarea:focus {
   display: none;
 }
 
+/* 主题的图标按钮（v2.30.1 起不再带文字）：32×28，与版本号同一行，靠底栏的右边。
+   v2.24.0 到 v2.30.0 它带着当前档位的文字（法文 « Automatique » 最长），与版本号同一行放不下，独占一行 */
 .sidebar-footer .theme-toggle-wrap {
-  /* 主题按钮独占底栏的一行：按钮上带着当前档位的文字（法文 « Automatique » 最长），
-     与版本号同一行放不下——中文 134px 刚好够，英、日、法、德文都超出，按钮的右边被侧栏的边裁掉
-     （v2.24.0 重截 README 截图时看出来的）。版本号与窄屏的登出在第一行，它在第二行 */
-  flex: 1 1 100%;
-  min-width: 0;
+  flex: none;
+  margin-left: auto;
 }
 
 .sidebar-footer .theme-toggle {
@@ -454,22 +453,17 @@ textarea:focus {
   background: rgba(255, 255, 255, 0.04);
   color: #94a3b8;
   min-height: 28px;
-  max-width: 100%;
-  padding: 3px 8px;
-  font-size: 12.5px;
+  padding: 0 6px;
 }
 
 .sidebar-footer .theme-toggle:hover {
   border-color: rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.08);
   color: #e2e8f0;
 }
 
-/* 文字比一行还长时在按钮里折行（button 默认不换行），不会撑出底栏 */
-.sidebar-footer .theme-toggle-label {
-  min-width: 0;
-  line-height: 1.25;
-  white-space: normal;
-  overflow-wrap: anywhere;
+.sidebar-footer .theme-toggle-auto {
+  background: #7dd3fc;
 }
 
 /* ---- Top Header ---- */
@@ -1652,91 +1646,51 @@ tbody tr:hover {
 }
 
 /* ---- Theme Toggle ---- */
-/* 主题三选一（浅色 / 自动 / 深色，清单第 195 节）：按钮沿用 .theme-toggle，
-   官网页头、登录页与侧栏底栏各自的圆角与配色覆盖不动；高度与字号在这里统一成 28px / 12.5px——
-   与三处页头里并排的语言切换器、账号按钮同高同字号（侧栏底栏的那一份一直是这个尺寸；官网与登录页
-   原先套着胶囊尺寸，去掉之后落回了这里的 32px / 14px，比并排的控件高出一截，合并之后按实测值改回）。
-   菜单面板 portal 到 body 上、fixed 定位，坐标由组件在打开时按按钮现算（贴着按钮、左右夹在屏幕里、底部放不下翻上去）；
-   不走通知面板那套「父级 relative + 面板 absolute」——工作台的主题按钮在侧栏底栏，侧栏不露出溢出的内容
-   （只有导航自己滚动）、底栏又贴着侧栏底边，往下弹会被裁掉；侧栏收起后整条只剩一列
-   图标，也装不下面板的宽度 */
+/* 主题的图标切换（v2.30.1 起替代「带文字的按钮 + 浅色 / 自动 / 深色三项菜单」）：一个 32×28 的图标按钮，
+   与三处页头里并排的语言切换器、通知铃铛同高同圆角；浅色显示太阳、深色显示月亮（与文档站页头的图标同一个口径），
+   角上的小圆点表示跟随系统中。当前状态在 aria-pressed、data-theme-preference 与 title 上。
+   官网页头、登录页与侧栏底栏各自的配色覆盖见各自那一段 */
+
+.theme-toggle-wrap {
+  display: inline-flex;
+  flex: none;
+}
 
 .theme-toggle {
+  position: relative;
+  display: inline-flex;
   min-width: 32px;
   min-height: 28px;
+  align-items: center;
+  justify-content: center;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--panel);
-  padding: 3px 8px;
-  font-size: 12.5px;
-}
-
-/* 按钮里的小球：装饰，示意当前生效的深浅（真正的状态在旁边的文字里） */
-.theme-toggle-icon {
-  flex: none;
-  width: 10px;
-  height: 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: 50%;
-  background: var(--surface);
-}
-
-html[data-theme='dark'] .theme-toggle-icon {
-  border-color: var(--text);
-  background: var(--text);
-}
-
-/* 菜单面板：观感与通知面板同一套（主题变量、圆角、投影），深浅都可读 */
-.theme-menu {
-  position: fixed;
-  z-index: 80;
-  display: grid;
-  min-width: 176px;
-  gap: 2px;
-  padding: 6px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  background: var(--panel);
-  box-shadow: var(--shadow-lg);
-}
-
-.theme-menu-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 32px;
-  justify-content: flex-start;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text);
+  color: var(--text-secondary);
   cursor: pointer;
-  font-size: 13px;
-  font-weight: 400;
-  padding: 6px 10px;
-  text-align: left;
-  white-space: nowrap;
+  padding: 0 6px;
 }
 
-.theme-menu-item:hover {
-  border-color: transparent;
-  background: var(--panel-soft);
-  color: var(--text);
-}
-
-.theme-menu-item:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: -2px;
-}
-
-/* 当前项前面的勾：占位的空壳保持各项的文字对齐 */
-.theme-menu-check {
-  display: inline-flex;
-  flex: none;
-  width: 16px;
-  height: 16px;
+.theme-toggle:hover {
+  border-color: var(--brand);
+  background: transparent;
   color: var(--brand);
+}
+
+.theme-toggle:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+/* 跟随系统中：图标右下角一个品牌色的小圆点 */
+.theme-toggle-auto {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--brand);
 }
 
 /* ---- Form Grid ---- */
@@ -1984,22 +1938,13 @@ html[data-theme='dark'] .theme-toggle-icon {
     padding: 10px 6px 12px;
   }
 
-  /* 收起后底栏竖排：版本圆点在上、主题按钮在下。展开时那一行整行宽度的取法（flex-basis 100%）在竖排里会把按钮挤到
-     第二列、与圆点并排，这里改回按内容定尺寸 */
+  /* 收起后底栏竖排：版本圆点在上、主题图标在下。展开时主题图标靠底栏的右边（margin-left: auto），
+     在竖排里没有意义，去掉 */
   html[data-sidebar='collapsed'] .sidebar-footer .theme-toggle-wrap {
-    flex: none;
+    margin-left: 0;
   }
 
   html[data-sidebar='collapsed'] .sidebar-version-text {
-    display: none;
-  }
-
-  html[data-sidebar='collapsed'] .sidebar-footer .theme-toggle {
-    min-width: 32px;
-    padding: 4px 6px;
-  }
-
-  html[data-sidebar='collapsed'] .sidebar-footer .theme-toggle-label {
     display: none;
   }
 }
@@ -2523,14 +2468,16 @@ html[data-theme='dark'] .theme-toggle-icon {
   font-size: 10px;
 }
 
-/* 菜单贴着按钮下出、靠右对齐；宽度按内容（上限防溢出）、过长时滚动；面板与通知铃铛同一套（--panel 底、--line-strong 边） */
+/* 菜单贴着按钮下出、左缘对齐按钮的左缘（v2.30.1 起；原先右缘对齐，菜单比按钮宽、向左伸出六七十像素，
+   看着像偏到了一边）；按钮离屏幕右边太近时由组件整体左移。宽度按内容（下限 112px、上限防溢出）、过长时滚动；
+   面板与通知铃铛同一套（--panel 底、--line-strong 边） */
 .lang-switch-menu {
   position: absolute;
   top: calc(100% + 6px);
-  right: 0;
+  left: 0;
   z-index: 60;
   width: max-content;
-  min-width: 132px;
+  min-width: 112px;
   max-width: calc(100vw - 24px);
   max-height: min(320px, 60vh);
   overflow-y: auto;
@@ -5082,7 +5029,10 @@ select:not([multiple]):not([size]) {
    紧凑密度；只用设计变量；≤1200px 时上下堆叠，不出横向滚动
    ============================================================ */
 
-/* 上传表单：每种输入旁边一句说明（.muted 的小字），文件控件按内容定宽 */
+/* 上传表单（第 194 节建，第 202 节整理）：每个字段都是「标题、一句说明、控件」三层，说明块至少两行高——
+   一行说明的字段底下也留出这一块，同一行的控件落在同一条水平线上（此前三列里有的字段带说明、有的不带，
+   文件控件的高度与位置各不相同）。文件选择是走词典的按钮盖在原生文件框上（.file-pick，与输入框同高 30px），
+   已选文件名占一行、太长时省略 */
 .solder-upload-form {
   display: flex;
   flex-direction: column;
@@ -5091,29 +5041,45 @@ select:not([multiple]):not([size]) {
 
 .solder-upload-fields {
   display: grid;
-  gap: 10px 18px;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px 18px;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
 }
 
-.solder-upload-fields label {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-weight: 600;
+/* 每个字段是「标题、说明、控件」三层。支持 subgrid 的浏览器里每个字段占三行、与同一排的其它字段共享行高：
+   法文、德文的标题或说明折到两行、三行时，同一排的控件仍落在同一条水平线上；不支持 subgrid 的旧浏览器
+   只按普通网格排（每个字段自己三层，行距 4px） */
+.solder-upload-field {
+  align-content: start;
+  display: grid;
+  gap: 4px;
 }
 
-.solder-upload-fields label .muted {
+@supports (grid-template-rows: subgrid) {
+  .solder-upload-field {
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+  }
+}
+
+.solder-upload-hint {
   font-size: 12px;
-  font-weight: 400;
+  line-height: 1.5;
 }
 
-.solder-upload-fields input[type='text'],
-.solder-upload-fields select {
-  max-width: 360px;
+.solder-upload-pick {
+  flex-wrap: nowrap;
+  min-height: 30px;
+  min-width: 0;
+  width: 100%;
 }
 
 .solder-upload-files {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
   font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* 板子工作台：左表 + 右侧查看器。表格与查看器各自内部滚动，页面不出横向滚动 */

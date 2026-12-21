@@ -128,6 +128,61 @@ test.describe('BOM焊接（清单第 194 节）', () => {
     await expect(page.getByTestId('solder-upload-error')).toContainText(/表头|坐标/)
   })
 
+  // 第 202 节整理的上传表单：每个字段都是「标题、一句说明、控件」三层，说明块两行高为底（字段的三行用 subgrid 与同一排
+  // 共享行高），同一排的控件落在同一条水平线上——法文、德文的标题或说明折到两行、三行时也一样；页面不出横向滚动。
+  // 选文件之后按钮改成「重新选择」并显示文件名
+  test('上传表单：每个字段都有说明，同一排的控件落在同一条水平线上', async () => {
+    for (const [locale, width] of [
+      ['zh', 1280],
+      ['fr', 1280],
+      ['de', 1024],
+      ['zh', 390],
+    ] as const) {
+      await page.context().addCookies([
+        { name: 'autobom-locale', value: locale, url: base },
+        { name: 'payload-lng', value: locale, url: base },
+      ])
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto(`${base}/solder`)
+      await expect(page.getByTestId('solder-upload')).toBeVisible()
+      const report = await page.locator('.solder-upload-form').evaluate((form) => {
+        const fields = Array.from(form.querySelectorAll('.solder-upload-field'))
+        const rows = new Map<number, Set<string>>()
+        for (const field of fields) {
+          const top = Math.round(field.getBoundingClientRect().top)
+          const control = field.children[2]?.getBoundingClientRect()
+          if (!control) continue
+          const set = rows.get(top) ?? new Set<string>()
+          set.add(`${Math.round(control.top)}:${Math.round(control.height)}`)
+          rows.set(top, set)
+        }
+        return {
+          fields: fields.length,
+          hasHint: fields.every((field) => (field.querySelector('.solder-upload-hint')?.textContent ?? '').trim().length > 0),
+          misaligned: Array.from(rows.values()).filter((set) => set.size > 1).length,
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        }
+      })
+      expect(report.fields, `${locale} ${width}`).toBeGreaterThanOrEqual(5)
+      expect(report.hasHint, `${locale} ${width}：每个字段都有一句说明`).toBe(true)
+      expect(report.misaligned, `${locale} ${width}：同一排的控件都落在同一条水平线上`).toBe(0)
+      expect(report.overflow, `${locale} ${width}：页面没有横向滚动`).toBeLessThanOrEqual(0)
+    }
+
+    await page.context().addCookies([
+      { name: 'autobom-locale', value: 'zh', url: base },
+      { name: 'payload-lng', value: 'zh', url: base },
+    ])
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.goto(`${base}/solder`)
+    const pnp = await writeFixture('pick-pnp.txt', pnpCsv)
+    await page.locator('[data-testid="solder-placements-input"] input[type="file"]').setInputFiles(pnp)
+    const pick = page.locator('[data-testid="solder-placements-input"] .solder-upload-pick')
+    await expect(pick.locator('.button')).toHaveText('重新选择')
+    await expect(pick.locator('.solder-upload-files')).toHaveText('pick-pnp.txt')
+    await page.setViewportSize({ width: 1440, height: 900 })
+  })
+
   test('点一行 → 查看器收到高亮；点板上的元件 → 左表选中对应行', async () => {
     await page.goto(boardPath)
     // 左表按每组的首个位号自然序排：C1 一行在前（下标 2），R1+R2 一组在后。点 R1+R2 那一行——

@@ -56,7 +56,7 @@ Use the language switcher in the page header: click the current language name to
 
 ## How to switch to the dark theme {#theme}
 
-Click the theme button at the bottom of the sidebar and pick "Light", "Auto" or "Dark" in the menu. On narrow screens (1200px and below) the sidebar becomes a drawer and the theme button sits at the bottom of the drawer. Without a stored choice you get "Auto", which follows the system setting. Before signing in, you can switch in the top-right corner of the sign-in page; the site header has the same button (icon only when the window is narrower than 1280px, and inside the menu at the top right on phones, 640px and below).
+Click the theme icon at the bottom of the sidebar (a sun or a moon); each click switches between light and dark. On narrow screens (1200px and below) the sidebar becomes a drawer and the icon sits at the bottom of the drawer. Without a stored choice the theme follows the system setting, shown by a small dot in the icon's bottom-right corner, and switches in real time when the system does; after you have picked by hand, Shift-click the icon (Shift + Enter or Space on the keyboard) to follow the system again. Before signing in, you can switch in the top-right corner of the sign-in page; the site header has the same icon (inside the menu at the top right on phones, 640px and below).
 
 ## How to retry a failed job {#retry}
 

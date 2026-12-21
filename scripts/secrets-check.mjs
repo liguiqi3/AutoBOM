@@ -28,7 +28,12 @@ const NAME_RULES = [
   ['私钥与证书', (file) => /\.(pem|key|p12|pfx|jks|keystore|kdbx|ppk)$/i.test(file)],
   ['SSH 私钥', (file) => /(^|\/)id_(rsa|ed25519|ecdsa|dsa)(\.|$)/i.test(file) && !/\.pub$/.test(file)],
   ['登录凭据文件', (file) => /(^|\/)(\.netrc|_netrc|\.pgpass|\.git-credentials)$/i.test(file)],
-  ['凭据与本机资料的目录', (file) => /(^|\/)(credentials|secrets|\.secrets|hk-vps-backup|\.local-infra|\.ssh|\.aws|\.gnupg)(\/|$)/i.test(file)],
+  ['凭据与本机资料的目录', (file) => /(^|\/)(credentials|secrets|\.secrets|hk-vps-backup|\.ssh|\.aws|\.gnupg)(\/|$)/i.test(file)],
+  // 维护者的本机工具 .local-infra/ 里只有工具脚本与说明随开发仓库同步（换机器时拉下来就能用）：根目录与各工具目录下的
+  // .sh / .mjs / .js / .ts / .md 与两份说明文件；密钥、词表、便携运行时、数据、备份与各次运行的产物一律不入库。
+  // 入库的那些照样要过下面第 2 类（文本里的密钥形状）
+  ['本机工具里的密钥、词表、数据与运行产物（.local-infra 下只有工具脚本与说明可以入库）', (file) =>
+    file.startsWith('.local-infra/') && !/^\.local-infra\/(?:\.gitignore|README\.md|(?:bin|ci|release|mirror|deploy)\/[^/]+\.(?:sh|mjs|cjs|js|ts|md))$/.test(file)],
   ['维护者本机的部署文档', (file) => /^docs\/hk-vps-deployment\//.test(file)],
   ['抓包与浏览器会话', (file) => /\.(har|dmp)$/i.test(file) || /(^|\/)[^/]*(storageState|storage-state|cookies?)\.json$/i.test(file)],
   ['数据库转储与备份包', (file) => /\.(dump|sql\.gz|tar\.zst|bak|orig|swp)$/i.test(file)],

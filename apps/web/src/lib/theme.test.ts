@@ -11,6 +11,7 @@ import {
   readThemePreference,
   resolveTheme,
   setThemePreference,
+  subscribeSystemDark,
   subscribeTheme,
   syncTheme,
   systemPrefersDark,
@@ -18,11 +19,11 @@ import {
   THEME_STORAGE_KEY,
 } from './theme'
 
-// 主题三选一（浅色 / 深色 / 自动，清单第 195 节，需求 R6）：
+// 主题的取值（浅色 / 深色 / 跟随系统；存储与 Cookie 的口径定在清单第 195 节、需求 R6，v2.30.1 起入口是一个图标按钮）：
 //   - 共享模块 lib/theme.ts 的纯函数单测（解析真值表、旧值兼容、跨标签页与 auto 的实时切换）；
 //   - 读源码的守护：六个语言段的键、ThemeScript 内联脚本里的 auto 与系统深浅监听、
-//     ThemeToggle 的菜单无障碍写法、Payload 后台 Cookie 的口径。
-// 查不到的写法（只能靠浏览器看）：菜单的实际定位、portal 与 fixed 在各布局里的表现——由
+//     ThemeToggle 的二态按钮写法（aria-pressed、Shift + 点击回到跟随系统）、Payload 后台 Cookie 的口径。
+// 查不到的写法（只能靠浏览器看）：图标与角上小圆点的实际显示、点一下之后的存储与 Cookie、跨标签页的按钮重画——由
 // tests/e2e/theme.e2e.spec.ts 覆盖（写了但要在起好应用的环境里跑）。
 
 const SRC = path.resolve(import.meta.dirname, '..')
@@ -100,6 +101,35 @@ describe('主题的应用与订阅（jsdom）', () => {
     expect(systemPrefersDark()).toBe(false)
     Object.defineProperty(window, 'matchMedia', { value: original, configurable: true })
     expect(systemPrefersDark()).toBe(false)
+  })
+
+  // ThemeToggle 的图标与按下态经 useSyncExternalStore 读系统的深浅：服务端快照恒为 false，水合之后靠这个订阅跟着系统重画
+  it('subscribeSystemDark：系统深浅变化时通知，退订后不再通知；没有 matchMedia 时只读不订阅、也不抛错', () => {
+    let onChange: (() => void) | undefined
+    const addEventListener = vi.fn((_type: string, handler: () => void) => {
+      onChange = handler
+    })
+    const removeEventListener = vi.fn(() => {
+      onChange = undefined
+    })
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: () => ({ matches: false, addEventListener, removeEventListener }),
+    })
+    const listener = vi.fn()
+    const unsubscribe = subscribeSystemDark(listener)
+    expect(addEventListener).toHaveBeenCalledWith('change', listener)
+    onChange?.()
+    expect(listener).toHaveBeenCalledTimes(1)
+    unsubscribe()
+    expect(removeEventListener).toHaveBeenCalledWith('change', listener)
+    onChange?.()
+    expect(listener).toHaveBeenCalledTimes(1)
+
+    // jsdom 本来没有 matchMedia：放回去，这时订阅与退订都不抛错
+    Object.defineProperty(window, 'matchMedia', { value: undefined, configurable: true })
+    expect(() => subscribeSystemDark(listener)()).not.toThrow()
+    expect(listener).toHaveBeenCalledTimes(1)
   })
 
   it('setThemePreference：写存储、解析 data-theme、派发 autobom-theme-change，并把 payload-theme 的 Cookie 同步给后台', () => {
@@ -182,17 +212,37 @@ describe('主题的应用与订阅（jsdom）', () => {
   })
 })
 
-describe('主题三选一的守护（读源码断言）', () => {
-  it('六个语言段都有三选一用到的 theme.* 键且非空；中英两句照需求的措辞', () => {
+describe('主题的守护（读源码断言）', () => {
+  it('六个语言段都有图标切换用到的 theme.* 键且非空；两条说明里的占位符六种语言一致', () => {
+    // 说明里的占位符 → 取哪个键的文字
+    const placeholders: Record<string, string[]> = {
+      'theme.titleFollowing': ['{mode}', '{action}'],
+      'theme.titleManual': ['{mode}', '{action}', '{hint}'],
+    }
     for (const [locale, dictionary] of Object.entries(dictionaries)) {
       const entries = dictionary as unknown as Record<string, string>
-      for (const key of ['theme.light', 'theme.auto', 'theme.dark', 'theme.menuLabel']) {
+      for (const key of [
+        'theme.light',
+        'theme.dark',
+        'theme.toDark',
+        'theme.toLight',
+        'theme.toggleLabel',
+        'theme.titleFollowing',
+        'theme.titleManual',
+        'theme.autoHint',
+      ]) {
         expect(typeof entries[key], `${locale} 缺 ${key}`).toBe('string')
         expect(entries[key].length, `${locale} 的 ${key} 是空文案`).toBeGreaterThan(0)
       }
+      for (const [key, names] of Object.entries(placeholders)) {
+        for (const name of names) expect(entries[key], `${locale} 的 ${key} 要留着 ${name}`).toContain(name)
+      }
+      // 提示要写到那个修饰键：法文里叫 Maj，德文里叫 Umschalt，其余几种写 Shift
+      expect(entries['theme.autoHint'], `${locale} 的回到跟随系统的提示要提到 Shift 键`).toMatch(/shift|maj\b|umschalt/i)
+      // v2.30.1 起没有菜单了：菜单名与「自动」这一项的文字不再有人用，不留死文案
+      expect(entries['theme.menuLabel'], `${locale} 还留着 theme.menuLabel`).toBeUndefined()
+      expect(entries['theme.auto'], `${locale} 还留着 theme.auto`).toBeUndefined()
     }
-    expect(dictionaries.zh['theme.auto']).toBe('自动')
-    expect(dictionaries.en['theme.auto']).toBe('Auto')
   })
 
   it('ThemeScript 的内联脚本里有 auto 与对系统深浅变化的监听（首屏不闪白、auto 实时切换）', () => {
@@ -204,13 +254,18 @@ describe('主题三选一的守护（读源码断言）', () => {
     expect(source, '要写 data-theme-preference').toContain('themePreference')
   })
 
-  it('ThemeToggle 是三选一菜单：menuitemradio 与 aria-checked、aria-haspopup、键盘走共享模块', () => {
+  it('ThemeToggle 是图标切换：一个二态按钮（aria-pressed）、当前档位写在 data-theme-preference 上、按住 Shift 点击回到跟随系统', () => {
     const source = readSource('components/ThemeToggle.tsx')
     for (const needle of [
-      `role="menuitemradio"`,
-      'aria-checked',
-      'aria-haspopup="menu"',
-      'aria-expanded',
+      'aria-pressed={dark}',
+      'aria-label=',
+      'data-theme-preference={preference}',
+      // 系统深浅也走 useSyncExternalStore（服务端快照 false）：直接读 systemPrefersDark() 会让系统深色的访客水合失败
+      'useSyncExternalStore(subscribeSystemDark, systemPrefersDark, () => false)',
+      // 普通点击在深浅之间翻转，按住 Shift 点击（键盘是 Shift + 回车 / 空格）回到 auto
+      "toggle(event.shiftKey)",
+      "setThemePreference('auto')",
+      "setThemePreference(dark ? 'light' : 'dark')",
       '@/lib/theme',
       'readThemePreference',
       'setThemePreference',
@@ -218,8 +273,11 @@ describe('主题三选一的守护（读源码断言）', () => {
     ]) {
       expect(source, `ThemeToggle 里要有 ${needle}`).toContain(needle)
     }
-    // 二态翻转的旧写法不再出现
-    expect(source, '不再是 aria-pressed 的二态按钮').not.toContain('aria-pressed')
+    // v2.30.0 及之前的三选一菜单不再出现
+    expect(source, '不再有 menuitemradio').not.toContain('menuitemradio')
+    expect(source, '不再弹出菜单').not.toContain('aria-haspopup')
+    // 渲染里不直接读系统的深浅：resolveTheme 的第二个参数只能是订阅来的那个值
+    expect(source, 'resolveTheme 的第二个参数不能直接写 systemPrefersDark()').not.toMatch(/resolveTheme\([^)]*systemPrefersDark\(\)/)
   })
 
   it('lib/theme.ts 的口径：存储键与事件名不变、监听 storage 与 matchMedia、payload-theme Cookie 按 Payload 的格式写', () => {

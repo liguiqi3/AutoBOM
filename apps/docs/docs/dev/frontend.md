@@ -56,7 +56,7 @@ flowchart LR
 | `(workbench)` | 36 | 登录后的工作台 | `requireAuthenticatedUser()` 登录守卫；查未读通知数与系统设置（站点名、维护公告）；套 `WorkShell`（侧栏 + 页头 + 内容区） |
 | `(payload)` | 1 | Payload 后台 `/admin` | Payload 生成的布局（不要手改）；另加一层 `layout.tsx` 门禁：已登录但没有 `admin.access` 权限点的账号显示「没有进入后台的权限」 |
 
-四个布局共同的三件事：`<html lang>` 随界面语言变化；`ThemeScript` 在首帧之前读本机存储的 `autobom-theme`（浅色 / 自动 / 深色三选一，口径见下面的[主题三选一](#theme)）解析出深浅写到 `<html>` 上（避免闪烁）；`I18nProvider` 把语言注入客户端上下文。工作台布局额外把登录人（只带展示字段与权限点）传给侧栏与页头。
+四个布局共同的三件事：`<html lang>` 随界面语言变化；`ThemeScript` 在首帧之前读本机存储的 `autobom-theme`（浅色 / 跟随系统 / 深色，口径见下面的[主题](#theme)）解析出深浅写到 `<html>` 上（避免闪烁）；`I18nProvider` 把语言注入客户端上下文。工作台布局额外把登录人（只带展示字段与权限点）传给侧栏与页头。
 
 辅助文件：
 
@@ -192,7 +192,7 @@ Payload 后台里的表单校验写在集合钩子里，后台表单与接口共
 | `ListPager`（配 `lib/utils/pagination.ts`） | 列表翻页条与分页参数解析（保留筛选条件） |
 | `ResizableTable` | 工作台与后台自定义页面上表格的列宽拖拽包装：不改动表格的写法，表头右缘拖动改列宽、双击恢复默认、宽度按看得见的列数记在本机；拖拽自己的样式在同目录的 `ResizableTable.module.css` |
 | `ExportLanguageSelect` | 导出语言下拉：首项跟随界面语言，其余显式指定一种 |
-| `LanguageSwitcher` / `ThemeToggle` / `ThemeScript` | 语言切换（自绘列表，选中后同时写 `autobom-locale` 与 `payload-lng`）、主题三选一（浅色 / 自动 / 深色的菜单，读写集中在 `lib/theme.ts`）与首帧前的主题脚本，做法见[主题三选一](#theme) |
+| `LanguageSwitcher` / `ThemeToggle` / `ThemeScript` | 语言切换（自绘列表，选中后同时写 `autobom-locale` 与 `payload-lng`）、主题的图标切换（浅色 / 跟随系统 / 深色，读写集中在 `lib/theme.ts`）与首帧前的主题脚本，做法见[主题](#theme) |
 | `ReviewActions` / `ApprovalActions` | 复核队列的领取 / 释放 / 分派 / 分诊按钮与四眼审批的操作条；能做什么由服务端判定，客户端只显示入口与接口给的原因 |
 | `DownloadButton` | 文件下载（原生 `<a download>`，文件名单独一行省略显示） |
 | `NavProgress` / `PageSkeleton` / `NotFoundPanel` | 路由切换进度条、列表加载骨架、404 面板 |
@@ -208,26 +208,26 @@ Payload 后台里的表单校验写在集合钩子里，后台表单与接口共
 
 - 品牌标记只有一幅原稿 `src/app/icon.svg`（蓝到青的渐变圆角方块，三条白线加一个圆点）：组件 `BrandMark.tsx` 把同一幅画画在侧栏、官网页头、登录页与 Payload 后台（尺寸可调，同一页放几份互不干扰）；浏览器标签页图标 `favicon.ico` 与主屏图标 `apple-icon.png` 由 `pnpm --dir apps/web brand:icons` 用开发依赖里的 Chromium 从这幅 SVG 渲染出来，带 `--check` 只核对不写。改了 SVG 之后重新生成，三个文件一起提交。
 - 工作台、认证页与后台共用 `src/app/styles.css`（约 3,700 行）引入令牌；官网另有 `src/app/site.css`，按职责拆在 `src/styles/site/` 下（tokens、base、header、footer、home、pages、demo、auth，入口文件只定加载顺序）；Payload 后台经 `app/(payload)/custom.scss` 引入同一份令牌并把 Payload 的中性色阶映射到应用的基调。官网自己的令牌（`styles/site/tokens.css`）只管官网的纸面、墨色、间距与阴影，颜色从工作台的令牌派生（`--site-card` 取 `--panel`、`--site-line` 取 `--line`），两个圆角与工作台的 `--radius-lg` / `--radius` 同值（10 / 6 像素）；官网页头右上角的控件（语言、主题、铃铛、账号）是工作台用的同一组组件、同一套外观（工作台的语言、铃铛与账号在页头，主题按钮在侧栏底栏）。
-- 官网在文字更宽的系统字体下不出横向滚动。Linux 上没有 Segoe UI 与苹方，拉丁文字落到 DejaVu Sans 一类的字体上，宽一到三成，德文、法文的长词会把格子撑出屏幕——v2.24.0 就是这样在公开仓库的云端检查上红的（它只在开发机上量过）。现在：标题里的词放不下时任意处断开（`overflow-wrap: anywhere`，能整词放到下一行时照旧整词放）、正文里的长词放不下时断开、网格与弹性行里的文字块最小宽度不取内容（`minmax(0, 1fr)`、`min-width: 0`）。页头另有一套：`components/SiteHeaderFit.tsx` 量这一行在每一档下需要的宽度，把结果写在 `.site-header` 的 `data-fit` 上——放得下是 `full`（都在一行），放不下先把主题按钮收成只留图标（`nolabel`），再放不下就把导航收进右上角的菜单（`compact`，与 980px 以下的排法相同）；980px 以下写 `auto`。脚本执行之前与禁用脚本时没有这个属性，样式表的兜底是账号区在页头的高度里自己折行。守着它的端到端用例在 `frontend.e2e.spec.ts`：中文手机宽度逐页、法文与德文从手机到笔记本宽度逐页，再把文字人为加宽两成上下逐页量一遍（`tests/helpers/pageOverflow.ts`，另断言页头没有长高、账号区只有一行、导航条目不折行）；还有一条把应用的脚本文件拦下来不加载（页面上没有脚本执行）、文字加宽再量一遍，守的是没有分档时样式表的兜底。新写官网的版式与页头里的控件要经得起这几条。
+- 官网在文字更宽的系统字体下不出横向滚动。Linux 上没有 Segoe UI 与苹方，拉丁文字落到 DejaVu Sans 一类的字体上，宽一到三成，德文、法文的长词会把格子撑出屏幕——v2.24.0 就是这样在公开仓库的云端检查上红的（它只在开发机上量过）。现在：标题里的词放不下时任意处断开（`overflow-wrap: anywhere`，能整词放到下一行时照旧整词放）、正文里的长词放不下时断开、网格与弹性行里的文字块最小宽度不取内容（`minmax(0, 1fr)`、`min-width: 0`）。页头另有一套：`components/SiteHeaderFit.tsx` 量这一行在每一档下需要的宽度，把结果写在 `.site-header` 的 `data-fit` 上——放得下是 `full`（都在一行），放不下就把导航收进右上角的菜单（`compact`，与 980px 以下的排法相同；v2.30.1 之前中间还有一档 `nolabel`——主题按钮带着文字，先收起文字，改成图标按钮之后没有文字可收，这一档去掉了）；980px 以下写 `auto`。脚本执行之前与禁用脚本时没有这个属性，样式表的兜底是账号区在页头的高度里自己折行。守着它的端到端用例在 `frontend.e2e.spec.ts`：中文手机宽度逐页、法文与德文从手机到笔记本宽度逐页，再把文字人为加宽两成上下逐页量一遍（`tests/helpers/pageOverflow.ts`，另断言页头没有长高、账号区只有一行、导航条目不折行）；还有一条把应用的脚本文件拦下来不加载（页面上没有脚本执行）、文字加宽再量一遍，守的是没有分档时样式表的兜底。新写官网的版式与页头里的控件要经得起这几条。
 - 表格不换行加溢出省略、粘性表头、可拖拽列宽（`data-table` 的样式）是长表格的基调；后台自定义组件的类名统一 `ab-` 前缀。
 - 图标不用图标库：`AppIcon.tsx` 里是一组内联 SVG，导航、空状态、官网共用。
 
-### 主题三选一 {#theme}
+### 主题 {#theme}
 
-前台（官网、登录页、工作台）的深浅主题是三选一：**浅色 / 自动 / 深色**，参考 v2ex 的做法做成一个按钮加下出三项的菜单。口径集中在纯工具模块 `src/lib/theme.ts`，改主题行为只改这里：
+前台（官网、登录页、工作台）的深浅主题有三种状态：**浅色 / 跟随系统 / 深色**，入口是一个图标按钮（v2.30.1 起，与文档站页头的图标同一个口径；v2.30.0 及之前是参考 v2ex 做的按钮加下出三项的菜单，按维护人 2026-12-21 的要求改掉）。口径集中在纯工具模块 `src/lib/theme.ts`，改主题行为只改这里：
 
-- 存储键 `autobom-theme`（`THEME_STORAGE_KEY`，本机 `localStorage`），取值 `light` / `dark` / `auto`；没有存储值、存储不可用（隐私模式等）或认不出的值一律按 `auto`，旧版本写入的 `light` / `dark` 照旧有效。
-- `resolveTheme(preference, systemPrefersDark)` 把三选一解析成实际深浅（`auto` 以 `prefers-color-scheme: dark` 为准），`applyTheme` 把解析结果写到 `<html data-theme>`（只写 `light` / `dark`），原始取值另写到 `<html data-theme-preference>`。`syncTheme` 按当前存储与系统偏好把 `<html>` 刷新一遍。
+- 存储键 `autobom-theme`（`THEME_STORAGE_KEY`，本机 `localStorage`），取值 `light` / `dark` / `auto`；没有存储值、存储不可用（隐私模式等）或认不出的值一律按 `auto`（跟随系统），旧版本写入的 `light` / `dark` / `auto` 照旧有效。
+- `resolveTheme(preference, systemPrefersDark)` 把取值解析成实际深浅（`auto` 以 `prefers-color-scheme: dark` 为准），`applyTheme` 把解析结果写到 `<html data-theme>`（只写 `light` / `dark`），原始取值另写到 `<html data-theme-preference>`。`syncTheme` 按当前存储与系统偏好把 `<html>` 刷新一遍。
 - `ThemeScript` 在三个布局各挂一份，先于任何 bundle 执行：它不能 import 别的模块，所以内联脚本复刻上面这套口径（改口径要两边一起改），深色使用者首屏不闪白。
-- 切换入口 `ThemeToggle`（官网页头、登录页右上角、工作台侧栏底栏共用，窄屏下收进抽屉与官网菜单；官网页头上窗口不到 1280px 宽时只留图标、640px 及以下收进右上角的菜单，规则在 `styles/site/header.css`）：按钮上 ↑ / ↓ 打开菜单；菜单里 ↑ / ↓ 与 Home / End 移动、回车或空格选中、Esc 收起并把焦点还给按钮、Tab 离开时收起；点外面收起。菜单（`theme-menu` / `theme-menu-item`，当前项带勾）portal 到 `body` 上按按钮位置现算坐标，不会被侧栏裁掉。工作台的侧栏底栏钉在侧栏底部，导航比窗口长时只有导航自己滚动，主题按钮不用滚动就看得见；它在底栏里独占一行（文字比一行还长时在按钮里折行），六种语言都不被裁掉。
+- 切换入口 `ThemeToggle`（官网页头、登录页右上角、工作台侧栏底栏共用；官网页头 640px 及以下收进右上角的菜单，窄屏的工作台在抽屉的底栏，规则在 `styles/site/header.css`）：一个 32×28 的图标按钮，浅色显示太阳、深色显示月亮，点一下在两者之间翻转；当前是深色时 `aria-pressed="true"`，原始取值写在 `data-theme-preference` 上，悬停说明写着当前是深是浅、点下去切到哪。没有手动选过就是跟随系统，图标右下角一个品牌色的小圆点表示（`theme-toggle-auto`），系统深浅变化时实时切换；按住 Shift 点击（键盘是 Shift + 回车 / 空格）回到跟随系统。按钮里存储与系统深浅都经 `useSyncExternalStore` 读取，服务端快照恒为「跟随系统 / 浅色」——在渲染里直接读 `systemPrefersDark()` 的话，系统深色的访客每一页都会水合失败（守护在 `lib/theme.test.ts`）。工作台的侧栏底栏钉在侧栏底部，导航比窗口长时只有导航自己滚动，主题图标不用滚动就看得见；它与版本号同一行、靠底栏的右边，侧栏收起时在版本圆点下方；按钮上没有文字，六种语言下宽度都一样，不被裁掉。
 - `setThemePreference` 写存储、发 `autobom-theme-change` 事件，并顺手同步 Payload 后台的 Cookie（`syncPayloadThemeCookie`）；`subscribeTheme` 监听这个事件、`storage` 事件与系统深浅变化（`auto` 时实时切换），跨标签页同步也由它兜住。
-- **Payload 后台是弱同步**：后台主题由 `@payloadcms/ui` 的 `ThemeProvider` 自己管（Cookie `payload-theme`，只认 `light` / `dark`，「跟随系统」在它那里没有取值——删 Cookie 回退系统偏好）。前台选浅色 / 深色时把 `payload-theme` 写成同一个值，选「自动」删掉它；后台只在下次打开时按这个 Cookie 起始，后台里自己切换不影响前台。
+- **Payload 后台是弱同步**：后台主题由 `@payloadcms/ui` 的 `ThemeProvider` 自己管（Cookie `payload-theme`，只认 `light` / `dark`，「跟随系统」在它那里没有取值——删 Cookie 回退系统偏好）。前台选浅色 / 深色时把 `payload-theme` 写成同一个值，回到跟随时删掉它；后台只在下次打开时按这个 Cookie 起始，后台里自己切换不影响前台。
 
-语言切换器 `LanguageSwitcher` 也从原生 `<select>` 改成了自绘列表（原生控件套圆角会露出自带边框，弹出的选项列表吃不到主题配色）：触发按钮显示当前语言名（`lang-switch-trigger`），点开是 `role="listbox"` 的菜单（`lang-switch-menu` / `lang-switch-option`，高亮经 `aria-activedescendant` 交给读屏，当前项带勾）；键位口径抽在 `languageSwitcherKeys.ts`（收起时 ↑ / ↓ / 回车 / 空格打开，展开时 ↑ / ↓ 移动、Home / End 跳到头尾、回车 / 空格选中、Esc 收起并把焦点还给按钮、Tab 离开收起）。选中后照旧把 `autobom-locale` 与 `payload-lng` 写成同一个值并 `router.refresh()`；官网页头传 `SITE_LOCALES`（全部六种），每种语言用它自己的名字显示（`LOCALE_META` 的 `label`）。
+语言切换器 `LanguageSwitcher` 也从原生 `<select>` 改成了自绘列表（原生控件套圆角会露出自带边框，弹出的选项列表吃不到主题配色）：触发按钮显示当前语言名（`lang-switch-trigger`），点开是 `role="listbox"` 的菜单（`lang-switch-menu` / `lang-switch-option`，高亮经 `aria-activedescendant` 交给读屏，当前项带勾）；键位口径抽在 `languageSwitcherKeys.ts`（收起时 ↑ / ↓ / 回车 / 空格打开，展开时 ↑ / ↓ 移动、Home / End 跳到头尾、回车 / 空格选中、Esc 收起并把焦点还给按钮、Tab 离开收起）。选中后照旧把 `autobom-locale` 与 `payload-lng` 写成同一个值并 `router.refresh()`；官网页头传 `SITE_LOCALES`（全部六种），每种语言用它自己的名字显示（`LOCALE_META` 的 `label`）。菜单的左缘贴着按钮的左缘（v2.30.1 起；此前右缘对齐，菜单比按钮宽，向左伸出六七十像素，看着像偏到了一边），按钮离屏幕右边太近、菜单伸出屏幕时组件把菜单整体左移、右边留 8px；560px 及以下按样式表通栏贴在吸顶页头之下。端到端用例逐页量这一条（`tests/helpers/languageSwitcher.ts`）。
 
 ## 国际化 {#i18n}
 
-前端的位置：词典在 `src/i18n/dictionaries.ts`（一个文件里六个语言块，4,047 个带命名空间的键）；服务端取词 `getT()`、请求路由取语言 `localeOfRequest()` 在 `src/i18n/server.ts`，客户端 `useT()` / `useLocale()` 在 `src/i18n/I18nProvider.tsx`。语言由两个 Cookie 决定：`autobom-locale`（工作台）与 `payload-lng`（Payload 后台）——工作台的语言切换器把两个都写成同一个值，后台里切换只写后者，取词以它为准，所以前台与后台始终同一种语言。后台的自定义组件用 `components/admin/useAdminLocale.ts` 取语言，要复用依赖 `I18nProvider` 的工作台组件时外面套 `AppLocaleProvider`。
+前端的位置：词典在 `src/i18n/dictionaries.ts`（一个文件里六个语言块，4,050 个带命名空间的键）；服务端取词 `getT()`、请求路由取语言 `localeOfRequest()` 在 `src/i18n/server.ts`，客户端 `useT()` / `useLocale()` 在 `src/i18n/I18nProvider.tsx`。语言由两个 Cookie 决定：`autobom-locale`（工作台）与 `payload-lng`（Payload 后台）——工作台的语言切换器把两个都写成同一个值，后台里切换只写后者，取词以它为准，所以前台与后台始终同一种语言。后台的自定义组件用 `components/admin/useAdminLocale.ts` 取语言，要复用依赖 `I18nProvider` 的工作台组件时外面套 `AppLocaleProvider`。
 
 写死中文会被守护查出来：`src/i18n/wiredText.test.ts` 按文件清单（现在 78 个）检查注释之外不出现汉字；`dictionaryKeys.test.ts` 查词典的键齐全、占位符一致、英文与法、德、韩的取值不夹汉字；`enumKeys.test.ts` 查按取值拼出来的键。新增文案的六语步骤、取词用法表与还没接全的地方都写在[国际化](/dev/i18n)里，本页不重复。
 

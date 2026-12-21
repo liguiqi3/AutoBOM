@@ -67,12 +67,13 @@ describe('上传表单的 accept 与解析器支持面一致', () => {
   })
 
   it('表单源码里的 accept 逐字对齐支持面（改任何一边，这里会红）', () => {
-    const accepts = formSource().match(/accept="([^"]+)"/g) ?? []
+    // 第 202 节起四个文件字段共用表单里的 filePicker 小函数，accept 以参数传入（accept: '...'），逐个列出来比对
+    const accepts = [...formSource().matchAll(/accept:\s*'([^']+)'/g)].map((match) => match[1])
     expect(accepts).toEqual([
-      'accept=".csv,.txt,.xlsx,.xlsm,text/plain,text/csv"',
-      'accept=".csv,.txt,.xlsx,.xlsm"',
-      'accept=".dxf"',
-      'accept=".html,.htm"',
+      '.csv,.txt,.xlsx,.xlsm,text/plain,text/csv',
+      '.csv,.txt,.xlsx,.xlsm',
+      '.dxf',
+      '.html,.htm',
     ])
   })
 })

@@ -10,6 +10,10 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./vitest.setup.ts'],
+    // 每个集成测试文件都会起一个 Payload 实例（自带连接池），默认按核数开 worker：核多的机器上（24 核同时开二十多个）
+    // 超过 PostgreSQL 默认的 100 个连接（sorry, too many clients already），大批集成用例连锁失败。上限固定 4 个
+    // （云端 CI 的运行器本来就是 4 核），与核数无关
+    maxWorkers: 4,
     // 含真实数据库、对象存储、PBKDF2 与覆盖率插桩的集成套件，负载高时单条常超 5 秒；
     // 纯单元测试子集（vitest.fast.config.mts）保持 5 秒默认
     testTimeout: 30_000,

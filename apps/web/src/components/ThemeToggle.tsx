@@ -1,206 +1,64 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { createPortal } from 'react-dom'
+import { useSyncExternalStore } from 'react'
 
 import { AppIcon } from '@/components/AppIcon'
 import { useT } from '@/i18n/I18nProvider'
-import {
-  readThemePreference,
-  setThemePreference,
-  subscribeTheme,
-  THEME_PREFERENCE_OPTIONS,
-  type ThemePreference,
-} from '@/lib/theme'
+import { readThemePreference, resolveTheme, setThemePreference, subscribeSystemDark, subscribeTheme, systemPrefersDark, type ThemePreference } from '@/lib/theme'
 
-// 主题三选一（浅色 / 自动 / 深色，清单第 195 节，需求 R6）：一个按钮 + 下出三项的
-// 菜单，当前项前面一个勾。读写都走 lib/theme.ts（存储键 autobom-theme 不变，旧的 light / dark
-// 照旧有效），跨标签页与 auto 跟随系统的实时切换由 subscribeTheme 负责。
+// 主题的图标切换：一个按钮，点一下在深色与浅色之间翻转。浅色下显示太阳、深色下显示月亮（与文档站页头的图标同一个口径）。
+// 没有手动选过（以及存储里是旧的 auto）时照旧跟随系统，图标角上一个小圆点表示「跟随系统中」；按住 Shift 点击
+// （键盘上 Shift + 回车 / 空格）回到跟随系统。读写都走 lib/theme.ts：存储键 autobom-theme、data-theme、
+// 跨标签页同步、跟随系统的实时切换、给后台的 payload-theme Cookie 都不变。
 // 导出名与用法不变（<ThemeToggle />）：官网页头、登录页与工作台侧栏底栏都引用它。
-
-const OPTIONS = THEME_PREFERENCE_OPTIONS
-
-const LABEL_KEYS: Record<ThemePreference, string> = {
-  light: 'theme.light',
-  auto: 'theme.auto',
-  dark: 'theme.dark',
-}
-
-// 菜单与按钮的距离 / 面板离屏幕边的最小距离
-const MENU_GAP = 6
-const VIEWPORT_MARGIN = 8
+// v2.30.0 及之前是一个带文字的按钮加「浅色 / 自动 / 深色」三项菜单（清单第 195 节，需求 R6），按维护人 2026-12-21
+// 的要求改成图标切换（第 202 节）。
 
 export const ThemeToggle = () => {
   const t = useT()
-  // 服务端快照恒为 auto（服务端不读存储）；水合完成后客户端快照接管，不会产生水合不一致
+  // 服务端快照恒为 auto / false（服务端不读存储，也不知道系统的深浅）：水合这一次的渲染与服务端一致，不会产生水合不一致；
+  // 水合完成后客户端快照接管，再按真实的系统深浅重画图标与按下态。图标直接读 systemPrefersDark() 的话，系统深色的访客
+  // 每一页都会水合失败（服务端按浅色渲染），整棵树在客户端重新渲染，登录页上首屏的主题脚本因此不生效
   const preference = useSyncExternalStore(subscribeTheme, readThemePreference, () => 'auto' as ThemePreference)
-  const [open, setOpen] = useState(false)
-  const rootRef = useRef<HTMLDivElement>(null)
-  const buttonRef = useRef<HTMLButtonElement>(null)
-  const menuRef = useRef<HTMLDivElement>(null)
-  const itemRefs = useRef(new Map<ThemePreference, HTMLButtonElement>())
+  const systemDark = useSyncExternalStore(subscribeSystemDark, systemPrefersDark, () => false)
+  const dark = resolveTheme(preference, systemDark) === 'dark'
+  const followingSystem = preference === 'auto'
 
-  // 面板 portal 到 body 上、fixed 定位，坐标按按钮的位置现算：默认右缘对齐按钮右缘（页头与
-  // 登录页里按钮都靠右），左右夹在屏幕里，底部放不下翻到按钮上方。不走通知面板那套
-  // 「父级 relative + 面板 absolute」：工作台的主题按钮在侧栏底栏，侧栏是 overflow-y: auto 的
-  // 滚动容器、底栏又贴着容器底边，往下弹会被裁掉；侧栏收起后整条只剩一列图标，也装不下面板的宽度
-  const positionMenu = () => {
-    const button = buttonRef.current
-    const menu = menuRef.current
-    if (!button || !menu) return
-    const rect = button.getBoundingClientRect()
-    const width = menu.offsetWidth
-    const height = menu.offsetHeight
-    let left = Math.min(rect.right - width, window.innerWidth - width - VIEWPORT_MARGIN)
-    left = Math.max(VIEWPORT_MARGIN, left)
-    let top = rect.bottom + MENU_GAP
-    if (top + height > window.innerHeight - VIEWPORT_MARGIN) top = rect.top - height - MENU_GAP
-    top = Math.max(VIEWPORT_MARGIN, top)
-    menu.style.left = `${Math.round(left)}px`
-    menu.style.top = `${Math.round(top)}px`
+  // 按钮上的说明（悬停时显示）：当前是深是浅、点下去切到哪；跟随系统时写明，手动选过时再提一句怎么回到跟随系统
+  const current = t(dark ? 'theme.dark' : 'theme.light')
+  const action = t(dark ? 'theme.toLight' : 'theme.toDark')
+  const title = followingSystem
+    ? t('theme.titleFollowing').replace('{mode}', current).replace('{action}', action)
+    : t('theme.titleManual').replace('{mode}', current).replace('{action}', action).replace('{hint}', t('theme.autoHint'))
+
+  const toggle = (reset: boolean) => {
+    if (reset) setThemePreference('auto')
+    else setThemePreference(dark ? 'light' : 'dark')
   }
 
-  useLayoutEffect(() => {
-    if (!open) return
-    positionMenu()
-    // 打开时焦点落进菜单、放在当前项上（键盘用户可以直接上下移动、回车选中）
-    itemRefs.current.get(preference)?.focus()
-    const reposition = () => positionMenu()
-    // scroll 用捕获：面板外的滚动发生在各个容器里，不冒泡到 window
-    window.addEventListener('scroll', reposition, true)
-    window.addEventListener('resize', reposition)
-    return () => {
-      window.removeEventListener('scroll', reposition, true)
-      window.removeEventListener('resize', reposition)
-    }
-  }, [open, preference])
-
-  // 点外面、焦点（Tab）走到外面都收起
-  useEffect(() => {
-    if (!open) return
-    const inside = (target: Node) => Boolean(rootRef.current?.contains(target) || menuRef.current?.contains(target))
-    const onPointerDown = (event: PointerEvent) => {
-      if (!inside(event.target as Node)) setOpen(false)
-    }
-    const onFocusIn = (event: FocusEvent) => {
-      if (!inside(event.target as Node)) setOpen(false)
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    document.addEventListener('focusin', onFocusIn)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown)
-      document.removeEventListener('focusin', onFocusIn)
-    }
-  }, [open])
-
-  const close = (refocus = false) => {
-    setOpen(false)
-    if (refocus) buttonRef.current?.focus()
-  }
-
-  const select = (option: ThemePreference) => {
-    setThemePreference(option)
-    close(true)
-  }
-
-  // 焦点此刻在哪一项上（没有落在菜单里时按当前选中的算）
-  const focusedIndex = () => {
-    const active = document.activeElement
-    const index = OPTIONS.findIndex((option) => itemRefs.current.get(option) === active)
-    return index >= 0 ? index : OPTIONS.indexOf(preference)
-  }
-
-  const focusOption = (index: number) => {
-    itemRefs.current.get(OPTIONS[((index % OPTIONS.length) + OPTIONS.length) % OPTIONS.length])?.focus()
-  }
-
-  const onMenuKeyDown = (event: React.KeyboardEvent) => {
-    const index = focusedIndex()
-    if (event.key === 'ArrowDown') {
+  const onKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    // 键盘上按住 Shift 回车 / 空格：回到跟随系统。自己接住，不让按钮再按普通点击翻转一次
+    if (event.shiftKey && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault()
-      focusOption(index + 1)
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault()
-      focusOption(index - 1)
-    } else if (event.key === 'Home') {
-      event.preventDefault()
-      focusOption(0)
-    } else if (event.key === 'End') {
-      event.preventDefault()
-      focusOption(OPTIONS.length - 1)
-    } else if (event.key === 'Escape') {
-      event.preventDefault()
-      // 不把 Esc 传给外层（比如窄屏侧栏抽屉的关闭），只收菜单
-      event.stopPropagation()
-      close(true)
-    } else if (event.key === 'Tab') {
-      // 焦点自然走到下一个元素，菜单跟着收起
-      setOpen(false)
+      toggle(true)
     }
-    // 回车 / 空格由 button 的原生行为触发 onClick，这里不用管
   }
 
   return (
-    <div
-      className="theme-toggle-wrap"
-      onKeyDown={(event) => {
-        // 焦点还在按钮上时按 Esc（菜单开着）：收起并保持焦点在按钮上，同样不传给外层
-        if (open && event.key === 'Escape') {
-          event.preventDefault()
-          event.stopPropagation()
-          close(true)
-        }
-      }}
-      ref={rootRef}
-    >
+    <div className="theme-toggle-wrap">
       <button
-        aria-expanded={open}
-        aria-haspopup="menu"
-        aria-label={t('theme.menuLabel')}
+        aria-label={t('theme.toggleLabel')}
+        aria-pressed={dark}
         className="theme-toggle"
-        onClick={() => setOpen((value) => !value)}
-        onKeyDown={(event) => {
-          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-            event.preventDefault()
-            setOpen(true)
-          }
-        }}
-        ref={buttonRef}
-        suppressHydrationWarning
-        title={t('theme.menuLabel')}
+        data-theme-preference={preference}
+        onClick={(event) => toggle(event.shiftKey)}
+        onKeyDown={onKeyDown}
+        title={title}
         type="button"
       >
-        <span aria-hidden="true" className="theme-toggle-icon" />
-        <span className="theme-toggle-label">{t(LABEL_KEYS[preference])}</span>
+        <AppIcon data-icon={dark ? 'moon' : 'sun'} height={16} name={dark ? 'moon' : 'sun'} width={16} />
+        {followingSystem && <span aria-hidden="true" className="theme-toggle-auto" />}
       </button>
-
-      {open &&
-        createPortal(
-          <div aria-label={t('theme.menuLabel')} className="theme-menu" onKeyDown={onMenuKeyDown} ref={menuRef} role="menu">
-            {OPTIONS.map((option) => {
-              const current = preference === option
-              return (
-                <button
-                  aria-checked={current}
-                  className={`theme-menu-item${current ? ' is-current' : ''}`}
-                  key={option}
-                  onClick={() => select(option)}
-                  ref={(element) => {
-                    if (element) itemRefs.current.set(option, element)
-                    else itemRefs.current.delete(option)
-                  }}
-                  role="menuitemradio"
-                  tabIndex={current ? 0 : -1}
-                  type="button"
-                >
-                  <span aria-hidden="true" className="theme-menu-check">{current ? <AppIcon height={16} name="check" width={16} /> : null}</span>
-                  <span>{t(LABEL_KEYS[option])}</span>
-                </button>
-              )
-            })}
-          </div>,
-          document.body,
-        )}
     </div>
   )
 }

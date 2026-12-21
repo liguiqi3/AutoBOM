@@ -87,7 +87,7 @@ const WIRED_FILES = [
   'components/admin/RequestErrorLookup.tsx',
   // 页头的语言切换器（第 195 节起自绘列表）：无障碍标签与提示文字走词典；选项上的语言名是数据（各语言写自己的名字）
   'components/LanguageSwitcher.tsx',
-  // 主题三选一的按钮与首屏内联脚本（清单第 195 节；脚本是复刻 lib/theme.ts 口径的字符串，同样无界面中文）
+  // 主题的图标按钮与首屏内联脚本（清单第 195 节定口径、第 202 节改成图标按钮；脚本是复刻 lib/theme.ts 口径的字符串，同样无界面中文）
   'components/ThemeToggle.tsx',
   'components/ThemeScript.tsx',
   // 加工费规则库：版本、明细编辑与代码映射（清单第 197 节）

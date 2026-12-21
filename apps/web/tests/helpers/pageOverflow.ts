@@ -81,7 +81,7 @@ export const expectSiteHeaderFit = async (page: Page, where: string) => {
   if (!(await hasSiteHeader(page))) return
   await expect(page.locator('.site-header'), `${where}：页头的分档还没有算出来`).toHaveAttribute(
     'data-fit',
-    /^(full|nolabel|compact|auto)$/,
+    /^(full|compact|auto)$/,
   )
 }
 
@@ -163,7 +163,7 @@ export const expectSiteHeaderShape = async (page: Page, where: string) => {
   if (!(await hasSiteHeader(page))) return
   const shape = await measureSiteHeader(page)
   if (shape.fit === 'auto') return
-  expect(shape.fit, `${where}：页头的分档`).toMatch(/^(full|nolabel|compact)$/)
+  expect(shape.fit, `${where}：页头的分档`).toMatch(/^(full|compact)$/)
   expect(shape.innerHeight, `${where}：页头长高了（${shape.innerHeight}px，导航栏的高度是 ${shape.navHeight}px）`).toBeLessThanOrEqual(
     shape.navHeight + 0.5,
   )
