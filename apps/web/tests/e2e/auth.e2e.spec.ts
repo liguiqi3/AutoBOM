@@ -73,6 +73,56 @@ test.describe('应用登录与登出', () => {
     return accountAudits(action)
   }
 
+  // v2.31.1：登录页的图标与布局——左侧三条要点的图标在 34×34 的方框里居中（原先被说明文字的 .auth-points span
+  // 规则改成 block，图标掉到左上角），左侧内容列在面板里横向居中（宽屏不再贴着左边），「记住登录」的勾选框
+  // 是 15×15 且与文字垂直居中（原先被全局 input 的 min-height: 30px 撑高）
+  test('登录页布局：要点图标居中、内容列居中、记住登录的勾选框对齐', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.goto(`${serverURL}/login`)
+    await expect(page.locator('.auth-aside')).toBeVisible()
+    const report = await page.evaluate(() => {
+      const r = (el: Element) => el.getBoundingClientRect()
+      const icons = Array.from(document.querySelectorAll('.auth-points .point-icon')).map((box) => {
+        const svg = box.querySelector('svg')
+        if (!svg) return { dx: 999, dy: 999 }
+        const b = r(box)
+        const s = r(svg)
+        return { dx: Math.abs(s.left - b.left - (b.right - s.right)), dy: Math.abs(s.top - b.top - (b.bottom - s.bottom)) }
+      })
+      const aside = r(document.querySelector('.auth-aside') as Element)
+      const inner = r(document.querySelector('.auth-aside-inner') as Element)
+      const checkbox = document.querySelector('input[name="rememberMe"]') as HTMLInputElement
+      const label = checkbox.closest('label') as HTMLElement
+      const c = r(checkbox)
+      const l = r(label)
+      return {
+        icons,
+        centerDelta: Math.abs(inner.left + inner.width / 2 - (aside.left + aside.width / 2)),
+        checkbox: [Math.round(c.width), Math.round(c.height)],
+        checkboxCenterDelta: Math.abs(c.top + c.height / 2 - (l.top + l.height / 2)),
+      }
+    })
+    expect(report.icons.length).toBe(3)
+    for (const icon of report.icons) {
+      expect(icon.dx, '要点图标横向居中').toBeLessThanOrEqual(1)
+      expect(icon.dy, '要点图标纵向居中').toBeLessThanOrEqual(1)
+    }
+    expect(report.centerDelta, '左侧内容列在面板里横向居中').toBeLessThanOrEqual(2)
+    expect(report.checkbox).toEqual([15, 15])
+    expect(report.checkboxCenterDelta, '记住登录的勾选框与文字垂直居中').toBeLessThanOrEqual(1)
+
+    // 宽屏（1920）下内容列仍居中
+    await page.setViewportSize({ width: 1920, height: 1000 })
+    await page.goto(`${serverURL}/login`)
+    const wide = await page.evaluate(() => {
+      const aside = document.querySelector('.auth-aside')?.getBoundingClientRect()
+      const inner = document.querySelector('.auth-aside-inner')?.getBoundingClientRect()
+      if (!aside || !inner) return 999
+      return Math.abs(inner.left + inner.width / 2 - (aside.left + aside.width / 2))
+    })
+    expect(wide, '1920 宽下左侧内容列仍居中').toBeLessThanOrEqual(2)
+  })
+
   test('登录表单：错误口令给出可读提示并落审计，正确口令进入工作台', async ({ page }) => {
     // 先打开页面再提交：此时服务器由页面入口预热过。v0.10.0 的登录失败分支在这种情况下不生效
     // （Payload 的错误类在服务端被打包了多份副本，跨副本的 instanceof 不成立）

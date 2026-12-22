@@ -8,6 +8,7 @@ export type AppIconName =
   | 'audit'
   | 'bell'
   | 'check'
+  | 'chevron-down'
   | 'close'
   | 'compare'
   | 'console'
@@ -57,6 +58,7 @@ const icons: Record<AppIconName, ReactNode> = {
     </>
   ),
   check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
+  'chevron-down': <path d="m6 9 6 6 6-6" />,
   console: (
     <>
       <rect height="18" rx="2.5" width="18" x="3" y="3" />

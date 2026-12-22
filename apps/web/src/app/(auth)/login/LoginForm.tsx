@@ -198,7 +198,7 @@ export const LoginForm = ({
             <label htmlFor="password">{t('login.password')}</label>
             <input id="password" name="password" required type="password" />
           </div>
-          <label>
+          <label className="inline-check">
             <input name="rememberMe" type="checkbox" /> {t('login.remember')}
           </label>
         </>

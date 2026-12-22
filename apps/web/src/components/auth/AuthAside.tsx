@@ -10,25 +10,27 @@ export const AuthAside = async ({ note, title }: { note: string; title: string }
   const { t } = await getT()
   return (
     <aside className="auth-aside">
-      <Brand subtitle={t('brand.tagline')} />
-      <div className="auth-copy">
-        <span className="eyebrow">{t('auth.eyebrow')}</span>
-        <h1>{title}</h1>
-        <p>{note}</p>
+      <div className="auth-aside-inner">
+        <Brand subtitle={t('brand.tagline')} />
+        <div className="auth-copy">
+          <span className="eyebrow">{t('auth.eyebrow')}</span>
+          <h1>{title}</h1>
+          <p>{note}</p>
+        </div>
+        <ul className="auth-points">
+          {pointIcons.map((icon, index) => (
+            <li key={icon}>
+              <span className="point-icon">
+                <AppIcon name={icon} />
+              </span>
+              <div>
+                <b>{t(`auth.p${index + 1}.t`)}</b>
+                <span>{t(`auth.p${index + 1}.d`)}</span>
+              </div>
+            </li>
+          ))}
+        </ul>
       </div>
-      <ul className="auth-points">
-        {pointIcons.map((icon, index) => (
-          <li key={icon}>
-            <span className="point-icon">
-              <AppIcon name={icon} />
-            </span>
-            <div>
-              <b>{t(`auth.p${index + 1}.t`)}</b>
-              <span>{t(`auth.p${index + 1}.d`)}</span>
-            </div>
-          </li>
-        ))}
-      </ul>
     </aside>
   )
 }

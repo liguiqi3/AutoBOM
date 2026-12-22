@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useEffect, useId, useRef, useState } from 'react'
 
+import { AppIcon } from '@/components/AppIcon'
 import { LOCALE_COOKIE, LOCALE_META, LOCALES, PAYLOAD_ADMIN_LOCALE_COOKIE, type Locale } from '@/i18n/config'
 import { useLocale, useT } from '@/i18n/I18nProvider'
 
@@ -133,11 +134,11 @@ export const LanguageSwitcher = ({ locales = LOCALES }: { locales?: readonly Loc
         type="button"
       >
         <span aria-hidden="true" className="lang-switch-globe">
-          🌐
+          <AppIcon height={14} name="globe" width={14} />
         </span>
         <span className="lang-switch-current">{LOCALE_META[shown].label}</span>
         <span aria-hidden="true" className="lang-switch-caret">
-          ▾
+          <AppIcon height={12} name="chevron-down" width={12} />
         </span>
       </button>
       {open && (

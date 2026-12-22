@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 
+import { AppIcon } from '@/components/AppIcon'
 import { useT } from '@/i18n/I18nProvider'
 import type { SessionUser } from '@/lib/auth/session'
 import { LogoutButton } from './LogoutButton'
@@ -54,7 +55,7 @@ export const UserMenu = ({ user }: { user: SessionUser }) => {
         onClick={() => setOpen((value) => !value)}
         type="button"
       >
-        ▾
+        <AppIcon height={12} name="chevron-down" width={12} />
       </button>
       {open && (
         <div className="user-menu-panel" data-testid="user-menu-panel" role="menu">

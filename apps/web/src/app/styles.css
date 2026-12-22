@@ -160,6 +160,19 @@ textarea:focus {
   outline: none;
 }
 
+/* 勾选框与单选框：不用文本输入框的 30px 最小高度与 10px 内边距，原生外观自己画；各处与文字对齐
+   （v2.31.1 修：登录页「记住登录」的勾选框曾撑成 30px 高、与文字错位） */
+input[type='checkbox'],
+input[type='radio'] {
+  width: 15px;
+  height: 15px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  vertical-align: middle;
+  accent-color: var(--brand);
+}
+
 ::placeholder {
   color: var(--muted);
 }
@@ -176,7 +189,7 @@ textarea:focus {
   letter-spacing: 0.02em;
 }
 
-.field input,
+.field input:not([type='checkbox']):not([type='radio']),
 .field select,
 .field textarea {
   width: 100%;
@@ -186,15 +199,17 @@ textarea:focus {
 .inline-check {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
+  width: fit-content;
+  cursor: pointer;
   font-size: 12.5px;
   font-weight: 550;
 }
 
 .inline-check input {
-  width: 14px;
-  height: 14px;
-  accent-color: var(--brand);
+  flex: none;
+  width: 15px;
+  height: 15px;
 }
 
 /* ---- Layout Shell ---- */
@@ -2460,12 +2475,14 @@ tbody tr:hover {
 
 .lang-switch-globe,
 .lang-switch-caret {
-  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   line-height: 1;
 }
 
 .lang-switch-caret {
-  font-size: 10px;
+  opacity: 0.75;
 }
 
 /* 菜单贴着按钮下出、左缘对齐按钮的左缘（v2.30.1 起；原先右缘对齐，菜单比按钮宽、向左伸出六七十像素，
@@ -5042,7 +5059,21 @@ select:not([multiple]):not([size]) {
 .solder-upload-fields {
   display: grid;
   gap: 12px 18px;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* 宽屏固定三列（6 个字段正好两排；此前 auto-fit 在 1440px 以上会排成四列、第二排只剩两个字段），
+   中等宽度两列、手机一列 */
+@media (max-width: 900px) {
+  .solder-upload-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .solder-upload-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* 每个字段是「标题、说明、控件」三层。支持 subgrid 的浏览器里每个字段占三行、与同一排的其它字段共享行高：
