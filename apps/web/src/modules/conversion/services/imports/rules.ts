@@ -12,6 +12,8 @@ export type AdminImportJobData = {
   importJobId: string
   storedFileId: string
   triggeredBy?: string
+  // 物料导入写进哪个物料库（清单第 205 节）；别的类型与早于物料库的任务没有这一项
+  libraryId?: string
 }
 
 const pickRuleImporter = (filename: string) => {

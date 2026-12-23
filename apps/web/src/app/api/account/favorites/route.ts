@@ -19,7 +19,7 @@ export const GET = async (request: Request) => {
     const page = Number(params.get('page')) || 1
     const limit = Number(params.get('limit')) || 20
 
-    const result = await listFavorites(payload, { userId: String(auth.user.id), page, limit })
+    const result = await listFavorites(payload, { user: auth.user, page, limit })
     return jsonOk({
       favorites: result.docs.map((row) => ({
         id: row.id,

@@ -84,7 +84,7 @@ export const userGuideEn: HelpPart = {
               rows: [
                 ['System administrator', 'Everything: users, roles, publishing rule versions, integrations and API keys, data maintenance', '—'],
                 ['Material engineer', 'BOM conversion, rules (truth tables, operators), import jobs, material governance, data maintenance', 'Managing users and roles, publishing rule versions'],
-                ['User', 'Upload, review and export BOMs within the assigned customers; projects and reports; their own regex rules', 'Quotations, truth tables and rule versions, prices, administration'],
+                ['User', 'Upload, review and export BOMs within the assigned customers; projects and reports; their own regex rules and material libraries', 'Quotations, truth tables and rule versions, prices, administration'],
                 ['Read-only auditor', 'View everything, read-only (including audit logs and quotations)', 'Any change'],
               ],
             },
@@ -172,6 +172,7 @@ export const userGuideEn: HelpPart = {
               items: [
                 'Open "BOM Conversion" and pick the customer this BOM belongs to (required).',
                 'Choose the Excel file (.xlsx and .xlsm are supported).',
+                'Under "Material library", choose which material library this BOM is matched against: the system library or a library you created yourself (when you have one, it is preselected; see 3.2).',
                 'When the customer has import profiles (header row, column aliases, preprocessing), pick one; the customer\'s default profile is used otherwise.',
                 'After submitting, the page confirms that the job was created and links to its details; parsing runs in the background queue.',
                 'On the job detail page follow the staging validation counts, the parsed rows and the matching progress; a failure shows a readable reason.',
@@ -798,8 +799,28 @@ export const userGuideEn: HelpPart = {
           ],
         },
         {
+          id: 'ug-libraries',
+          title: '3.2 My material libraries',
+          blocks: [
+            { type: 'para', text: 'Material data is kept in separate material libraries. The system library is maintained by the platform and available to every account; you can also create your own library, import your company\'s material workbook into it and match BOMs against it. A library you created is visible and usable only by you (and by management roles whose data scope is "All"): other accounts see neither the library nor its materials and import jobs.' },
+            {
+              type: 'steps',
+              items: [
+                'Open "My material libraries" in the sidebar, fill in a name (required, up to 60 characters) and a description under "New material library", then click "Create".',
+                'In that row, pick your material workbook with "Choose file" (.xlsx or .xlsm, headers in the first row) and click "Import materials". The list refreshes every 4 seconds; when the job finishes, the material count and the revision of that row update and the status column shows "Completed".',
+                'Go back to "BOM Conversion" and pick your library under "Material library" (when you have one, the most recently changed is preselected); the remaining steps are the same as usual.',
+              ],
+            },
+            { type: 'para', text: 'Workbook format: it needs at least a material code column and a material name column. Manufacturer part number, package, category and parameter columns such as resistance, capacitance, tolerance, voltage, power and inductance are all recognised, with Chinese or English headers (English spellings include MaterialCode, Name, ManufacturerPN, Package, Category, Resistance, Capacitance, Tolerance, Voltage, Power, Inductance). If you are unsure, click "Download the example workbook" above the list and follow it.' },
+            { type: 'para', text: 'Unlike the system library, your own library keeps the material codes from the workbook; they are not converted to AB codes. Updates go by material code: importing the same code again overwrites that material (its parameters and aliases are rebuilt from the new file), while materials that do not appear in the file are left untouched. Each account can create up to 20 libraries.' },
+            { type: 'para', text: "One matching run searches exactly one library. With your own library selected, the candidates for that BOM come only from this library; materials in the system library do not take part. The matching run records which library and which revision it used (visible on the run's detail page), and later reruns keep the library recorded on the BOM by default." },
+            { type: 'para', text: "The revision increases by one after each successful import. It is only a counter that says how many times the library's data has been replaced: it does not keep the materials of each revision, and there is no way to roll back to one." },
+            { type: 'note', text: 'A material library belongs to the account that created it and is not shared through the customer scope: colleagues who have the customer in their scope can see the BOM and its candidates, but the material a candidate points to is in your library, so they cannot read it (the material column stays empty; the score breakdown still carries the material code and part number from the match). To share one set of material data across a team, have an administrator import it into the system library. Deleting a library also deletes its materials, parameters and aliases. A library whose materials are referenced by matching candidates, review decisions, prices or truth records cannot be deleted: rename it, or create another library and import there. Manual binding in the review workbench, material favorites and material usage records can only name materials in libraries you can use (the system library and your own); material change requests only target the system library.' },
+          ],
+        },
+        {
           id: 'ug-governance',
-          title: '3.2 Material data governance',
+          title: '3.3 Material data governance',
           blocks: [
             {
               type: 'para',
@@ -840,7 +861,7 @@ export const userGuideEn: HelpPart = {
         },
         {
           id: 'ug-runs',
-          title: '3.3 Matching runs',
+          title: '3.4 Matching runs',
           blocks: [
             { type: 'para', text: 'Every matching run is recorded with its row count, match rate, duration and the rule version used. The run page shows the distribution of top-1 match sources and the top candidate of each row, including score and reason.' },
             {
@@ -855,7 +876,7 @@ export const userGuideEn: HelpPart = {
         },
         {
           id: 'ug-reuse',
-          title: '3.4 Material reuse rate',
+          title: '3.5 Material reuse rate',
           blocks: [
             {
               type: 'para',

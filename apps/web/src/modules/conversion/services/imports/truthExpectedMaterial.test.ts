@@ -3,21 +3,33 @@ import type { Payload } from 'payload'
 import { truthRecordsImporter } from '@autobom/importers'
 import { describe, expect, it, vi } from 'vitest'
 
+import { SYSTEM_MATERIAL_LIBRARY_ID } from '@/modules/materials'
+
 import { resolveTruthExpectedMaterials } from './truthExpectedMaterial'
 
 // 真值表「期望物料」一列换成物料（清单第 180 节）：物料编码唯一，按它找；物料库换用 AB 编号之后（清单第 194 节）
 // 原物料编码（legacyCode）也认；制造商 PN 只对应一只物料时才算找到；
-// 对不上的行带着读得懂的原因进暂存。替身物料库只认 where 里的 in 列表，与真实查询一样区分大小写
+// 对不上的行带着读得懂的原因进暂存。替身物料库只认 where 里的 in 列表，与真实查询一样区分大小写。
+// 物料按库归属之后（清单第 205 节）每次查询都带着「系统库」这一个条件：替身核对它，不在系统库范围里的查询一律当查不到
 type LibraryMaterial = { id: string; materialCode: string; manufacturerPN?: string; legacyCode?: string }
+type CodeCondition = { in: string[] }
+type LibraryWhere = { and: Array<Record<string, CodeCondition | { equals: string }>> }
+
+// 查询条件拆成「按哪个字段找」与「库的范围」
+const parseWhere = (where: LibraryWhere): { field: 'materialCode' | 'legacyCode' | 'manufacturerPN'; condition: CodeCondition; libraryId: string } => {
+  const [codeClause, libraryClause] = where.and
+  const field = (Object.keys(codeClause)[0] ?? '') as 'materialCode' | 'legacyCode' | 'manufacturerPN'
+  return { field, condition: codeClause[field] as CodeCondition, libraryId: String((libraryClause?.library as { equals?: string } | undefined)?.equals ?? '') }
+}
 
 const buildPayload = (library: LibraryMaterial[]) =>
   ({
-    find: vi.fn(async (args: { collection: string; where: { materialCode?: { in: string[] }; legacyCode?: { in: string[] }; manufacturerPN?: { in: string[] } } }) => {
+    find: vi.fn(async (args: { collection: string; where: LibraryWhere }) => {
       if (args.collection !== 'materials') return { docs: [] }
-      const condition = args.where.materialCode ?? args.where.legacyCode ?? args.where.manufacturerPN
-      const field = args.where.materialCode ? 'materialCode' : args.where.legacyCode ? 'legacyCode' : 'manufacturerPN'
+      const { field, condition, libraryId } = parseWhere(args.where)
       const wanted = new Set(condition?.in ?? [])
-      return { docs: library.filter((material) => wanted.has(String(material[field] ?? ''))) }
+      // 只在系统库里找：别的库里的同一个编号是别的物料
+      return { docs: libraryId === SYSTEM_MATERIAL_LIBRARY_ID ? library.filter((material) => wanted.has(String(material[field] ?? ''))) : [] }
     }),
   }) as unknown as Pick<Payload, 'find'>
 
@@ -109,8 +121,10 @@ describe('真值表的期望物料换成物料库里的物料', () => {
     expect(records.filter((record) => record.validationErrors.some((issue) => issue.field === 'expectedMaterial'))).toHaveLength(600)
     // 601 种写法：物料编码两批；没找到的 600 种再按原物料编码查两批、按 PN 查两批
     expect(payload.find).toHaveBeenCalledTimes(6)
-    const queries = (payload.find as unknown as { mock: { calls: Array<[args: { where: Record<string, unknown> }]> } }).mock.calls
-    expect(queries.map(([args]) => Object.keys(args.where)[0])).toEqual(['materialCode', 'legacyCode', 'manufacturerPN', 'materialCode', 'legacyCode', 'manufacturerPN'])
+    const queries = (payload.find as unknown as { mock: { calls: Array<[args: { where: LibraryWhere }]> } }).mock.calls
+    expect(queries.map(([args]) => parseWhere(args.where).field)).toEqual(['materialCode', 'legacyCode', 'manufacturerPN', 'materialCode', 'legacyCode', 'manufacturerPN'])
+    // 每一条查询都只在系统库里找
+    expect(queries.every(([args]) => parseWhere(args.where).libraryId === SYSTEM_MATERIAL_LIBRARY_ID)).toBe(true)
   })
 
   it('这一格写的是原物料编码（换 AB 编号之前的编号，留在 legacyCode 里）：按物料编码找不到时按原编号找到，不再按 PN 查', async () => {

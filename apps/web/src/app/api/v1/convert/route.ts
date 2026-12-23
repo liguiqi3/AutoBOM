@@ -28,6 +28,7 @@ const convertSchema = z
     customerCode: z.string().trim().optional(),
     versionLabel: z.string().trim().max(200).optional(),
     matchingProfileId: z.string().trim().optional().nullable(),
+    materialLibraryId: z.string().trim().optional().nullable(),
     topK: z.number().int().min(1).max(10).optional(),
     persist: z.boolean().optional().default(false),
     // 行数上限不在这里拦：校验里写了上限，超限的请求会回 422。交给 convertBomHeadless 回 413，文案指向异步接口，
@@ -53,6 +54,7 @@ export async function POST(request: Request) {
           customerCode: body.customerCode,
           versionLabel: body.versionLabel,
           matchingProfileId: body.matchingProfileId,
+          materialLibraryId: body.materialLibraryId,
           topK: body.topK,
           persist: body.persist,
           idempotencyKey,

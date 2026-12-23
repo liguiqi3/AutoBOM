@@ -5,6 +5,7 @@ import { DEPENDENT_LABELS, requireNoDependents } from '@/lib/payload/dependents'
 import { allow, can, scopeConstraint } from '@/lib/access/policy'
 
 import { L, N } from '@/lib/payload/labels'
+import { libraryScopeOf } from '@/modules/materials'
 
 export const ImportJobs: CollectionConfig = {
   slug: 'import-jobs',
@@ -32,15 +33,19 @@ export const ImportJobs: CollectionConfig = {
     // 任务只由上传与重试接口在系统层面创建（带操作人、走文件存储与幂等）。这里一律拒绝：后台不出现「新建」入口，
     // 也不能经 Payload REST 直接造出没有来源文件的任务
     create: () => false,
-    // 数据范围是「全部」的角色可读全部；受限的角色只能读自己触发的 BOM 转化任务。
+    // 数据范围是「全部」的角色可读全部；受限的角色只能读自己触发的 BOM 转化任务，
+    // 以及往自己的私有物料库里导入的任务（清单第 205 节：导入自己的物料数据之后要能跟进任务状态与失败原因）。
     // 否则上传后无法跟进任务状态：「最近任务」恒为空、「查看任务详情」显示无权限。
-    // 规则 / 物料 / 真值等后台数据导入任务不对他们开放
-    read: ({ req }): Where | boolean => {
+    // 规则 / 真值 / 价格与系统库的物料导入任务不对他们开放
+    read: async ({ req }): Promise<Where | boolean> => {
       if (!can(req.user, 'jobs.read')) return false
       const constraint = scopeConstraint(req.user, { owner: 'triggeredBy' })
       if (constraint === true) return true
       if (!constraint) return false
-      return { and: [constraint, { jobType: { equals: 'bom_import' } }] }
+      const ownBom = { and: [constraint, { jobType: { equals: 'bom_import' } }] }
+      const { ownIds } = await libraryScopeOf(req.payload, req.user, req.context)
+      if (ownIds.length === 0) return ownBom
+      return { or: [ownBom, { and: [{ jobType: { equals: 'material_import' } }, { library: { in: ownIds } }] }] }
     },
     update: () => false,
     // 状态、统计、重试与回滚这些字段只由上传、重试、回滚在系统层面写入（带操作人、overrideAccess）；
@@ -65,6 +70,8 @@ export const ImportJobs: CollectionConfig = {
       admin: { components: { Cell: '/components/admin/DictionaryCell#JobTypeCell' } },
     },
     { name: 'sourceFile', label: L('来源文件', 'Source file'), type: 'relationship', relationTo: 'stored-files' },
+    // 物料导入的目标物料库（清单第 205 节）：系统库的导入任务也记；别的类型的任务为空
+    { name: 'library', label: L('目标物料库', 'Target material library'), type: 'relationship', relationTo: 'material-libraries', index: true },
     { name: 'sourceHash', label: L('来源 Hash', 'Source hash'), type: 'text', index: true },
     {
       name: 'status',

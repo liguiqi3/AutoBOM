@@ -31,7 +31,7 @@ export default async function MatchingRunDetailPage({ params }: { params: Promis
   const detail = await loadMatchingRunDetail(id, user).catch(() => null)
   if (!detail) notFound()
   const { locale, t } = await getT()
-  const { run, bomFile, ruleVersion, stats, conversion, top1 } = detail
+  const { run, bomFile, ruleVersion, materialLibrary, stats, conversion, top1 } = detail
 
   return (
     <>
@@ -77,6 +77,15 @@ export default async function MatchingRunDetailPage({ params }: { params: Promis
           <span className="muted">{t('field.ruleVersion')}</span>
           <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '100%' }}>
             {ruleVersion?.versionCode || '—'}
+          </strong>
+        </div>
+        {/* 物料库（清单第 205 节）：这次匹配对着哪个库的第几版；系统库的名字按界面语言取词 */}
+        <div data-testid="run-material-library">
+          <span className="muted">{t('field.materialLibrary')}</span>
+          <strong>
+            {materialLibrary
+              ? `${materialLibrary.kind === 'system' ? t('lib.systemName') : materialLibrary.name} (${t('lib.revisionShort')} ${materialLibrary.revision})`
+              : t('lib.systemName')}
           </strong>
         </div>
         <div>

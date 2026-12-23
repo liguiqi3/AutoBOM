@@ -10,6 +10,7 @@ import { emailBody, notifyRecipients, type NotificationRecipient } from '@/modul
 import { recordAudit } from '@/modules/platform'
 
 import { applyMaterialMergeInTx } from './governance'
+import { SYSTEM_MATERIAL_LIBRARY_ID } from './libraries'
 
 // 物料主数据变更申请与审批服务（N7-02）：
 //   - 任何具备 materials.read 的账号均可发起新建 / 修改 / 停用 / 合并申请
@@ -24,6 +25,9 @@ import { applyMaterialMergeInTx } from './governance'
 //   - 审批通过时把拟变更字段改之前的值记在申请上（previousChanges）与这条审批的审计记录里（变更前 / 变更后）：
 //     在动物料之前、同一个事务里读出来，所以记的是真正被改掉的那一份值（提交之后物料又被改过的话，以审批时为准）；
 //     处理过的申请从此显示「改之前 → 改之后」，不用再去翻物料的审计记录（清单第 143 节）
+//   - 变更申请只针对系统物料库（清单第 205 节）：这是维护平台主数据的流程，账号私有库里的物料靠重新导入工作簿来更新。
+//     目标物料、合并的重复物料与「编码有没有被占用」都只在系统库里看——这里取物料越过访问控制，不按库收窄的话，
+//     知道 ID 就能对别人私有库里的物料提修改、停用或合并申请
 
 export type MaterialChangeRequestType = 'create' | 'update' | 'deprecate' | 'merge'
 
@@ -141,9 +145,18 @@ const findMaterial = async (payload: Payload, id: string, req?: PayloadRequest):
     .findByID({ collection: 'materials', id, depth: 0, overrideAccess: true, disableErrors: true, req })
     .catch(() => null)) as Record<string, unknown> | null
 
-// 这个物料编码是否已经有别的物料在用（与集合上的唯一约束同口径：区分大小写、整串相等）
+// 系统库里的物料；不在系统库里的（账号的私有库）对变更申请来说等于不存在
+const systemMaterialOf = async (payload: Payload, id: string, req?: PayloadRequest): Promise<Record<string, unknown> | null> => {
+  const material = await findMaterial(payload, id, req)
+  return material && relationId(material.library) === SYSTEM_MATERIAL_LIBRARY_ID ? material : null
+}
+
+// 这个物料编码在系统库里是否已经有别的物料在用（与库里的唯一约束同口径：编码按库唯一、区分大小写、整串相等；
+// 私有库里的编码各编各的，不算占用）
 const codeInUse = async (payload: Payload, code: string, excludeId: string, req?: PayloadRequest): Promise<boolean> => {
-  const where: Where = { and: [{ materialCode: { equals: code } }, ...(excludeId ? [{ id: { not_equals: excludeId } }] : [])] }
+  const where: Where = {
+    and: [{ materialCode: { equals: code } }, { library: { equals: SYSTEM_MATERIAL_LIBRARY_ID } }, ...(excludeId ? [{ id: { not_equals: excludeId } }] : [])],
+  }
   const { totalDocs } = await payload.count({ collection: 'materials', where, overrideAccess: true, req })
   return totalDocs > 0
 }
@@ -222,7 +235,7 @@ export const createMaterialChangeRequest = async (
     code = String(changes.materialCode)
   } else {
     if (!input.targetMaterialId) throw new APIError('请指定目标物料。', 422)
-    const target = await findMaterial(payload, input.targetMaterialId)
+    const target = await systemMaterialOf(payload, input.targetMaterialId)
     if (!target) throw new APIError('目标物料不存在。', 404)
     if (input.requestType === 'update') {
       changes = withoutUnchangedFields(changes, target)
@@ -240,7 +253,7 @@ export const createMaterialChangeRequest = async (
     if (input.requestType === 'merge') {
       if (!input.duplicateMaterialId) throw new APIError('合并申请必须指定待合并的重复物料。', 422)
       if (input.duplicateMaterialId === input.targetMaterialId) throw new APIError('主物料与重复物料不能相同。', 422)
-      const dup = await findMaterial(payload, input.duplicateMaterialId)
+      const dup = await systemMaterialOf(payload, input.duplicateMaterialId)
       if (!dup) throw new APIError('待合并的重复物料不存在。', 404)
       // 已经停用的重复物料合并时会拒绝；提交时就拦住，免得留下一条批不掉的申请
       if (dup.isActive === false) throw new APIError('待合并物料已处于停用状态。', 422)
@@ -362,6 +375,8 @@ const decideOne = async (payload: Payload, input: DecideInput & { user: Actor },
           collection: 'materials',
           data: {
             ...toMaterialData(changes),
+            // 新建的是系统库的物料（变更申请只针对系统库）
+            library: SYSTEM_MATERIAL_LIBRARY_ID,
             materialCode,
             normalizedName: String(changes.normalizedName ?? '').trim(),
             lifecycleStatus: (changes.lifecycleStatus as 'active' | 'trial' | 'eol' | 'unknown') || 'active',
@@ -377,7 +392,10 @@ const decideOne = async (payload: Payload, input: DecideInput & { user: Actor },
       } else {
         // 目标物料（合并申请的重复物料）在提交之后被删掉时，外键会把申请上的关联置空（ON DELETE SET NULL），这里就缺了目标
         if (!targetMaterialId) throw new APIError('申请缺少目标物料。', 422)
-        code = String((await findMaterial(payload, targetMaterialId, req))?.materialCode ?? '')
+        // 提交时核对过它在系统库里；这里再确认一遍（物料不能在库之间移动，查不到就是被删了）
+        const target = await systemMaterialOf(payload, targetMaterialId, req)
+        if (!target) throw new APIError('目标物料不存在。', 404)
+        code = String(target.materialCode ?? '')
         if (doc.requestType === 'update') {
           if (
             typeof changes.materialCode === 'string' &&
@@ -413,8 +431,10 @@ const decideOne = async (payload: Payload, input: DecideInput & { user: Actor },
         } else if (doc.requestType === 'merge') {
           const dupId = relationId(doc.duplicateMaterial)
           if (!dupId) throw new APIError('合并申请缺少主物料或重复物料。', 422)
-          duplicateCode = String((await findMaterial(payload, dupId, req))?.materialCode ?? '')
-          auditedPrevious = valuesOf(await findMaterial(payload, dupId, req), ['isActive', 'lifecycleStatus'])
+          const dup = await systemMaterialOf(payload, dupId, req)
+          if (!dup) throw new APIError('待合并的重复物料不存在。', 404)
+          duplicateCode = String(dup.materialCode ?? '')
+          auditedPrevious = valuesOf(dup, ['isActive', 'lifecycleStatus'])
           auditedMaterialId = dupId
           applied = { isActive: false, lifecycleStatus: 'eol' }
           const merged = await applyMaterialMergeInTx(payload, req, {

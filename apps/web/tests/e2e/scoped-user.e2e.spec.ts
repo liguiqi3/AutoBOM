@@ -190,4 +190,71 @@ test.describe('普通用户的 BOM 转化链路', () => {
     await expect(card.locator('.metric-value a')).toHaveAttribute('href', '/bom-import')
     expect(Number(await card.locator('.metric-value').innerText())).toBeGreaterThanOrEqual(1)
   })
+
+  // 物料库（清单第 205 节）：普通用户在自己的库里建库、改名、删除；系统库只读；有自己的库之后上传页多出选库的选单
+  test('我的物料库：新建、改名、删除自己的库，系统库只读，上传页可以选库', async ({ page }) => {
+    const response = await page.request.post(`${serverURL}/api/auth/login`, { data: { identifier: scopedEmail, password: scopedPassword } })
+    expect(response.ok()).toBe(true)
+    await page.goto(`${serverURL}/libraries`)
+    await expect(page.locator('main h1')).toHaveText('我的物料库')
+    await expect(page.getByRole('navigation').getByRole('link', { name: '我的物料库' })).toBeVisible()
+
+    // 系统库那一行：只有「查看物料」，没有导入、改名与删除（普通用户没有「数据导入」与「物料：维护」）
+    const systemRow = page.locator('main tbody tr').filter({ hasText: '系统物料库' })
+    await expect(systemRow).toBeVisible()
+    await expect(systemRow.getByRole('button', { name: '改名' })).toHaveCount(0)
+    await expect(systemRow.getByRole('button', { name: '删除' })).toHaveCount(0)
+    await expect(systemRow.getByRole('button', { name: '导入物料' })).toHaveCount(0)
+    await expect(systemRow.getByRole('link', { name: '查看物料' })).toHaveAttribute('href', /\/materials\?library=/)
+
+    // 新建：空名字时按钮是灰的，填了名字才能点；新行是私有库
+    const name = `e2e 库 ${Date.now().toString(36)}`
+    await expect(page.getByTestId('library-create')).toBeDisabled()
+    await page.getByTestId('library-name').fill(name)
+    await page.getByTestId('library-create').click()
+    const row = page.locator('main tbody tr').filter({ hasText: name })
+    await expect(row).toBeVisible()
+    await expect(row).toContainText('私有库')
+    const libraryId = ((await row.getByRole('link', { name: '查看物料' }).getAttribute('href')) || '').split('library=').pop() || ''
+    expect(libraryId).toMatch(/^[0-9a-f-]{36}$/)
+
+    // 改名：展开小表单，保存后清单按新名字显示
+    const renamed = `${name}（改）`
+    await row.getByRole('button', { name: '改名' }).click()
+    await page.getByTestId(`library-rename-name-${libraryId}`).fill(renamed)
+    await page.getByTestId(`library-rename-save-${libraryId}`).click()
+    await expect(page.locator('main tbody tr').filter({ hasText: renamed })).toBeVisible()
+    await expect(page.locator('main tbody tr').filter({ hasText: name })).toHaveCount(1)
+
+    // 上传页：有自己的库之后多出「物料库」选单，默认选最近改动的那个（自己的库）
+    await page.goto(`${serverURL}/bom-import`)
+    const select = page.getByTestId('material-library-select')
+    await expect(select).toBeVisible()
+    await expect(select.locator('option')).toContainText(['系统物料库', renamed])
+    expect(await select.inputValue()).toBe(libraryId)
+
+    // 删除要确认；空库删得掉，清单里不再有它
+    page.once('dialog', (dialog) => void dialog.accept())
+    await page.goto(`${serverURL}/libraries`)
+    await page.getByTestId(`library-delete-${libraryId}`).click()
+    await expect(page.locator('main tbody tr').filter({ hasText: renamed })).toHaveCount(0)
+    // 库删掉之后上传页的选单收起
+    await page.goto(`${serverURL}/bom-import`)
+    await expect(page.getByTestId('material-library-select')).toHaveCount(0)
+  })
+
+  test('我的物料库在英文界面下的标题与按钮', async ({ page }) => {
+    const response = await page.request.post(`${serverURL}/api/auth/login`, { data: { identifier: scopedEmail, password: scopedPassword } })
+    expect(response.ok()).toBe(true)
+    await page.context().addCookies([{ name: 'autobom-locale', value: 'en', url: serverURL }])
+    await page.goto(`${serverURL}/libraries`)
+    await expect(page.locator('main h1')).toHaveText('My material libraries')
+    await expect(page.getByRole('button', { name: 'Create', exact: true })).toBeVisible()
+    // 系统库那一行：名字、类型与「查看物料」都是英文（没有改名、删除与导入的按钮）
+    const systemRow = page.locator('main tbody tr').filter({ hasText: 'System material library' })
+    await expect(systemRow).toBeVisible()
+    await expect(systemRow).toContainText('System')
+    await expect(systemRow.getByRole('link', { name: 'View materials' })).toHaveAttribute('href', /\/materials\?library=/)
+    await expect(systemRow.getByRole('button')).toHaveCount(0)
+  })
 })

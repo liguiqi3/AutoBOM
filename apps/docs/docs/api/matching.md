@@ -8,9 +8,11 @@ import { AppLink } from '@site/src/components/AppLink';
 
 ## 重跑匹配 {#rerun}
 
-`POST /api/matching-runs/{runId}/rerun`（请求体可选 `{ "matchingProfileId": "<方案 ID> | default" }`）
+`POST /api/matching-runs/{runId}/rerun`（请求体可选 `{ "matchingProfileId": "<方案 ID> | default", "materialLibraryId": "<物料库 ID>" }`）
 
 以上一次成功完成的匹配运行里的人工结论为基准，为同一份 BOM 追加一次新的匹配运行。使用**当前已发布**的规则版本，策略为「性能优先」。匹配方案（v0.19.0）省略时按「客户的首选匹配方案（客户偏好）→ 客户默认方案 → 全局默认方案 → 系统默认策略」解析；传 `"default"` 强制用系统默认策略。方案在入队前校验（存在、启用、属于该客户或全局），不合法直接返回错误。客户偏好的替代料策略在这里同样生效（「严格按原厂料号」时四条替代来源都关掉）。
+
+`materialLibraryId` 指定这次对着哪个物料库匹配（见[我的物料库](/api/materials#libraries)）：不给时沿用 BOM 上记的库（上传时选的，没选过是系统库）；给了就用它，要当前账号用得了（不存在 `422`、无权 `403`）。响应与运行记录上带的 `materialLibraryId` 是这次实际用的库。
 
 ```json
 { "success": true, "status": "queued", "bomFileId": "…", "matchingProfileId": "…", "matchingProfileName": "严格 PN" }

@@ -8,6 +8,8 @@ import { transactionClientOf } from '@/lib/db/transactionClient'
 import { getRedisConnection } from '@/lib/queue/queues'
 import { PublicError } from '@/lib/utils/errors'
 
+import { libraryScopeOf } from './libraries'
+
 // 物料复用统计（清单第 196 节，需求 R3）。口径（维护人已定）：
 //   1. 复用的来源是复核结论：bom-row-reviews 只追加，一行的「当前结论」按 created_at 最新的一条取；
 //      只有确认候选 / 手工绑定这两种结论会写出 selectedMaterial（撤销、驳回、待处理、忽略都不写），
@@ -637,24 +639,37 @@ export type MaterialReuseFilter = {
   manufacturer?: string
   pkg?: string
   lifecycle?: string
+  // 物料库（清单第 205 节）：只列这个库里的物料；不给就是这个账号读得到的全部库
+  libraryId?: string
 }
 
 // 按复用次数倒序列出物料（同次数按编码排）：与列表页的筛选条件一一对应（包含匹配与列表页一致）。
 // 返回排序后的物料 ID 与总数，页面再按 ID 把行取回来（不带 overrideAccess，走集合自己的访问控制），保持列表页其余字段走 Payload。
-// 物料行本身是全局主数据（与普通路径一致），排序依据「复用次数」按调用人的客户范围收窄（与集合 read 策略同一个判定）：
-// 范围判定为拒绝时子查询为空，全部按编码排——行集不变，收窄的只是排序里用到的使用数据
+// 物料行按物料库收窄（清单第 205 节）：这条 SQL 不经过集合的访问控制，范围在这里自己带上——数据范围是「全部」的账号
+// 看所有库，其余只列系统库与自己私有库里的物料（与集合 read 策略同一个判定，libraryScopeOf）；查不到范围时按什么都读不到处理。
+// 排序依据「复用次数」另按调用人的客户范围收窄（usageCustomerScope）：范围判定为拒绝时子查询为空，全部按编码排
 export const listMaterialIdsByReuse = async (
   payload: Payload,
-  { q, category, manufacturer, pkg, lifecycle }: MaterialReuseFilter,
+  { q, category, manufacturer, pkg, lifecycle, libraryId }: MaterialReuseFilter,
   { page = 1, limit = 20 }: { page?: number; limit?: number } = {},
   user: Actor,
 ): Promise<{ totalDocs: number; ids: string[] }> => {
-  void payload
+  const libraryScope = await libraryScopeOf(payload, user).catch(() => null)
+  const readableLibraries = libraryScope?.seesAll ? null : (libraryScope?.readableIds ?? [])
   const scope = usageCustomerScope(user)
   const client = await getDbPool().connect()
   try {
     const clauses: string[] = []
     const filterValues: unknown[] = []
+    // 物料库的范围：null 是不受限；给了库就只列它（页面上的选单只给用得了的库，这里不再核对）
+    if (readableLibraries) {
+      filterValues.push(readableLibraries)
+      clauses.push(`m.library_id = ANY($${filterValues.length})`)
+    }
+    if (libraryId) {
+      filterValues.push(libraryId)
+      clauses.push(`m.library_id = $${filterValues.length}`)
+    }
     const like = (column: string, value: string) => {
       filterValues.push(`%${value}%`)
       clauses.push(`${column} ILIKE $${filterValues.length}`)

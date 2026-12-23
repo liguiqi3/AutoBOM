@@ -1,10 +1,12 @@
 import type { CollectionBeforeDeleteHook, CollectionConfig } from 'payload'
 
 import { auditAfterChange, auditAfterDelete } from '@/modules/platform'
-import { DEPENDENT_LABELS, requireNoDependents } from '@/lib/payload/dependents'
 import { allow } from '@/lib/access/policy'
+import { DEPENDENT_LABELS, requireNoDependents } from '@/lib/payload/dependents'
 
 import { L, N } from '@/lib/payload/labels'
+
+import { assertLibraryWritable, defaultLibrary, keepLibrary, libraryRead, libraryWrite } from '../services/libraryAccess'
 
 // 删物料时连带删掉收藏（资料这一轮）：收藏是个人偏好、不是要保留的历史记录；
 // 与删账号清个人规则同一做法（users 的删除钩子删 user-regex-rules），发生在行删除之前，外键（set null）不会真的触发
@@ -26,17 +28,24 @@ export const Materials: CollectionConfig = {
     group: L('主数据', 'Master data'),
     defaultColumns: ['materialCode', 'normalizedName', 'category', 'manufacturerPN', 'lifecycleStatus'],
   },
+  // (物料库, 物料编码) 唯一：编码只在库里唯一，不同账号的私有库各编各的号（清单第 205 节）
+  indexes: [{ fields: ['library', 'materialCode'], unique: true }],
+  // 访问控制按物料库收窄（services/libraryAccess.ts）：系统库所有人可读，私有库只有建立人与数据范围是「全部」的角色
   access: {
-    create: allow('materials.write'),
-    read: allow('materials.read'),
-    update: allow('materials.write'),
-    delete: allow('materials.write'),
+    create: libraryWrite,
+    read: libraryRead,
+    update: libraryWrite,
+    delete: libraryWrite,
   },
   fields: [
+    // 物料库：这只料属于哪一份物料主数据。新建时没给就是系统库（defaultLibrary 在校验之前补上），定了之后不换库（keepLibrary）。
+    // 配置里不设必填：必填的话每处新建物料的代码都得自己带库，而它们要的都是系统库。库里的这一列是非空的
+    { name: 'library', label: L('物料库', 'Material library'), type: 'relationship', relationTo: 'material-libraries', index: true },
     // 对外的物料编码是 AB 编号（AB + 至少 11 位数字，规则见 @autobom/core 的 abMaterialCodeOf）：
     // 导入时由工作簿原编号换出（原编号留在 legacyCode），存量数据由迁移修正。
-    // 这里保存时不强制：后台手工新建或修改填什么存什么（测试夹具也靠自编的编码建料与清理），记在已知限制里
-    { name: 'materialCode', label: L('物料编码', 'Material code'), type: 'text', required: true, unique: true, index: true },
+    // 这里保存时不强制：后台手工新建或修改填什么存什么（测试夹具也靠自编的编码建料与清理），记在已知限制里。
+    // 唯一性是按库的（上面的组合索引），不是全库：自建库里的物料保留账号自己的编号，不换成 AB 编号
+    { name: 'materialCode', label: L('物料编码', 'Material code'), type: 'text', required: true, index: true },
     {
       // 工作簿里的原编号（换出 AB 编号之前的写法）：仍然认原编号的入口（真值表「期望物料」、人工绑定、
       // 价格数据导入）靠它找到物料。原编号属于特定企业的编号体系，只给数据维护看；不设唯一——
@@ -136,6 +145,8 @@ export const Materials: CollectionConfig = {
     },
   ],
   hooks: {
+    beforeValidate: [defaultLibrary],
+    beforeChange: [assertLibraryWritable, keepLibrary],
     beforeDelete: [
       deleteFavoritesOfMaterial,
       requireNoDependents([

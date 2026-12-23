@@ -123,6 +123,8 @@ export default buildConfig({
     // 主数据
     customers.Customers,
     customers.Projects,
+    // 物料库（清单第 205 节）：物料主数据按库归属——系统库加账号自建的私有库，排在物料之前
+    materials.MaterialLibraries,
     materials.Materials,
     materials.MaterialCategories,
     materials.Manufacturers,

@@ -8,6 +8,7 @@ import { accessibleCustomerIds, can, canAccessCustomer, seesEverything } from '@
 import { runInTransaction } from '@/lib/payload/transaction'
 import { enqueueInTransaction, flushOutboxById } from '@/lib/queue/outbox'
 import { resolveMatchingProfileForBom } from '@/modules/matching'
+import { resolveMaterialLibrary } from '@/modules/materials'
 import { getPayloadClient } from '@/lib/payload'
 import { handleRouteError, jsonError, jsonOk } from '@/lib/utils/http'
 
@@ -21,7 +22,8 @@ const relationId = (value: unknown) => {
 }
 
 // 重跑匹配（PRD §13.3）：基于同一 BOM 文件追加新的 matching-run，历史运行与候选保持可回放。
-// 请求体可选 { matchingProfileId }：指定匹配方案；'default' 强制用系统默认策略；省略时按客户首选方案 → 客户默认 → 全局默认 → 系统默认
+// 请求体可选 { matchingProfileId, materialLibraryId }：matchingProfileId 指定匹配方案，'default' 强制用系统默认策略，省略时按客户首选方案 → 客户默认 → 全局默认 → 系统默认；
+// materialLibraryId 指定对着哪个物料库匹配（清单第 205 节），省略时沿用这份 BOM 上传时选的库
 export const POST = async (request: Request, context: { params: Promise<{ id: string }> }) => {
   try {
     const { id } = await context.params
@@ -55,9 +57,12 @@ export const POST = async (request: Request, context: { params: Promise<{ id: st
     }
 
     // 方案在入队前就校验（存在、启用、属于该客户或全局），不合法直接 4xx，不让 Worker 去失败
-    const body = (await request.json().catch(() => ({}))) as { matchingProfileId?: unknown }
+    const body = (await request.json().catch(() => ({}))) as { matchingProfileId?: unknown; materialLibraryId?: unknown }
     const requestedProfileId = typeof body?.matchingProfileId === 'string' && body.matchingProfileId.trim() ? body.matchingProfileId.trim() : undefined
     const resolvedProfile = await resolveMatchingProfileForBom(payload, { customerId, profileId: requestedProfileId })
+    // 物料库同理：请求里给了就核对用得了（系统库或自己的私有库），没给沿用这份 BOM 上传时（或上次重跑时）用的库
+    const requestedLibraryId = typeof body?.materialLibraryId === 'string' && body.materialLibraryId.trim() ? body.materialLibraryId.trim() : relationId(bomFile.materialLibrary) || undefined
+    const materialLibrary = await resolveMaterialLibrary(payload, { user: auth.user, libraryId: requestedLibraryId })
 
     // 事务内登记重跑外箱任务并落审计（N6-01），提交后立即尽力投递到 BullMQ
     const outboxId = await runInTransaction(payload, async (req) => {
@@ -71,6 +76,7 @@ export const POST = async (request: Request, context: { params: Promise<{ id: st
           triggeredBy: auth.user!.id,
           matchMode: '性能优先',
           matchingProfileId: resolvedProfile?.id ?? null,
+          materialLibraryId: String(materialLibrary.id),
           // 重跑完成后自动刷新转化结果文件：按重跑的人此刻的界面语言导出
           locale: await localeOfRequest(request),
         },
@@ -84,7 +90,7 @@ export const POST = async (request: Request, context: { params: Promise<{ id: st
           action: 'rerun_matching',
           targetType: 'bom-files',
           targetId: bomFileId,
-          afterData: { previousRunId: id, customerId, matchingProfileId: resolvedProfile?.id ?? null, matchingProfileName: resolvedProfile?.name ?? null },
+          afterData: { previousRunId: id, customerId, matchingProfileId: resolvedProfile?.id ?? null, matchingProfileName: resolvedProfile?.name ?? null, materialLibraryId: String(materialLibrary.id) },
         },
         { req },
       )
@@ -92,7 +98,7 @@ export const POST = async (request: Request, context: { params: Promise<{ id: st
     })
     await flushOutboxById(outboxId)
 
-    return jsonOk({ status: 'queued', bomFileId, matchingProfileId: resolvedProfile?.id ?? null, matchingProfileName: resolvedProfile?.name ?? null })
+    return jsonOk({ status: 'queued', bomFileId, matchingProfileId: resolvedProfile?.id ?? null, matchingProfileName: resolvedProfile?.name ?? null, materialLibraryId: String(materialLibrary.id) })
   } catch (error) {
     return handleRouteError(error, undefined, request)
   }

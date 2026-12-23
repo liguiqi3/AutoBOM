@@ -12,6 +12,7 @@ import { getPayloadClient } from '@/lib/payload'
 import { readSystemSettings } from '@/lib/settings'
 import { putObject } from '@/lib/storage/objectStorage'
 import { handleRouteError, jsonError, jsonOk } from '@/lib/utils/http'
+import { resolveMaterialLibrary } from '@/modules/materials'
 
 export const runtime = 'nodejs'
 
@@ -46,6 +47,8 @@ export const POST = async (request: Request) => {
     const matchingProfileId = formId('matchingProfileId')
     const exportTemplateId = formId('exportTemplateId')
     const projectId = formId('projectId')
+    // 物料库（清单第 205 节）：对着哪个物料库匹配。没给时是系统库
+    const materialLibraryId = formId('materialLibraryId')
     // 导出语言：上传时取界面语言，随任务传给 Worker（导入完成后的自动导出按它写表名、表头与取值；重试时沿用）
     const locale = await localeOfRequest(request)
     const autoCarryOver = formData.get('autoCarryOver') === 'on'
@@ -69,6 +72,8 @@ export const POST = async (request: Request) => {
       dueAt: formData.get('reviewDueAt'),
       projectName: formData.get('projectName'),
     })
+    // 物料库只能选自己用得了的（系统库或自己的私有库），在存文件之前核对：选错了不会留下没人引用的文件
+    const materialLibrary = await resolveMaterialLibrary(payload, { user: auth.user, libraryId: materialLibraryId })
     if (projectId) {
       const project = (await payload.findByID({ collection: 'projects', id: projectId, depth: 0, overrideAccess: true }).catch(() => null)) as
         | { id?: string; name?: string; customer?: unknown }
@@ -163,6 +168,8 @@ export const POST = async (request: Request) => {
             matchingProfileId: matchingProfileId ?? null,
             exportTemplateId: exportTemplateId ?? null,
             locale,
+            // 物料库：重试时沿用
+            materialLibraryId: String(materialLibrary.id),
           },
         },
         // user 透传：让导入任务的审计钩子记录操作人
@@ -180,7 +187,7 @@ export const POST = async (request: Request) => {
           action: 'upload_bom',
           targetType: 'import-jobs',
           targetId: createdJob.id,
-          afterData: { filename: file.name, customerId, sha256: stored.sha256, size: stored.size, conversionProfileId: conversionProfileId ?? null, ...(Object.keys(review).length > 0 ? { review } : {}) },
+          afterData: { filename: file.name, customerId, sha256: stored.sha256, size: stored.size, conversionProfileId: conversionProfileId ?? null, materialLibraryId: String(materialLibrary.id), ...(Object.keys(review).length > 0 ? { review } : {}) },
         },
         { req },
       )
@@ -208,6 +215,7 @@ export const POST = async (request: Request) => {
           matchingProfileId,
           exportTemplateId,
           locale,
+          materialLibraryId: String(materialLibrary.id),
         },
       })
 

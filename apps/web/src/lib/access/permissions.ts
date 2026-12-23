@@ -104,6 +104,14 @@ export const permissionCatalog = {
   'customers.write': entry('客户：维护', 'Customers: edit', '新建与修改客户', 'Create and edit customers'),
   'materials.read': entry('物料：查看', 'Materials: view', '查看物料库', 'View the material library'),
   'materials.write': entry('物料：维护', 'Materials: edit', '新建与修改物料、参数与别名', 'Create and edit materials, parameters and aliases'),
+  // 物料库（清单第 205 节）：账号自建私有库是自己的权限点，不复用 materials.write——普通用户能往自己的库里导料，
+  // 不因此能改系统库；也不复用 jobs.import——那是后台数据导入的权限点
+  'libraries.own': entry(
+    '物料库：自建维护',
+    'Material libraries: manage own',
+    '新建自己的物料库，往里导入物料，修改、删除自己库里的物料与库本身；匹配时选用自己的库',
+    'Create your own material libraries, import materials into them, edit or delete their materials and the libraries themselves; use them when matching',
+  ),
   'prices.read': entry('价格：查看', 'Prices: view', '查看价格表、价格条目与汇率', 'View price lists, price items and exchange rates'),
   'prices.manage': entry(
     '价格：维护',
@@ -162,6 +170,7 @@ const GROUP_OF_DOMAIN: Record<string, string> = {
   solder: 'conversion',
   customers: 'master',
   materials: 'master',
+  libraries: 'master',
   prices: 'quotation',
   quotes: 'quotation',
   fees: 'quotation',

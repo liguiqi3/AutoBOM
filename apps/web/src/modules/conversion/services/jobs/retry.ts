@@ -49,6 +49,8 @@ type UploadParams = {
   // 结构化 JSON 来源（v0.34.0）：BOM 的版本标识与来源标记（来源标记在任务跑完过之后才有；没跑完就失败的由 Worker 按来源文件判断）
   versionLabel?: string
   bomSource?: string
+  // 物料库（清单第 205 节）：上传时选的
+  materialLibraryId?: string | null
 }
 
 export const requestRetry = async (payload: Payload, { id, user }: { id: string; user: User | null | undefined }) => {
@@ -83,7 +85,8 @@ export const requestRetry = async (payload: Payload, { id, user }: { id: string;
         queue: 'import-queue',
         jobName: queueName,
         jobId: `${queueName}-retry-${id}-${Date.now()}`,
-        data: { importJobId: id, storedFileId: sourceFileId, triggeredBy },
+        // 物料导入重试时写回原来的库（任务记录上记着）
+        data: { importJobId: id, storedFileId: sourceFileId, triggeredBy, ...(relationId(job.library) ? { libraryId: relationId(job.library) } : {}) },
       })
       await recordAudit(
         payload,
@@ -135,6 +138,8 @@ export const requestRetry = async (payload: Payload, { id, user }: { id: string;
         // JSON 来源的 BOM 沿用原来的版本标识与来源（任务完成时 Worker 会把它们重新写回 stagingStats）
         versionLabel: params.versionLabel || undefined,
         bomSource: params.bomSource || undefined,
+        // 物料库沿用原任务的
+        materialLibraryId: typeof params.materialLibraryId === 'string' && params.materialLibraryId ? params.materialLibraryId : undefined,
       },
     })
     await recordAudit(

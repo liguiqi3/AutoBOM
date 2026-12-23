@@ -12,6 +12,8 @@ export const dynamic = 'force-dynamic'
 
 const schema = z.object({
   topK: z.number().int().min(1).max(10).optional(),
+  // 物料库（清单第 205 节）：对着哪个物料库推荐；不给时是系统库
+  materialLibraryId: z.string().trim().optional().nullable(),
   items: z
     .array(
       z.object({
@@ -31,7 +33,7 @@ export async function POST(request: Request) {
     const payload = await getPayloadClient()
     const auth = await authenticateV1Request(payload, request, 'materials:read')
     const body = schema.parse(await request.json().catch(() => ({})))
-    const results = await matchMaterialsBatch(payload, { items: body.items, topK: body.topK, actor: auth.actor })
+    const results = await matchMaterialsBatch(payload, { items: body.items, topK: body.topK, actor: auth.actor, materialLibraryId: body.materialLibraryId })
     return NextResponse.json({ success: true, data: results }, { headers: rateLimitHeaders(auth.rateLimit) })
   } catch (err) {
     return handleRouteError(err, undefined, request)

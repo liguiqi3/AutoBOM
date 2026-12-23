@@ -15,6 +15,7 @@ import { AppLink } from '@site/src/components/AppLink';
 | `customerId` | text | Yes | Customer ID |
 | `file` | file | Yes | `.xlsx` or `.xlsm`, at most 50 MB (`BOM_UPLOAD_MAX_BYTES`) |
 | `importProfileId` | text | No | The import profile to use. When omitted, the default profile of the customer applies |
+| `materialLibraryId` | text | No | Which material library this BOM is matched against (see [My material libraries](/api/materials#libraries)); the system library when omitted. The account must be able to use that library: `422` when it does not exist, `403` without permission. The chosen library is recorded on the BOM and reused by default on a re-run |
 | `arrangement` | text | No | `列` (columns, the default), `行` (rows), `列，有合并` (columns with merged cells). These are the literal values the server compares |
 | `matchMode` | text | No | `性能优先` (performance first, the default), `MPN优先` (MPN first) |
 | `needGearQuery` | text | No | Pass `on` to enable gear candidate hints |

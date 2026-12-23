@@ -18,6 +18,8 @@ import { isPlaceholderText } from '@autobom/importers'
 import { extractPackageFromDescription, packageHintOf } from '@autobom/importers/shared/param-extract'
 import type { Payload, Where } from 'payload'
 
+import { SYSTEM_MATERIAL_LIBRARY_ID, scopedToLibraries } from '@/modules/materials'
+
 import { gearFamilies, loadGearLibraries, snapToGearValues } from './gearTable'
 import { isStrategyEnabled, mainStrategyOrder, resolveMatchingPolicy, type MatchingPolicy } from './matchingPolicy'
 
@@ -65,6 +67,9 @@ type MatchingOptions = {
   truthRecords?: TruthRecordLite[]
   // 匹配方案（v0.19.0）：候选数量、各项分值与阈值、策略开关、物料过滤。没给时按默认值（= 引入方案之前的行为）
   policy?: MatchingPolicy
+  // 物料库（清单第 205 节）：这次匹配在哪几个物料库里找候选。没给时只有系统库——物料主数据按库隔离，
+  // 不带范围的查询会把别的账号的料混进候选。真实的运行（runMatchingForBomFile）按运行记录的库传
+  libraries?: readonly string[]
 }
 
 type TruthRecordLite = { inputSignature: string; expectedMaterial?: string | { id: string } | null }
@@ -1147,6 +1152,9 @@ export const findCandidatesWithDiagnostics = async (
   options: MatchingOptions = {},
 ): Promise<PipelineResult> => {
   const policy = resolveMatchingPolicy(options.policy)
+  // 物料目录的查询范围：物料、参数、别名上的每一次查询都限定在这次运行的物料库里（services/catalog.ts 的接缝）。
+  // 真值记录不属于物料主数据，照旧用原样的 payload 查
+  const catalog = scopedToLibraries(payload, options.libraries?.length ? options.libraries : [SYSTEM_MATERIAL_LIBRARY_ID])
   const truthMatch = options.customerName
     ? await resolveTruthMatch(payload, row, options.customerName, options.truthRecords)
     : null
@@ -1165,11 +1173,16 @@ export const findCandidatesWithDiagnostics = async (
   const stageRegistry: Record<'truth' | 'pn' | 'parameter', StrategyStage<void>> = {
     truth: {
       id: 'truth',
-      run: () =>
-        truthMatch?.expectedMaterialId && policy.truthExpectedScore > 0
-          ? [
+      // 期望物料要在这几个库里才采用：真值表是平台一份，它指的料多半在系统库里，拿它当私有库的候选就串库了
+      run: async () => {
+        const expectedId = truthMatch?.expectedMaterialId
+        if (!expectedId || policy.truthExpectedScore <= 0) return []
+        const inScope = await catalog.find({ collection: 'materials', where: { id: { equals: expectedId } }, depth: 0, limit: 1, overrideAccess: true })
+        return inScope.docs.length === 0
+          ? []
+          : [
               {
-                material: truthMatch.expectedMaterialId,
+                material: expectedId,
                 rank: 1,
                 score: policy.truthExpectedScore,
                 matchSource: 'truth',
@@ -1181,15 +1194,15 @@ export const findCandidatesWithDiagnostics = async (
                 },
               },
             ]
-          : [],
+      }
     },
     pn: {
       id: 'pn',
-      run: () => findPNCandidates(payload, row, policy),
+      run: () => findPNCandidates(catalog, row, policy),
     },
     parameter: {
       id: 'parameter',
-      run: () => findParameterCandidates(payload, row, policy, options.rules?.packageAliases),
+      run: () => findParameterCandidates(catalog, row, policy, options.rules?.packageAliases),
     },
   }
 
@@ -1201,10 +1214,10 @@ export const findCandidatesWithDiagnostics = async (
   // 回退策略（仅当前面无候选时依次尝试）
   const fallbackStages: StrategyStage<void>[] = []
   if ((options.needGearQuery || policy.gearEnabled) && isStrategyEnabled(policy, 'gear')) {
-    fallbackStages.push({ id: 'gear', fallback: true, run: () => findGearCandidates(payload, row, policy, options.rules?.packageAliases) })
+    fallbackStages.push({ id: 'gear', fallback: true, run: () => findGearCandidates(catalog, row, policy, options.rules?.packageAliases) })
   }
   if (isStrategyEnabled(policy, 'descriptor')) {
-    fallbackStages.push({ id: 'descriptor', fallback: true, run: () => findDescriptorCandidates(payload, row, policy) })
+    fallbackStages.push({ id: 'descriptor', fallback: true, run: () => findDescriptorCandidates(catalog, row, policy) })
   }
 
   return runStrategyPipeline({
@@ -1213,7 +1226,7 @@ export const findCandidatesWithDiagnostics = async (
     fallbackStages,
     postScore: (list) =>
       applyPostMatchScores(
-        payload,
+        catalog,
         list,
         {
           truth: truthMatch,
@@ -1223,7 +1236,7 @@ export const findCandidatesWithDiagnostics = async (
         },
         policy,
       ),
-    materialFilter: (list) => applyMaterialPolicy(payload, list, policy),
+    materialFilter: (list) => applyMaterialPolicy(catalog, list, policy),
     minScore: policy.minScore,
     limit: limit(policy),
     baseDiagnostics: {

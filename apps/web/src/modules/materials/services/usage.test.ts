@@ -575,7 +575,7 @@ describe('读侧查询的占位符与参数一一对应（替身连接池，不�
       const scopedPatterns = [
         /FROM material_usages WHERE material_id = \$1 AND customer_id = ANY\(\$2\)/, // 总览
         /WHERE material_id = ANY\(\$1\) AND customer_id = ANY\(\$2\)/, // 复用次数
-        /FROM material_usages WHERE customer_id = ANY\(\$2\)/, // 按复用排序（关键字占 $1）
+        /FROM material_usages WHERE customer_id = ANY\(\$3\)/, // 按复用排序（物料库范围占 $1、关键字占 $2）
         /WHERE u\.customer_id = \$1 AND u\.customer_id = ANY\(\$2\)/, // 统计（按客户筛占 $1）
         /WHERE used_rows\.customer_id = ANY\(\$2\)/, // 按客户的复用率
       ]

@@ -23,6 +23,8 @@ export const POST = async (request: Request) => {
       jobType: String(formData.get('jobType') || ''),
       file: file instanceof File ? file : null,
       user: auth.user,
+      // 物料导入的目标物料库（清单第 205 节）：「我的物料库」的导入与后台往私有库里导料时带上；没有时是系统库
+      materialLibraryId: String(formData.get('materialLibraryId') || ''),
     })
     return jsonOk(result)
   } catch (error) {

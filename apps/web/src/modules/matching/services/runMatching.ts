@@ -3,6 +3,8 @@ import type { SubstituteSource } from '@autobom/core'
 
 import { getDbPool } from '@/lib/db/pool'
 import { PublicError } from '@/lib/utils/errors'
+import { ensureSystemLibrary, librarySnapshot } from '@/modules/materials'
+import type { MaterialLibrary } from '@/payload-types'
 
 import { applyCustomerPreferencesToPolicy, type CustomerMatchingPreferences } from './matchingPolicy'
 import { resolveMatchingProfileForBom, type MatchingProfileView } from './matchingProfiles'
@@ -18,6 +20,9 @@ export type RunMatchingInput = {
   needGearQuery?: boolean
   // 匹配方案：显式 ID；'default' 强制用系统默认策略；省略时按客户首选方案 → 客户默认 → 全局默认 → 系统默认
   matchingProfileId?: string | null
+  // 物料库（清单第 205 节）：这次匹配对着哪个库跑。上传与重跑的入口已经核对过调用人用得了它；
+  // 省略（早于物料库的调用）或库已经不在时用系统库
+  materialLibraryId?: string | null
 }
 
 export type RunMatchingResult = {
@@ -136,6 +141,16 @@ export const resolveEffectivePolicy = async (payload: Payload, customerId: strin
   return { matchingProfile, customerPreferences, effectivePolicy }
 }
 
+// 这次运行对着哪个物料库：给了就按它取；库已经不在（被删）时退回系统库并记一条日志，不让匹配任务因此失败
+export const resolveRunLibrary = async (payload: Payload, libraryId?: string | null): Promise<MaterialLibrary> => {
+  const id = relationId(libraryId)
+  if (!id) return ensureSystemLibrary(payload)
+  const library = (await payload.findByID({ collection: 'material-libraries', id, depth: 0, overrideAccess: true, disableErrors: true }).catch(() => null)) as MaterialLibrary | null
+  if (library) return library
+  console.warn(JSON.stringify({ level: 'warn', message: 'matching run: material library missing, falling back to the system library', libraryId: id }))
+  return ensureSystemLibrary(payload)
+}
+
 // 对一个 BOM 文件执行完整匹配：新建 matching-run（追加历史）→ 逐行生成候选 → 回写行状态与统计
 // 导入 Worker 与重跑匹配队列共用此入口，保证两条链路行为一致
 export const runMatchingForBomFile = async (payload: Payload, input: RunMatchingInput): Promise<RunMatchingResult> => {
@@ -146,6 +161,13 @@ export const runMatchingForBomFile = async (payload: Payload, input: RunMatching
   if (ruleVersion.status !== 'published') throw new PublicError('匹配只能使用已发布的规则版本。', 422)
 
   const { matchingProfile, customerPreferences, effectivePolicy } = await resolveEffectivePolicy(payload, input.customerId, input.matchingProfileId)
+  // 物料库：这次匹配只在这个库里找候选。候选、复核结论记的物料都属于它
+  // 没指定时沿用 BOM 上记的库（上传时选的；合并、拆分出来的 BOM 从来源 BOM 带过来），都没有就是系统库
+  const bomLibraryId = relationId(
+    (await payload.findByID({ collection: 'bom-files', id: input.bomFileId, depth: 0, overrideAccess: true, disableErrors: true }).catch(() => null))?.materialLibrary,
+  )
+  const materialLibrary = await resolveRunLibrary(payload, input.materialLibraryId || bomLibraryId || null)
+  const materialLibrarySnapshot = librarySnapshot(materialLibrary)
 
   // 重跑前先读取上一次运行的人工结论（新运行一旦写入就会成为“上一次”）
   const previous = await loadPreviousDecisions(payload, input.bomFileId).catch(() => null)
@@ -156,6 +178,8 @@ export const runMatchingForBomFile = async (payload: Payload, input: RunMatching
       bomFile: input.bomFileId,
       customer: input.customerId,
       ruleVersion: ruleVersion.id,
+      // 与规则版本同一类留痕：这次匹配对着哪个物料库（名字与修订号另记在 stats 里，库被删或改名之后也查得到）
+      materialLibrary: String(materialLibrary.id),
       status: 'running',
       startedAt: new Date().toISOString(),
       triggeredBy: input.triggeredBy,
@@ -165,6 +189,7 @@ export const runMatchingForBomFile = async (payload: Payload, input: RunMatching
         matchingProfileName: matchingProfile?.name ?? null,
         matchingPolicy: effectivePolicy ?? null,
         customerPreferences,
+        materialLibrary: materialLibrarySnapshot,
       },
     },
     overrideAccess: true,
@@ -231,6 +256,7 @@ export const runMatchingForBomFile = async (payload: Payload, input: RunMatching
         needGearQuery: input.needGearQuery,
         truthRecords,
         policy: effectivePolicy,
+        libraries: [String(materialLibrary.id)],
       })
       const candidates = outcome.candidates
       candidatesByRow.set(row.id, candidates)
@@ -377,10 +403,17 @@ export const runMatchingForBomFile = async (payload: Payload, input: RunMatching
           matchingProfileName: matchingProfile?.name ?? null,
           matchingPolicy: effectivePolicy ?? null,
           customerPreferences,
+          // 物料库快照同上：这里的 stats 是整体覆盖写
+          materialLibrary: materialLibrarySnapshot,
         },
       },
       overrideAccess: true,
     })
+
+    // 这次明确选了库（重跑时换了库，或早于物料库的 BOM 第一次重跑）：记到 BOM 上，之后重跑默认沿用它
+    if (input.materialLibraryId && String(materialLibrary.id) !== bomLibraryId) {
+      await payload.update({ collection: 'bom-files', id: input.bomFileId, data: { materialLibrary: String(materialLibrary.id) }, overrideAccess: true }).catch(() => undefined)
+    }
 
     return {
       matchingRunId: matchingRun.id,

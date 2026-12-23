@@ -1,7 +1,7 @@
 import { can, deniedMessage } from '@/lib/access/policy'
 import { getPayloadClient } from '@/lib/payload'
 import { handleRouteError, jsonError, jsonOk } from '@/lib/utils/http'
-import { listMaterialUsageEvents, loadMaterialUsageSummary } from '@/modules/materials'
+import { findReadableMaterial, listMaterialUsageEvents, loadMaterialUsageSummary } from '@/modules/materials'
 
 export const runtime = 'nodejs'
 
@@ -20,7 +20,8 @@ export const GET = async (request: Request, context: { params: Promise<{ id: str
     const page = Math.max(1, Number(url.searchParams.get('page')) || 1)
     const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit')) || 20))
 
-    const material = await payload.findByID({ collection: 'materials', id, depth: 0, overrideAccess: true }).catch(() => null)
+    // 这只物料要在这个人读得到的库里（系统库与他自己的私有库，清单第 205 节）：按访问控制取，别人私有库里的料回「不存在」
+    const material = await findReadableMaterial(payload, id, auth.user)
     if (!material) return jsonError('物料不存在。', 404)
 
     const [summary, events] = await Promise.all([

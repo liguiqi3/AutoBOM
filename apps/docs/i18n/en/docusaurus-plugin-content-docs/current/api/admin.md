@@ -63,6 +63,9 @@ An account that has business records cannot be deleted at the data layer; it can
 | --- | --- |
 | `jobType` | `rule_import`, `material_import`, `truth_import` or `price_import` |
 | `file` | Rule imports accept `.json` only. The other types accept `.xlsx` and `.xlsm`. Maximum size 200 MB |
+| `materialLibraryId` | Optional for a material import (`jobType=material_import`): which material library to import into; the system library when omitted. The account must be able to use that library |
+
+Target library and permissions of a material import (see [My material libraries](/api/materials#libraries)): an account with "Material libraries: manage own" but without "Data import" can still start a material import, but the target must be its own private library — pointing at the system library or somebody else's returns `403`. Importing into a private library keeps the material codes of the workbook as they are; they are not renumbered into AB codes (the system library keeps renumbering).
 
 ```json
 { "success": true, "importJobId": "…", "storedFileId": "…", "status": "queued", "duplicate": false }

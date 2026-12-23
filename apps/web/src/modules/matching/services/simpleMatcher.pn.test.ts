@@ -10,7 +10,16 @@ type Doc = Record<string, unknown>
 
 const material = (id: string, manufacturerPN: string): Doc => ({ id, materialCode: `C-${id}`, manufacturerPN, libraryOrder: 1 })
 
+// 匹配引擎给每次物料查询都带上了「物料库在……之内」的范围条件（见 services/catalog.ts），形如 { and: [原条件, { library: … }] }：
+// 替身只认「一个字段、一个条件」的查询，判定前先把范围摘掉
+const unscoped = (where?: Where): Where | undefined => {
+  const conjuncts = (where as { and?: Where[] } | undefined)?.and
+  const last = Array.isArray(conjuncts) ? conjuncts[conjuncts.length - 1] : undefined
+  return conjuncts?.length === 2 && last && Object.keys(last).length === 1 && 'library' in last ? conjuncts[0] : where
+}
+
 const filterByWhere = (docs: Doc[], where?: Where): Doc[] => {
+  where = unscoped(where)
   if (!where) return docs
   const [[field, condition]] = Object.entries(where)
   const [[operator, value]] = Object.entries(condition as Record<string, unknown>)
@@ -31,7 +40,7 @@ const buildPayload = (materials: Doc[], aliases: Doc[] = []) => {
 // 替身上收到过的料号查询：每一条是「字段名 = 查找值」
 const pnQueries = (find: { mock: { calls: unknown[][] } }) =>
   find.mock.calls.flatMap(([args]) => {
-    const where = (args as { where?: Where }).where as Record<string, Record<string, unknown>> | undefined
+    const where = unscoped((args as { where?: Where }).where) as Record<string, Record<string, unknown>> | undefined
     if (!where) return []
     return Object.entries(where).map(([field, condition]) => `${field} ${Object.keys(condition)[0]} ${Object.values(condition)[0]}`)
   })

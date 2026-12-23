@@ -4,7 +4,39 @@ description: Material search suggestions, the data quality report with duplicate
 sidebar_position: 5.5
 ---
 
-Day-to-day maintenance of material master data happens in the collection forms of the admin panel. The endpoints below serve the workbench pages and scripts: search suggestions, data quality, categories and manufacturers, change requests with approval, and merges. All of them use the login session (for scripts see [Authentication endpoints](/api/auth#api-clients)) and take JSON bodies.
+Day-to-day maintenance of material master data happens in the collection forms of the admin panel. The endpoints below serve the workbench pages and scripts: search suggestions, data quality, categories and manufacturers, change requests with approval, merges, and the creating, renaming, deleting and sample workbook of "My material libraries". All of them use the login session (for scripts see [Authentication endpoints](/api/auth#api-clients)) and take JSON bodies.
+
+## My material libraries {#libraries}
+
+Material master data belongs to libraries: the system library that ships with the platform, plus the private libraries accounts create for themselves (materials, parameters and aliases all carry their library, and one match searches a single library only). The workbench sidebar's "My material libraries" page uses the endpoints below.
+
+### List the libraries the account can use {#list-libraries}
+
+`GET /api/material-libraries`
+
+Lists the material libraries the current account can use: the system library plus its own private libraries, the system library first; a role with the data scope "all" sees every library. Needs "Materials: view" or "Material libraries: manage own".
+
+```json
+{ "success": true, "docs": [{ "id": "…", "name": "System material library", "kind": "system", "description": "", "revision": 1, "materialCount": 837, "canImport": false, "canManage": false, "updatedAt": "…", "lastImport": null }] }
+```
+
+Each row carries `id`, `name`, `kind` (`system` / `private`), `description`, `revision` (plus one per successful import), `materialCount`, `canImport` (whether materials can be imported into it), `canManage` (whether it can be renamed and deleted), `updatedAt`, and `lastImport` — the `id`, `status` and `createdAt` of the most recent material import job, or `null` when there is none.
+
+### Create a private library {#create-library}
+
+`POST /api/material-libraries`, needs "Material libraries: manage own". The body is `{ "name": "…", "description": "…" }` (`description` optional): the name is required and at most 60 characters, the description at most 500. One account's libraries have distinct names; a duplicate name returns `422`. Each account can own at most 20 libraries; going over returns `422`. Kind and owner are not decided by the request: what is created is always the caller's private library. Returns `{ doc: { id, name } }`.
+
+### Rename and change the description {#rename-library}
+
+`PATCH /api/material-libraries/{id}`. The body is `{ "name": "…", "description": "…" }`; both fields are optional and a field left out stays as it is. The owner itself (needs "Material libraries: manage own"), or a role with "Materials: edit" and the data scope "all", may do it; otherwise `403`, and `422` when the library does not exist. The owner and the kind cannot be changed (`403`).
+
+### Delete a private library {#delete-library}
+
+`DELETE /api/material-libraries/{id}`, returns `{ id, name, materials }` (`materials` is the number of materials deleted): the library's materials, parameters, aliases and favorites are deleted with it. The system library cannot be deleted (`422`); when materials of the library are referenced by matching candidates, review decisions, material usage records, price items, quotation items, truth records or material change requests the deletion is refused (`422`) — remove the references first, or rename the library and create another one. The permission is the same as for renaming: the owner itself, or "Materials: edit" with the data scope "all"; `422` when the library does not exist.
+
+### The sample material workbook {#library-template}
+
+`GET /api/material-libraries/template`, needs "Material libraries: manage own" or "Data import". Returns a `.xlsx` attachment: the fictional sample data `samples/materials.xlsx` that ships with the repository, for an account to fill in its own material table and import it. `404` when the deployment does not carry the sample data pack.
 
 ## Search suggestions {#search}
 
@@ -166,6 +198,8 @@ Where the material reuse rate is shown and how it is computed is described under
 
 | Endpoint | Permission point |
 | --- | --- |
-| `search`, `quality`, reading categories and manufacturers, listing change requests, submitting a change request, usage records, reuse statistics | Materials: view |
+| `search`, `quality`, reading categories and manufacturers, listing change requests, submitting a change request, usage records, reuse statistics, listing material libraries | Materials: view |
 | Maintaining categories and manufacturers, deciding change requests, merging materials | Materials: edit |
+| Creating a library, the sample workbook | Material libraries: manage own (the sample workbook also accepts "Data import") |
+| Renaming, deleting a library | The owner needs "Material libraries: manage own"; or "Materials: edit" with the data scope "all" |
 | Deciding your own request | additionally Roles: manage (the system administrator) |

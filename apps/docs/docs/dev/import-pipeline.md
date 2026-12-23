@@ -88,6 +88,10 @@ const summary = bomImporter.summarize(validated)
 
 价格数据导入（价格表、价格条目、汇率）的每一行同样先落暂存表 `staging-price-records`，`normalizedPayload.sheet` 标明这一行来自哪张表，结果分已提交 / 已跳过 / 无效。
 
+### 物料导入与物料库 {#material-library}
+
+物料导入可以带目标物料库（v2.32.0 起）：任务记录（`import-jobs.library`）、队列任务数据与暂存记录（`staging-material-records.library_id`）上都记着它。写进系统库时照旧把工作簿原编号换成 AB 编号；写进账号的私有库时保留工作簿自己的编码（`codeMode: 'own'`，`legacy_code` 留空），编码只在库里唯一（`(library_id, material_code)`）。会话级咨询锁按库分开（私有库是 `material-import:<库 ID>`，系统库沿用不带后缀的键），两个账号同时往各自的库里导入互不等待。任务数据带着的库已经不在时任务失败，不会落到系统库里。导入成功后库的修订号加一，并记下物料数、文件哈希与这次的任务（`markLibraryImported`）。
+
 ## 价格数据导入 {#price-data}
 
 价格表、价格条目、汇率走另一套导入器（`packages/importers/src/excel/price-data`），阶段与 BOM 导入相同，另有一个 `buildTemplate` 生成模板：

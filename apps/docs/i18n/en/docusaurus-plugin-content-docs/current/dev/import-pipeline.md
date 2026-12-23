@@ -88,6 +88,10 @@ Everything is written to the staging table first so that validation errors are *
 
 Price data imports (price lists, price items, exchange rates) also land one staging row per sheet row in `staging-price-records`; `normalizedPayload.sheet` names the sheet the row came from and the result is committed / skipped / invalid.
 
+### Material import and material libraries {#material-library}
+
+A material import can carry a target material library (since v2.32.0): it is recorded on the import job (`import-jobs.library`), in the queue job data and on the staging rows (`staging-material-records.library_id`). Imports into the system library still convert the workbook's own codes into AB codes; imports into an account's private library keep the workbook's codes (`codeMode: 'own'`, `legacy_code` left empty), and a code is unique only within its library (`(library_id, material_code)`). The session-level advisory lock is per library (`material-import:<library id>` for a private library, the key without a suffix for the system library), so two accounts importing into their own libraries at the same time do not wait for each other. When the library carried by the job data no longer exists the job fails instead of falling into the system library. After a successful import the library's revision increases by one and the material count, the file hash and the job are recorded (`markLibraryImported`).
+
 ## Price data import {#price-data}
 
 Price lists, price items and exchange rates go through a second importer (`packages/importers/src/excel/price-data`). It has the same stages as the BOM importer plus a `buildTemplate` that produces the downloadable template:

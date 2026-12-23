@@ -155,7 +155,7 @@ export const userGuideDe: HelpPart = {
                 ],
                 [
                   'Benutzer',
-                  'BOMs innerhalb der zugewiesenen Kunden hochladen, prüfen und exportieren; Projekte und Berichte; eigene Regex-Regeln',
+                  'BOMs innerhalb der zugewiesenen Kunden hochladen, prüfen und exportieren; Projekte und Berichte; eigene Regex-Regeln; eigene Materialbibliotheken',
                   'Angebote, Wahrheitstabellen und Regelversionen, Preise, Verwaltung',
                 ],
                 [
@@ -285,6 +285,7 @@ export const userGuideDe: HelpPart = {
               items: [
                 'Öffnen Sie die „BOM-Konvertierung“ und wählen Sie den Kunden, zu dem diese BOM gehört (erforderlich).',
                 'Wählen Sie die Excel-Datei (.xlsx und .xlsm werden unterstützt).',
+                'Wählen Sie unter „Materialbibliothek“, gegen welche Bibliothek dieses BOM gematcht wird: die Systembibliothek oder eine selbst angelegte Bibliothek (haben Sie eine, ist sie vorausgewählt; siehe 3.2).',
                 'Hat der Kunde Importprofile (Kopfzeile, Spaltenaliase, Vorverarbeitung), wählen Sie eines; andernfalls wird das Standardprofil des Kunden verwendet.',
                 'Nach dem Absenden bestätigt die Seite, dass der Auftrag erstellt wurde, und verlinkt auf seine Details; das Parsen läuft in der Hintergrund-Warteschlange.',
                 'Verfolgen Sie auf der Auftragsdetailseite die Zahlen der Staging-Validierung, die geparsten Zeilen und den Zuordnungsfortschritt; bei einem Fehler erscheint ein verständlicher Grund.',
@@ -1173,8 +1174,28 @@ export const userGuideDe: HelpPart = {
           ],
         },
         {
+          id: 'ug-libraries',
+          title: '3.2 Meine Materialbibliotheken',
+          blocks: [
+            { type: 'para', text: 'Materialdaten sind nach Materialbibliotheken getrennt. Die Systembibliothek wird von der Plattform gepflegt und ist für alle Konten nutzbar; Sie können außerdem eine eigene Bibliothek anlegen, die Materialtabelle Ihres Unternehmens hinein importieren und BOMs gegen sie matchen. Eine selbst angelegte Bibliothek ist nur für Sie sichtbar und nutzbar (außer für Verwaltungsrollen mit Datenbereich „Alle“): Andere Konten sehen weder die Bibliothek noch ihre Materialien und Importaufträge.' },
+            {
+              type: 'steps',
+              items: [
+                'Öffnen Sie „Meine Materialbibliotheken“ in der Seitenleiste, tragen Sie unter „Neue Materialbibliothek“ einen Namen (Pflichtfeld, höchstens 60 Zeichen) und eine Beschreibung ein und klicken Sie auf „Anlegen“.',
+                'Wählen Sie in dieser Zeile mit „Datei auswählen“ Ihre Materialtabelle (.xlsx oder .xlsm, Kopfzeilen in der ersten Zeile) und klicken Sie auf „Materialien importieren“. Die Liste aktualisiert sich alle 4 Sekunden; sobald der Auftrag fertig ist, ändern sich Materialanzahl und Revision der Zeile und die Statusspalte zeigt „Abgeschlossen“.',
+                'Gehen Sie zurück zu „BOM-Konvertierung“ und wählen Sie Ihre Bibliothek unter „Materialbibliothek“ (haben Sie eine, ist die zuletzt geänderte vorausgewählt); die übrigen Schritte bleiben wie sonst.',
+              ],
+            },
+            { type: 'para', text: 'Format der Materialtabelle: nötig sind mindestens eine Spalte für die Materialnummer und eine für den Materialnamen. Hersteller-Teilenummer, Gehäuse, Kategorie und Parameterspalten wie Widerstand, Kapazität, Toleranz, Spannung, Leistung und Induktivität werden alle erkannt, mit chinesischen oder englischen Kopfzeilen (englische Schreibweisen z. B. MaterialCode, Name, ManufacturerPN, Package, Category, Resistance, Capacitance, Tolerance, Voltage, Power, Inductance). Im Zweifel klicken Sie oberhalb der Liste auf „Beispieltabelle herunterladen“ und füllen danach.' },
+            { type: 'para', text: 'Anders als die Systembibliothek behält Ihre eigene Bibliothek die Materialnummern aus der Arbeitsmappe; sie werden nicht in AB-Codes umgewandelt. Aktualisiert wird pro Materialnummer: Importiert dieselbe Nummer erneut, wird dieses Material überschrieben (Parameter und Aliase werden aus der neuen Datei neu aufgebaut), während Materialien, die in der Datei nicht vorkommen, unangetastet bleiben. Jedes Konto kann höchstens 20 Bibliotheken anlegen.' },
+            { type: 'para', text: 'Ein Match-Lauf sucht genau in einer Bibliothek. Ist Ihre eigene Bibliothek ausgewählt, stammen die Kandidaten dieses BOM nur aus dieser Bibliothek; Materialien der Systembibliothek nehmen nicht teil. Der Lauf protokolliert, welche Bibliothek in welcher Revision verwendet wurde (sichtbar auf der Detailseite des Laufs), und spätere erneute Läufe verwenden standardmäßig die auf dem BOM vermerkte Bibliothek.' },
+            { type: 'para', text: 'Die Revision erhöht sich nach jedem erfolgreichen Import um eins. Sie ist nur ein Zähler, der angibt, wie oft die Materialdaten der Bibliothek ausgetauscht wurden: Die Materialien jeder Revision werden nicht gespeichert, und ein Zurücksetzen auf eine Revision gibt es nicht.' },
+            { type: 'note', text: 'Eine Materialbibliothek gehört dem Konto, das sie angelegt hat, und wird nicht über den Kundenbereich geteilt: Kolleginnen und Kollegen, die den Kunden in ihrem Bereich haben, sehen das BOM und seine Kandidaten, aber das Material, auf das ein Kandidat verweist, liegt in Ihrer Bibliothek — sie können es nicht lesen (die Materialspalte bleibt leer; die Score-Aufschlüsselung enthält weiterhin Materialnummer und Teilenummer vom Match). Soll ein Team gemeinsam einen Materialdatenbestand nutzen, lässt ihn ein Administrator in die Systembibliothek importieren. Wird eine Bibliothek gelöscht, werden auch ihre Materialien, Parameter und Aliase gelöscht. Eine Bibliothek, deren Materialien von Matching-Kandidaten, Prüfentscheidungen, Preisen oder Wahrheitsdaten referenziert werden, kann nicht gelöscht werden: Benennen Sie sie um oder legen Sie eine neue Bibliothek an und importieren Sie dort. Manuelles Binden im Prüfworkbench, Materialfavoriten und die Verwendungsdaten eines Materials können nur Materialien aus Bibliotheken benennen, die Sie nutzen dürfen (die Systembibliothek und Ihre eigenen); Änderungsanträge zu Materialien betreffen nur die Systembibliothek.' },
+          ],
+        },
+        {
           id: 'ug-governance',
-          title: '3.2 Materialpflege',
+          title: '3.3 Materialpflege',
           blocks: [
             {
               type: 'para',
@@ -1230,7 +1251,7 @@ export const userGuideDe: HelpPart = {
         },
         {
           id: 'ug-runs',
-          title: '3.3 Zuordnungsläufe',
+          title: '3.4 Zuordnungsläufe',
           blocks: [
             {
               type: 'para',
@@ -1248,7 +1269,7 @@ export const userGuideDe: HelpPart = {
         },
         {
           id: 'ug-reuse',
-          title: '3.4 Wiederverwendungsrate von Materialien',
+          title: '3.5 Wiederverwendungsrate von Materialien',
           blocks: [
             {
               type: 'para',

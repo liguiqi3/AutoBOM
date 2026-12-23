@@ -1,6 +1,7 @@
-import type { CollectionConfig, Field } from 'payload'
+import type { CollectionConfig, Field, Where } from 'payload'
 
-import { allow } from '@/lib/access/policy'
+import { allow, can } from '@/lib/access/policy'
+import { libraryScopeOf } from '@/modules/materials'
 
 import { L, N } from '@/lib/payload/labels'
 
@@ -30,7 +31,7 @@ const stagingBaseFields: Field[] = [
   { name: 'dedupeKey', label: L('去重键', 'Dedupe key'), type: 'text' as const, index: true },
 ]
 
-const makeStagingCollection = (slug: string, zh: string, en: string): CollectionConfig => ({
+const makeStagingCollection = (slug: string, zh: string, en: string, extra: Partial<CollectionConfig> = {}): CollectionConfig => ({
   slug,
   labels: N(zh, en, `${en} records`),
   admin: {
@@ -45,10 +46,27 @@ const makeStagingCollection = (slug: string, zh: string, en: string): Collection
     delete: allow('jobs.import'),
   },
   fields: stagingBaseFields,
+  ...extra,
 })
 
+// 物料导入暂存记录的读取按物料库收窄（清单第 205 节）：原始数据里是账号自己的物料表（系统库的那一份是平台维护的数据），
+// 数据范围是「全部」的角色看全部，其余只看往自己的私有库里导入的那一些——与导入任务的 read 同一个口径
+const readMaterialStaging = async ({ req }: { req: { user?: Parameters<typeof can>[0]; payload: Parameters<typeof libraryScopeOf>[0]; context?: Record<string, unknown> } }): Promise<Where | boolean> => {
+  if (!can(req.user, 'jobs.read')) return false
+  if (req.user?.dataScope === 'all') return true
+  const { ownIds } = await libraryScopeOf(req.payload, req.user, req.context)
+  return ownIds.length > 0 ? { library: { in: ownIds } } : false
+}
+
 export const StagingRuleRecords = makeStagingCollection('staging-rule-records', '规则导入暂存', 'Rule import staging')
-export const StagingMaterialRecords = makeStagingCollection('staging-material-records', '物料导入暂存', 'Material import staging')
+export const StagingMaterialRecords = makeStagingCollection('staging-material-records', '物料导入暂存', 'Material import staging', {
+  access: { create: allow('jobs.import'), read: readMaterialStaging, update: allow('jobs.import'), delete: allow('jobs.import') },
+  fields: [
+    ...stagingBaseFields,
+    // 导入目标的物料库：导入直连 PG 写暂存行时自己填
+    { name: 'library', label: L('目标物料库', 'Target material library'), type: 'relationship', relationTo: 'material-libraries', index: true },
+  ],
+})
 export const StagingTruthRecords = makeStagingCollection('staging-truth-records', '真值表导入暂存', 'Truth table import staging')
 // 价格数据导入（v0.44.0）：三张表（价格表、价格条目、汇率）的行都在这里，去重键与标准化数据里带着表名
 export const StagingPriceRecords = makeStagingCollection('staging-price-records', '价格数据导入暂存', 'Price data import staging')

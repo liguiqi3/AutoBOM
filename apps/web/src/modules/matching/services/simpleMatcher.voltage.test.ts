@@ -12,6 +12,8 @@ type Doc = Record<string, unknown>
 const matches = (doc: Doc, where?: Where): boolean => {
   if (!where) return true
   const clauses = where as Record<string, unknown>
+  // 物料库的范围条件（{ library: … }，匹配引擎给每次物料查询都带上，见 services/catalog.ts）恒真：替身里的样例数据没有库这一列
+  if (Object.keys(clauses).length === 1 && 'library' in clauses) return true
   if (Array.isArray(clauses.and)) return (clauses.and as Where[]).every((clause) => matches(doc, clause))
   if (Array.isArray(clauses.or)) return (clauses.or as Where[]).some((clause) => matches(doc, clause))
   const [[field, condition]] = Object.entries(clauses)
@@ -93,8 +95,9 @@ describe('耐压按规范写法比', () => {
     }
     // 只查了一次（第一档就查到），耐压的条件列出了直流这一边的全部写法；规格照旧存库里的写法
     expect(parameterWheres(find)).toHaveLength(1)
+    // 清单末尾是匹配引擎带上的物料库范围（见 services/catalog.ts），这里只看业务条件
     expect(parameterWheres(find)[0]).toMatchObject({
-      and: [{ packageKey: { equals: 'DO41' } }, { voltage: { in: voltageSpellingsOf('100.0000VDC') } }, { category: { contains: '二极管' } }],
+      and: [{ packageKey: { equals: 'DO41' } }, { voltage: { in: voltageSpellingsOf('100.0000VDC') } }, { category: { contains: '二极管' } }, { library: expect.any(Object) }],
     })
     expect(voltageConditionsOf(find)).toEqual([[{ in: ['100.0000VDC', '100VDC', '100.0000VRRM', '100VRRM', '100.0000V', '100V'] }]])
     expect(result.candidates[0]?.scoreBreakdown).toMatchObject({ spec: { voltage: '100.0000VRRM' }, params: { voltage: '100.0000VRRM' } })

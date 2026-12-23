@@ -19,6 +19,19 @@ const relationObject = <T extends { id: string }>(value: unknown): T | null =>
 
 export type MatchingRunDetailData = Awaited<ReturnType<typeof loadMatchingRunDetail>>
 
+// 运行统计里的物料库快照（runMatching 写的 stats.materialLibrary）：名字、类型与修订号；早于物料库的运行没有
+const materialLibraryOf = (stats: Record<string, unknown>): { name: string; kind: 'system' | 'private'; revision: number } | null => {
+  const snapshot = stats.materialLibrary
+  if (!snapshot || typeof snapshot !== 'object') return null
+  const record = snapshot as Record<string, unknown>
+  if (typeof record.name !== 'string') return null
+  return {
+    name: record.name,
+    kind: record.kind === 'system' ? 'system' : 'private',
+    revision: typeof record.revision === 'number' ? record.revision : 1,
+  }
+}
+
 // 匹配运行详情：运行摘要、规则版本、得分来源分布、每行 Top1 候选与导出文件
 export const loadMatchingRunDetail = async (id: string, user?: User | null) => {
   const payload = await getPayloadClient()
@@ -91,6 +104,8 @@ export const loadMatchingRunDetail = async (id: string, user?: User | null) => {
     ruleVersion: ruleVersion
       ? { id: ruleVersion.id, versionCode: ruleVersion.versionCode, status: ruleVersion.status }
       : null,
+    // 这次匹配对着哪个物料库（清单第 205 节）：按运行时记下的快照给——库被改名或删了之后也查得到当时是哪个库的第几版
+    materialLibrary: materialLibraryOf(stats),
     stats: {
       rowCount: typeof stats.rowCount === 'number' ? stats.rowCount : 0,
       matchedRows: typeof stats.matchedRows === 'number' ? stats.matchedRows : 0,

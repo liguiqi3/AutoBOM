@@ -1,8 +1,8 @@
 import type { CollectionConfig } from 'payload'
 
-import { allow } from '@/lib/access/policy'
-
 import { L, N } from '@/lib/payload/labels'
+
+import { assertLibraryWritable, libraryOfParent, libraryRead, libraryWrite } from '../services/libraryAccess'
 
 export const MaterialAliases: CollectionConfig = {
   slug: 'material-aliases',
@@ -15,13 +15,20 @@ export const MaterialAliases: CollectionConfig = {
     group: L('主数据', 'Master data'),
   },
   access: {
-    create: allow('materials.write'),
-    read: allow('materials.read'),
-    update: allow('materials.write'),
-    delete: allow('materials.write'),
+    create: libraryWrite,
+    read: libraryRead,
+    update: libraryWrite,
+    delete: libraryWrite,
+  },
+  hooks: {
+    // 库跟着物料走（校验之前补上，访问控制与匹配的查询按它过滤）
+    beforeValidate: [libraryOfParent],
+    beforeChange: [assertLibraryWritable],
   },
   fields: [
     { name: 'material', label: L('物料', 'Material'), type: 'relationship', relationTo: 'materials', required: true, index: true },
+    // 所属物料库：按物料带过来的冗余列。物料库整份导入是直接写表，自己填；别名匹配按它限定在一个库里找
+    { name: 'library', label: L('物料库', 'Material library'), type: 'relationship', relationTo: 'material-libraries', index: true, admin: { hidden: true } },
     {
       name: 'aliasType',
       label: L('别名类型', 'Alias type'),

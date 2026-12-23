@@ -34,6 +34,9 @@ export const BomImportForm = ({
   initialCustomerId = '',
   initialProjectId = '',
   samples = [],
+  materialLibraries = [],
+  defaultMaterialLibraryId = '',
+  canManageLibraries = false,
 }: {
   customers: { id: string; name: string }[]
   profiles?: { id: string; name: string; customerId: string; isDefault: boolean; spec?: Record<string, unknown> | null }[]
@@ -54,6 +57,11 @@ export const BomImportForm = ({
   canManageProfiles?: boolean
   // 有「人工确认」权限点、且系统设置没有关闭自动沿用时，才看得到「换版自动沿用」勾选（沿用是替人写结论）
   canAutoCarryOver?: boolean
+  // 物料库（清单第 205 节）：这个人用得了的库（系统库加自己的私有库），与默认选中的那一个。
+  // 选单里只有系统库时不出这一项；能自建库的账号在提示里给「我的物料库」的入口
+  materialLibraries?: { id: string; name: string; kind: 'system' | 'private' }[]
+  defaultMaterialLibraryId?: string
+  canManageLibraries?: boolean
   // 从项目详情页进来时预选客户与项目
   initialCustomerId?: string
   initialProjectId?: string
@@ -88,6 +96,7 @@ export const BomImportForm = ({
   const [previewError, setPreviewError] = useState('')
   // 转化方案（v0.20.0）：选了方案后三个单项自动填上；用户仍可单独改（显式给的值优先于方案里的）
   const [conversionProfileId, setConversionProfileId] = useState('')
+  const [materialLibraryId, setMaterialLibraryId] = useState(defaultMaterialLibraryId)
   const [matchingProfileId, setMatchingProfileId] = useState('')
   const [exportTemplateId, setExportTemplateId] = useState('')
   const [projectId, setProjectId] = useState(initialProjectId)
@@ -212,6 +221,8 @@ export const BomImportForm = ({
         // 转化方案（v0.20.0）：方案 ID 与三个单项一起提交；空串不传（= 该环节按默认解析）
         const optional = (key: string, value: string) => (value ? form.set(key, value) : form.delete(key))
         optional('conversionProfileId', conversionProfileId)
+        // 物料库：选了哪个就对着哪个匹配（接口核对用得了）；选单没出现时不传，接口按系统库处理
+        optional('materialLibraryId', materialLibraryId)
         optional('matchingProfileId', matchingProfileId)
         optional('exportTemplateId', exportTemplateId)
         optional('projectId', projectId)
@@ -364,6 +375,29 @@ export const BomImportForm = ({
           <option value="MPN优先">{t('import.matchMode.mpn')}</option>
         </select>
       </div>
+      {/* 物料库（清单第 205 节）：这一份 BOM 对着哪个物料库匹配。只有系统库可用时不占位置（清单里始终带着系统库，所以看的是有没有私有库） */}
+      {materialLibraries.some((library) => library.kind === 'private') && (
+        <div className="field">
+          <label htmlFor="materialLibraryId">{t('import.materialLibrary')}</label>
+          <select
+            data-testid="material-library-select"
+            disabled={loading}
+            id="materialLibraryId"
+            name="materialLibraryId"
+            onChange={(event) => setMaterialLibraryId(event.target.value)}
+            value={materialLibraryId}
+          >
+            {materialLibraries.map((library) => (
+              <option key={library.id} value={library.id}>
+                {library.kind === 'system' ? t('lib.systemName') : library.name}
+              </option>
+            ))}
+          </select>
+          <span className="muted">
+            {t('import.materialLibraryHint')} {canManageLibraries && <Link href="/libraries">{t('lib.linkMyLibraries')}</Link>}
+          </span>
+        </div>
+      )}
       {/* 转化方案（v0.20.0）：一套方案同时决定怎么读、怎么匹配、怎么导出；选了之后下面三项自动填上，仍可单独改 */}
       <div className="field">
         <label htmlFor="conversionProfileId">{t('import.conversionProfile')}</label>

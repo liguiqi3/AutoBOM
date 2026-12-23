@@ -9,7 +9,7 @@ import { getT } from '@/i18n/server'
 import { requireAuthenticatedUser } from '@/lib/auth/currentUser'
 import { getPayloadClient } from '@/lib/payload'
 import { parsePagination } from '@/lib/utils/pagination'
-import { listMaterialIdsByReuse, loadReuseCountsOfMaterials } from '@/modules/materials'
+import { listMaterialIdsByReuse, listUsableLibraries, loadReuseCountsOfMaterials } from '@/modules/materials'
 import type { Material } from '@/payload-types'
 import type { Where } from 'payload'
 
@@ -30,6 +30,8 @@ export default async function MaterialsPage({
   const manufacturer = asString('manufacturer')
   const pkg = asString('package')
   const lifecycle = asString('lifecycle')
+  // 物料库（清单第 205 节）：按库筛选；不给就是这个人看得到的全部库（系统库加自己的私有库）
+  const libraryId = asString('library')
   // 排序：sort=reuse 按复用次数倒序（清单第 196 节），其余按物料编码
   const sortByReuse = asString('sort') === 'reuse'
   const { page, limit } = parsePagination(params, 20)
@@ -47,8 +49,15 @@ export default async function MaterialsPage({
     )
   }
   const payload = await getPayloadClient()
+  // 选单里的库：这个人用得了的。系统库的名字按界面语言取词，私有库用自己的名字
+  const libraries = await listUsableLibraries(payload, user).catch(() => [])
+  const libraryNameOf = (id: string) => {
+    const library = libraries.find((item) => String(item.id) === id)
+    return library ? (library.kind === 'system' ? t('lib.systemName') : String(library.name || '')) : ''
+  }
 
   const clauses: Where[] = []
+  if (libraryId && libraryNameOf(libraryId)) clauses.push({ library: { equals: libraryId } })
   if (q) {
     clauses.push({
       or: [
@@ -71,13 +80,13 @@ export default async function MaterialsPage({
   let materials: { docs: Material[]; totalDocs: number }
   if (sortByReuse) {
     // 这两步出错时照旧显示空列表（与普通路径一致），但把原因记进应用日志：不然查询坏了，看上去只是「没有物料」
-    const { totalDocs, ids } = await listMaterialIdsByReuse(payload, { q, category, manufacturer, pkg, lifecycle }, { page, limit }, user).catch((error: unknown) => {
+    const { totalDocs, ids } = await listMaterialIdsByReuse(payload, { q, category, manufacturer, pkg, lifecycle, libraryId: libraryId && libraryNameOf(libraryId) ? libraryId : undefined }, { page, limit }, user).catch((error: unknown) => {
       console.error('[materials list] reuse-sorted lookup failed', error)
       return { totalDocs: 0, ids: [] as string[] }
     })
     const docs = ids.length > 0
       ? await payload
-          .find({ collection: 'materials', user, where: { id: { in: ids } }, limit: ids.length, depth: 0 })
+          .find({ collection: 'materials', user, where: { id: { in: ids } }, limit: ids.length, depth: 1 })
           .catch((error: unknown) => {
             console.error('[materials list] fetching the reuse-sorted page failed', error)
             return { docs: [] as Material[] }
@@ -87,7 +96,7 @@ export default async function MaterialsPage({
     materials = { docs: [...docs.docs].sort((a, b) => (order.get(String(a.id)) ?? 0) - (order.get(String(b.id)) ?? 0)), totalDocs }
   } else {
     materials = await payload
-      .find({ collection: 'materials', user, where, limit, page, sort: 'materialCode' })
+      .find({ collection: 'materials', user, where, limit, page, sort: 'materialCode', depth: 1 })
       .catch(() => ({ docs: [] as Material[], totalDocs: 0 }))
   }
   const reuseCounts = await loadReuseCountsOfMaterials(payload, materials.docs.map((item) => String(item.id)), user).catch(() => new Map<string, number>())
@@ -133,6 +142,19 @@ export default async function MaterialsPage({
       />
 
       <form className="filter-bar">
+        {libraries.length > 1 && (
+          <div className="field">
+            <label htmlFor="filter-library">{t('mat.library')}</label>
+            <select data-testid="materials-library-filter" defaultValue={libraryId} id="filter-library" name="library">
+              <option value="">{t('mat.libraryAny')}</option>
+              {libraries.map((item) => (
+                <option key={String(item.id)} value={String(item.id)}>
+                  {item.kind === 'system' ? t('lib.systemName') : String(item.name || '')}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="field">
           <label htmlFor="q">{t('mat.keyword')}</label>
           <input defaultValue={q} id="q" name="q" placeholder={t('mat.keywordPlaceholder')} />
@@ -162,9 +184,9 @@ export default async function MaterialsPage({
         <Link className="button" href="/materials">{t('common.reset')}</Link>
       </form>
 
-      <ResizableTable storageKey="materials.list"><table><thead><tr><th style={{ width: 40 }}>{t('fav.starColumn')}</th><th>{t('mat.col.code')}</th><th>{t('mat.col.name')}</th><th>{t('mat.col.mfr')}</th><th>{t('mat.col.pn')}</th><th>{t('mat.col.category')}</th><th>{t('mat.col.package')}</th><th>{t('mat.col.lifecycle')}</th><th><Link href={sortToggleHref()} title={t('mat.col.reuse')}>{t('mat.col.reuse')}{sortByReuse ? ' ↓' : ''}</Link></th></tr></thead><tbody>
-{materials.docs.map((item: Material) => (<tr key={item.id}><td><FavoriteStar initialFavorited={favoritedIds.has(item.id)} materialId={item.id} small /></td><td className="mono"><Link href={`/materials/${item.id}`}>{item.materialCode}</Link></td><td>{item.normalizedName}</td><td>{item.manufacturer || '—'}</td><td className="mono">{item.manufacturerPN || '—'}</td><td>{item.category ? item.category.split(':')[0] : '—'}</td><td>{item.defaultPackage || '—'}</td><td>{t(`mat.lifecycle.${item.lifecycleStatus}`) === `mat.lifecycle.${item.lifecycleStatus}` ? item.lifecycleStatus : t(`mat.lifecycle.${item.lifecycleStatus}`)}</td><td className="mono-num">{reuseCounts.get(String(item.id)) ?? 0}</td></tr>))}
-{materials.docs.length === 0 && (<tr><td colSpan={9} className="muted" style={{ textAlign: 'center', padding: 24 }}>{t('mat.empty')}</td></tr>)}
+      <ResizableTable storageKey="materials.list"><table><thead><tr><th style={{ width: 40 }}>{t('fav.starColumn')}</th><th>{t('mat.col.code')}</th><th>{t('mat.col.name')}</th><th>{t('mat.col.mfr')}</th><th>{t('mat.col.pn')}</th><th>{t('mat.col.category')}</th><th>{t('mat.col.package')}</th><th>{t('mat.col.lifecycle')}</th>{libraries.length > 1 && <th>{t('mat.library')}</th>}<th><Link href={sortToggleHref()} title={t('mat.col.reuse')}>{t('mat.col.reuse')}{sortByReuse ? ' ↓' : ''}</Link></th></tr></thead><tbody>
+{materials.docs.map((item: Material) => (<tr key={item.id}><td><FavoriteStar initialFavorited={favoritedIds.has(item.id)} materialId={item.id} small /></td><td className="mono"><Link href={`/materials/${item.id}`}>{item.materialCode}</Link></td><td>{item.normalizedName}</td><td>{item.manufacturer || '—'}</td><td className="mono">{item.manufacturerPN || '—'}</td><td>{item.category ? item.category.split(':')[0] : '—'}</td><td>{item.defaultPackage || '—'}</td><td>{t(`mat.lifecycle.${item.lifecycleStatus}`) === `mat.lifecycle.${item.lifecycleStatus}` ? item.lifecycleStatus : t(`mat.lifecycle.${item.lifecycleStatus}`)}</td>{libraries.length > 1 && <td>{libraryNameOf(item.library && typeof item.library === 'object' ? String(item.library.id) : String(item.library ?? ''))}</td>}<td className="mono-num">{reuseCounts.get(String(item.id)) ?? 0}</td></tr>))}
+{materials.docs.length === 0 && (<tr><td colSpan={libraries.length > 1 ? 10 : 9} className="muted" style={{ textAlign: 'center', padding: 24 }}>{t('mat.empty')}</td></tr>)}
 </tbody></table></ResizableTable>
       <ListPager params={params} page={page} totalDocs={materials.totalDocs} limit={limit} basePath="/materials" />
     </>

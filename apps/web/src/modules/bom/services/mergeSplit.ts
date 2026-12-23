@@ -223,6 +223,8 @@ export const mergeBomFiles = async (payload: Payload, input: MergeBomsInput): Pr
         source: 'bom-merge',
         derivationKind: 'merge',
         sourceBoms: sourceBomIds,
+        // 物料库跟着来源 BOM（合并的几份是同一个客户的，用的是同一个库；早于物料库的 BOM 没有这一项）
+        ...(relationId(sources[0].materialLibrary) ? { materialLibrary: relationId(sources[0].materialLibrary) } : {}),
         hash,
         parseStatus: 'parsed',
         rowCount: copied.length,
@@ -334,6 +336,8 @@ export const splitBomFile = async (payload: Payload, input: SplitBomInput): Prom
         source: 'bom-split',
         derivationKind: 'split',
         sourceBoms: [source.id],
+        // 物料库跟着来源 BOM
+        ...(relationId(source.materialLibrary) ? { materialLibrary: relationId(source.materialLibrary) } : {}),
         hash,
         parseStatus: 'parsed',
         rowCount: matchedRows.length,

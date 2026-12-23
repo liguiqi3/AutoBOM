@@ -16,6 +16,8 @@ export type MatchingJobData = {
   matchingProfileId?: string | null
   // 导出语言：重跑完成后自动刷新转化结果文件时用；没有时是中文
   locale?: string
+  // 物料库（清单第 205 节）：重跑时选的，入口已核对过；没有时沿用 BOM 上记的或系统库
+  materialLibraryId?: string | null
 }
 
 // 重跑匹配任务：复用 runMatchingForBomFile，追加新 matching-run，历史运行保持不变；
@@ -34,6 +36,7 @@ export const processMatchingJob = async (job: Job<MatchingJobData>) => {
         matchMode: job.data.matchMode || '性能优先',
         customerName,
         matchingProfileId: job.data.matchingProfileId ?? null,
+        materialLibraryId: job.data.materialLibraryId ?? null,
       })
 
       await payload.update({

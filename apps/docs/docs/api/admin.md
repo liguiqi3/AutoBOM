@@ -63,6 +63,9 @@ sidebar_position: 8
 | --- | --- |
 | `jobType` | `rule_import`、`material_import`、`truth_import`、`price_import` |
 | `file` | 规则导入只接受 `.json`；其余接受 `.xlsx` / `.xlsm`。大小上限 200 MB |
+| `materialLibraryId` | 物料导入（`jobType=material_import`）可带：写进哪个物料库，不给是系统库；要用得了这个库 |
+
+物料导入的目标库与权限（见[我的物料库](/api/materials#libraries)）：只有「物料库：自建维护」、没有「数据导入」的账号也能发起物料导入，但目标必须是他自己的私有库——指向系统库或别人的库回 `403`。往私有库导入保留工作簿自己的物料编码，不换成 AB 编号（系统库照旧换号）。
 
 ```json
 { "success": true, "importJobId": "…", "storedFileId": "…", "status": "queued", "duplicate": false }

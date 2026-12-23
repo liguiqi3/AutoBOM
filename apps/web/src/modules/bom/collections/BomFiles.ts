@@ -143,6 +143,8 @@ export const BomFiles: CollectionConfig = {
     { name: 'file', label: L('原始文件', 'Original file'), type: 'relationship', relationTo: 'stored-files', required: true },
     { name: 'customer', label: L('客户', 'Customer'), type: 'relationship', relationTo: 'customers', required: true, index: true },
     { name: 'versionLabel', label: L('版本标识', 'Version label'), type: 'text', required: true },
+    // 这份 BOM 匹配时对着哪个物料库（清单第 205 节）：上传时选的，重跑匹配时沿用。没有时（早于物料库的 BOM）用系统库
+    { name: 'materialLibrary', label: L('物料库', 'Material library'), type: 'relationship', relationTo: 'material-libraries', index: true },
     { name: 'source', label: L('来源', 'Source'), type: 'text', defaultValue: 'web-upload' },
     { name: 'hash', label: L('文件 Hash', 'File hash'), type: 'text', required: true, index: true },
     {

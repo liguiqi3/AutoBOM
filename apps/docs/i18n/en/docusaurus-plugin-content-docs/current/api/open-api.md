@@ -291,6 +291,7 @@ Matching runs inside the request; at most 500 rows per call. `persist: false` is
 | `persist` | no | `false` by default |
 | `versionLabel` | no | Version label, at most 200 characters; defaults to `API-BOM-<date>` |
 | `matchingProfileId` | no | Matching profile; when omitted: the customer's preferred matching profile (a customer preference), then customer default, then global default, then system default - the same order as upload and re-run |
+| `materialLibraryId` | no | Which material library to look materials up in (libraries are described in [Materials and material governance APIs](/api/materials#libraries)); the system library when omitted. `422` when the library does not exist, `403` when the current account cannot use it |
 | `topK` | no | Candidates returned per row, 1 to 10, default 3 |
 | Header `Idempotency-Key` | always send it with `persist: true` | At most 200 characters; used for dedupe only with `persist: true` |
 
@@ -308,6 +309,7 @@ A JSON body whose rows have the same structure as the synchronous endpoint, plus
 | `rows` | yes | 1 to 10,000 rows; same structure as the [synchronous endpoint](#convert) |
 | `versionLabel` | no | At most 200 characters; part of the content dedupe |
 | `conversionProfileId`, `matchingProfileId`, `exportTemplateId` | no | The conversion profile; 422 when one does not exist |
+| `materialLibraryId` | no | Which material library to match against; the system library when omitted. `422` when the library does not exist, `403` when the current account cannot use it |
 | `projectId` | no | Must exist and belong to the customer |
 | `carryOverFromBomId` | no | The base BOM whose manual decisions to carry over; needs the "manual review" permission and the auto carry-over switch in the system settings |
 | Header `Idempotency-Key` | always send it | At most 200 characters |
@@ -549,7 +551,7 @@ For part-request forms in EDA / PLM tools: real-time candidates by part number, 
 { "topK": 3, "items": [{ "refdes": "R1", "manufacturerPN": "RC0402FR-0710KL", "description": "10K 1%", "packageRaw": "0402" }] }
 ```
 
-`items` holds 1 to 100 entries with the optional fields `refdes`, `manufacturerPN`, `customerPartNumber`, `description`, `packageRaw`; `topK` is 1 to 10. The response `data[]`: `index`, `input`, `unmatchedReason` and `candidates[]` (`rank`, `materialId`, `materialCode`, `manufacturer`, `manufacturerPN`, `package`, `category`, `lifecycleStatus`, `score`, `confidence`, `matchSource`, `reasonSummary`).
+`items` holds 1 to 100 entries with the optional fields `refdes`, `manufacturerPN`, `customerPartNumber`, `description`, `packageRaw`; `topK` is 1 to 10. The body also accepts the optional `materialLibraryId`: which material library to look materials up in (libraries are described in [Materials and material governance APIs](/api/materials#libraries)), the system library when omitted; `422` when the library does not exist, `403` when the current account cannot use it. The response `data[]`: `index`, `input`, `unmatchedReason` and `candidates[]` (`rank`, `materialId`, `materialCode`, `manufacturer`, `manufacturerPN`, `package`, `category`, `lifecycleStatus`, `score`, `confidence`, `matchSource`, `reasonSummary`).
 
 ### `GET /materials/{id}/usage`: usage records of one material {#material-usage}
 

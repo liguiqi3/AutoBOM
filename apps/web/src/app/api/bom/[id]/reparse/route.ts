@@ -113,6 +113,8 @@ export const POST = async (request: Request, context: { params: Promise<{ id: st
             review,
             versionLabel: versionLabel ?? null,
             bomSource: bomSource ?? null,
+            // 物料库（清单第 205 节）：重新解析生成的新 BOM 沿用原 BOM 的
+            materialLibraryId: relationId(bomFile.materialLibrary) || null,
           },
         },
         user: auth.user,
@@ -141,6 +143,7 @@ export const POST = async (request: Request, context: { params: Promise<{ id: st
           locale,
           versionLabel,
           bomSource,
+          materialLibraryId: relationId(bomFile.materialLibrary) || undefined,
         },
       })
       // 重新解析会重建行与候选，属敏感操作，显式落审计（PRD §6.2.13 敏感操作可回溯）

@@ -291,6 +291,7 @@ Excel 导入与两条异步转化接口都是「受理 → 后台跑 → 取结�
 | `persist` | 否 | 默认 `false` |
 | `versionLabel` | 否 | 版本标识，最长 200；缺省 `API-BOM-<日期>` |
 | `matchingProfileId` | 否 | 匹配方案；不给时按「客户的首选匹配方案（客户偏好）→ 客户默认 → 全局默认 → 系统默认」解析，与上传、重跑同一个顺序 |
+| `materialLibraryId` | 否 | 在哪个物料库里找物料（物料库见[物料与物料治理接口](/api/materials#libraries)）；不给是系统库。库不存在回 `422`，当前账号用不了它回 `403` |
 | `topK` | 否 | 每行返回的候选数，1 到 10，默认 3 |
 | 请求头 `Idempotency-Key` | `persist: true` 时建议总是带 | 最长 200；只在 `persist: true` 时参与去重 |
 
@@ -308,6 +309,7 @@ Excel 导入与两条异步转化接口都是「受理 → 后台跑 → 取结�
 | `rows` | 是 | 1 到 10,000 行；行结构与[同步接口](#convert)相同 |
 | `versionLabel` | 否 | 最长 200；参与内容去重 |
 | `conversionProfileId`、`matchingProfileId`、`exportTemplateId` | 否 | 整套转化方案；不存在回 422 |
+| `materialLibraryId` | 否 | 对着哪个物料库匹配；不给是系统库。库不存在回 422，当前账号用不了它回 403 |
 | `projectId` | 否 | 必须存在且属于该客户 |
 | `carryOverFromBomId` | 否 | 换版时沿用的基准 BOM；要「人工确认」权限，且系统设置里打开了自动沿用 |
 | 请求头 `Idempotency-Key` | 建议总是带 | 最长 200 |
@@ -549,7 +551,7 @@ Excel 导入与两条异步转化接口都是「受理 → 后台跑 → 取结�
 { "topK": 3, "items": [{ "refdes": "R1", "manufacturerPN": "RC0402FR-0710KL", "description": "10K 1%", "packageRaw": "0402" }] }
 ```
 
-`items` 1 到 100 条，每条的可选字段是 `refdes`、`manufacturerPN`、`customerPartNumber`、`description`、`packageRaw`；`topK` 1 到 10。响应 `data[]`：`index`、`input`、`unmatchedReason` 与 `candidates[]`（`rank`、`materialId`、`materialCode`、`manufacturer`、`manufacturerPN`、`package`、`category`、`lifecycleStatus`、`score`、`confidence`、`matchSource`、`reasonSummary`）。
+`items` 1 到 100 条，每条的可选字段是 `refdes`、`manufacturerPN`、`customerPartNumber`、`description`、`packageRaw`；`topK` 1 到 10。请求体另有可选的 `materialLibraryId`：在哪个物料库里找物料（物料库见[物料与物料治理接口](/api/materials#libraries)），不给是系统库；库不存在回 `422`，当前账号用不了它回 `403`。响应 `data[]`：`index`、`input`、`unmatchedReason` 与 `candidates[]`（`rank`、`materialId`、`materialCode`、`manufacturer`、`manufacturerPN`、`package`、`category`、`lifecycleStatus`、`score`、`confidence`、`matchSource`、`reasonSummary`）。
 
 ### `GET /materials/{id}/usage`：一只物料的使用记录 {#material-usage}
 

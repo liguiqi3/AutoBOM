@@ -29,6 +29,8 @@ flowchart TB
 
 `runMatchingForBomFile` 是唯一入口，首次匹配（导入）与重跑共用它。
 
+一次运行只在一个物料库里找候选（v2.32.0 起）：`simpleMatcher` 查物料、参数、别名时不直接用传进来的 `payload`，而是用物料模块的 `scopedToLibraries`（`services/catalog.ts`）包一层代理，把库的条件并进每一条查询。范围由 `RunMatchingInput.materialLibraryId` 决定：上传与重跑的入口核对过调用人用得了这个库；没给时沿用 BOM 上记的库（`bom-files.materialLibrary`），都没有就是系统库；库已经不在时退回系统库并记一条日志。运行记录上写 `matching-runs.materialLibrary` 与 `stats.materialLibrary`（`id`、`name`、`kind`、`revision`）：之后库被改名或继续导入，这次运行对着的是哪个库的第几版仍然查得到（关系字段在库被删时置空，快照留在统计里）。料号、别名、参数档位、封装键、描述关键词与真值期望物料的核对都走同一个代理；新增一路召回时照旧用传进来的 `payload`，另起查询就会跨库。
+
 ## 候选的七个来源与事后调整 {#sources}
 
 每个来源产出一批带分的候选，最后合并去重。另有一组事后调整，只给已经有得分的候选加减分，自己不产生候选。下表是默认方案的量级，确切的数值与边界在 `simpleMatcher.ts`，数值都可以在匹配方案里改：

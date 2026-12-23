@@ -8,7 +8,7 @@ The permission model of AutoBOM has three layers, "permission points + roles + d
 
 ## Permission points {#permissions}
 
-The complete set of permission points (43) is defined in one file: `permissionCatalog` in `src/lib/access/permissions.ts`, named `domain.action`, with the types as the documentation. What an account may do depends only on whether it holds the matching permission point, no longer on "which role it is".
+The complete set of permission points (44) is defined in one file: `permissionCatalog` in `src/lib/access/permissions.ts`, named `domain.action`, with the types as the documentation. What an account may do depends only on whether it holds the matching permission point, no longer on "which role it is".
 
 | Domain | Permission points |
 | --- | --- |
@@ -20,7 +20,7 @@ The complete set of permission points (43) is defined in one file: `permissionCa
 | Review queue | `review.claim` (claim, release your own claim), `review.assign` (assign, release on behalf of others), `review.triage` (set priority, due date, project) |
 | Row comments | `review.note` (see and write internal notes under a row; questions to the customer only need `bom.review`). The collection is written only through the review module's services |
 | Four-eyes approval | `review.approve` (approve or reject a BOM finished by someone else; neither the requester nor anyone who reviewed a row of the BOM can approve it). Status is written only through the review module's services |
-| Master data | `customers.read`, `customers.write`, `materials.read`, `materials.write` |
+| Master data | `customers.read`, `customers.write`, `materials.read`, `materials.write`, `libraries.own` (create your own material libraries, import materials into them, maintain the libraries and their materials; pick them when matching) |
 | Cost and quotations | `prices.read`, `prices.manage` (price lists, price items, exchange rates and quotation terms), `quotes.read` (quotations, items, costs and margins, export and download), `quotes.create` (create, reprice, quote in batches), `quotes.issue` (issue, and later accept / reject / cancel), `fees.read` (processing fee library versions, base fees, checks and code mappings), `fees.manage` (copy drafts, replace draft content, uniform uplift, publish, register codes and set mappings) |
 | Files, audit and data | `files.read`, `audit.read`, `data.maintain` (update or delete BOMs, matching runs, import profiles, stored files and staging records; set or remove the sub-BOM reference of a BOM row) |
 | Enterprise sign-in | `sso.manage` (configure enterprise sign-in providers in the admin panel: endpoints, claim mapping, secrets and the enabled switch; among the built-in roles only the system administrator has it) |
@@ -40,8 +40,8 @@ Roles are data, kept in the `roles` collection: a name in each language, a code,
 | Built-in role | Code | Holds | Does not hold | Data scope |
 | --- | --- | --- | --- | --- |
 | System Administrator | `admin` | Everything. This role always holds every permission and cannot be weakened or deactivated | — | All data |
-| Material Engineer | `engineer` | Everything except the four on the right | Everything about accounts and roles except viewing (`users.read`, `users.manage`, `roles.manage`), rule version transitions (`rules.publish`) | All data |
-| User | `user` | Upload and convert, view, review, re-parse, export, re-run matching, view customers and materials, personal rules, view import jobs, claiming in the review queue | Everything else, including `admin.access`, assigning and triage | Data within the assigned customers |
+| Material Engineer | `engineer` | Everything except the five on the right | Everything about accounts and roles except viewing (`users.read`, `users.manage`, `roles.manage`), enterprise sign-in (`sso.manage`), rule version transitions (`rules.publish`) | All data |
+| User | `user` | Upload and convert, view, review, re-parse, export, re-run matching, view customers and materials, personal rules, view import jobs, claiming in the review queue, uploading and viewing solder boards, own material libraries (`libraries.own`) | Everything else, including `admin.access`, assigning and triage | Data within the assigned customers |
 | Read-only Auditor | `auditor` | Open the admin panel; view roles, rules, import jobs, stored files, the audit log, BOMs, customers, materials, prices, quotations and processing fees (`prices.read`, `quotes.read`, `fees.read`) | Every write permission point | All data |
 
 An account is linked to one role (the `role` relation field of `users`). When an account is read, the read hook of the collection fills in three fields that are not stored (`modules/identity/services/roleResolution.ts`). Permission checks look only at them:
@@ -86,6 +86,26 @@ The access policy = the permission point + a scope constraint. The scope sits on
 | `own` records created or triggered by the account itself | Only records whose owner is the account | Only jobs the account triggered itself | Nothing |
 
 "Nothing" shows up as access control returning `false`, and the request gets a 403 through both the Local API and Payload REST; pages turn it into a 404 where that is wanted. Import jobs narrow by person under the "customers" scope: two regular users of the same customer do not see each other's jobs. List services (the quotation list and its totals, for example) return an empty result outright for an account scoped to assigned customers that has none, so the page does not fail with a 403.
+
+### Materials and material libraries {#material-libraries}
+
+Materials, parameters and aliases gained an ownership dimension: the material library (`material-libraries`, since v2.32.0). The system library is maintained by the platform; a private library belongs to the account that created it. The three collections share one access rule (`services/libraryAccess.ts`):
+
+| Account | Read | Write (create, update, delete) |
+| --- | --- | --- |
+| Data scope "All", with "Materials: view" or "Material libraries: manage own" | All libraries | With "Materials: maintain": all libraries |
+| Data scope other than "All", with "Materials: view" | The system library | — |
+| Data scope other than "All", with "Material libraries: manage own" | Their own private libraries | Their own private libraries |
+| None of the above | Not visible | Not writable |
+
+With both permission points, reading covers the system library plus the account's own private libraries, and writing covers whichever of them "Materials: maintain" allows. A few details:
+
+- The `material-libraries` collection itself: reading follows the same rule; creating needs "Material libraries: manage own", and the kind and the owner are set by the change hook, never by the request (submitting `system` still creates the account's private library); renaming and deleting are for the owner, or for a role with "Materials: maintain" and data scope "All"; the owner and the kind cannot be changed (submitting a different value is a 403); deletion only goes through the service `deleteLibrary`, which first checks whether materials in the library are referenced.
+- Materials do not move between libraries: updating with a different `library` is a 400. The library of a parameter or an alias follows its material (filled in from the material before validation).
+- Writes without a signed-in account (seed scripts, imports, `overrideAccess` in tests) skip the "may this account write into this library" check: access control runs before the change hooks, so reaching the hook without an account can only mean a write that bypasses access control.
+- Import jobs have one more readable case: an account with only "Material libraries: manage own" also sees the material imports whose target is one of its own private libraries, besides the BOM imports it triggered.
+- The SQL behind "sort by reuse count" on the material search page does not pass through collection access control, so it carries the same library scope itself (`listMaterialIdsByReuse` in `services/usage.ts`); the completeness report and duplicate detection of material data governance only look at the system library.
+- Entry points where the caller names a material do not rely on collection access control: services usually fetch the material with access overridden, so each one checks the library itself — manual binding in the review workbench (`canUseMaterial`; a lookup by code also adds the libraries the account can use), the usage-record route and material favorites (`findReadableMaterial` fetches under access control, and the favorites list only shows materials that are still readable), the truth table and price data (system library only). Material change requests only target the system library: on submit and on approval the target material and the duplicate to merge must be in the system library, and "is this code taken" only looks there.
 
 ### Quotations are a read-only collection {#quotations}
 

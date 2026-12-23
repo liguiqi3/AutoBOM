@@ -25,7 +25,7 @@ export default async function AccountFavoritesPage({
   const { locale, t } = await getT()
   const payload = await getPayloadClient()
 
-  const favorites = await listFavorites(payload, { userId: String(user.id), page, limit }).catch(() => ({
+  const favorites = await listFavorites(payload, { user, page, limit }).catch(() => ({
     docs: [],
     totalDocs: 0,
     page,

@@ -26,6 +26,9 @@ export const MatchingRuns: CollectionConfig = {
     { name: 'bomFile', label: L('BOM 文件', 'BOM file'), type: 'relationship', relationTo: 'bom-files', required: true, index: true },
     { name: 'customer', label: L('客户', 'Customer'), type: 'relationship', relationTo: 'customers', required: true, index: true },
     { name: 'ruleVersion', label: L('规则版本', 'Rule version'), type: 'relationship', relationTo: 'rule-versions', required: true, index: true },
+    // 这次匹配对着哪个物料库跑的（清单第 205 节）：与规则版本同一类留痕。早于物料库的运行、以及库被删掉之后为空，
+    // 库的名字与当时的修订号另记在 stats.materialLibrary 里
+    { name: 'materialLibrary', label: L('物料库', 'Material library'), type: 'relationship', relationTo: 'material-libraries', index: true },
     {
       name: 'status',
       label: L('状态', 'Status'),

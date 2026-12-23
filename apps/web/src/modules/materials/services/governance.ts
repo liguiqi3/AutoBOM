@@ -16,6 +16,8 @@ import { getDbPool } from '@/lib/db/pool'
 import { runInTransaction } from '@/lib/payload/transaction'
 import { recordAudit } from '@/modules/platform'
 
+import { SYSTEM_MATERIAL_LIBRARY_ID } from './libraries'
+
 // 物料主数据治理服务（N7-01 / N7-02）：
 //   - 类目树与继承参数模板查询
 //   - 制造商主数据查询
@@ -110,8 +112,10 @@ export const loadMaterialQualityReport = async (
   }
 
   const pool = getDbPool()
-  const params: unknown[] = []
-  const whereClauses = ['COALESCE(m.is_active, true) = true']
+  // 数据质量治理只看系统库（清单第 205 节）：这一页是给维护系统库的人看的，账号私有库里的物料不混进统计；
+  // 重复物料更是只在库内才有意义（不同账号的库里各编各的号、同一只料会在好几个库里出现）
+  const params: unknown[] = [SYSTEM_MATERIAL_LIBRARY_ID]
+  const whereClauses = ['COALESCE(m.is_active, true) = true', 'm.library_id = $1']
   if (options.category?.trim()) {
     params.push(options.category.trim())
     whereClauses.push(`m.category = $${params.length}`)
@@ -272,9 +276,11 @@ export type DuplicateMaterialCluster = {
 // 归一化制造商 PN 的 SQL 表达式（去掉空白与 - _ /、转大写），与核心包的 normalizeDuplicateKey 同口径；重复簇按它聚合
 const DUPLICATE_KEY_SQL = `upper(regexp_replace(trim(manufacturer_p_n), '[\\s\\-_/]+', '', 'g'))`
 // 参与重复检测的物料：有效、制造商 PN 不为空
+// 只看系统库：重复物料只在库内才有意义（清单第 205 节）；库的 ID 是常量，直接写进 SQL
 const DUPLICATE_SCOPE_SQL = `COALESCE(is_active, true) = true
         AND manufacturer_p_n IS NOT NULL
-        AND trim(manufacturer_p_n) <> ''`
+        AND trim(manufacturer_p_n) <> ''
+        AND library_id = '${SYSTEM_MATERIAL_LIBRARY_ID}'`
 
 // 检索词（归一化之后）变成 WHERE 片段与它的参数：按归一化 PN 的一部分匹配。检索词里的 % 是要找的字，不当通配符用
 const duplicateQueryClause = (query?: string): { where: string; params: unknown[] } => {
@@ -320,6 +326,7 @@ export const detectDuplicateMaterials = async (options: { limit?: number; query?
        FROM materials
       WHERE COALESCE(is_active, true) = true
         AND manufacturer_p_n IS NOT NULL
+        AND library_id = '${SYSTEM_MATERIAL_LIBRARY_ID}'
         AND upper(regexp_replace(trim(manufacturer_p_n), '[\\s\\-_/]+', '', 'g')) = ANY($1::text[])
       ORDER BY library_order ASC NULLS LAST, created_at ASC`,
     [keys],

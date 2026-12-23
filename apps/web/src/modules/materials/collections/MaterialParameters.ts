@@ -1,9 +1,9 @@
 import { packageKeyOf } from '@autobom/core'
 import type { CollectionConfig } from 'payload'
 
-import { allow } from '@/lib/access/policy'
-
 import { L, N } from '@/lib/payload/labels'
+
+import { assertLibraryWritable, libraryOfParent, libraryRead, libraryWrite } from '../services/libraryAccess'
 
 export const MaterialParameters: CollectionConfig = {
   slug: 'material-parameters',
@@ -16,13 +16,15 @@ export const MaterialParameters: CollectionConfig = {
     group: L('主数据', 'Master data'),
   },
   access: {
-    create: allow('materials.write'),
-    read: allow('materials.read'),
-    update: allow('materials.write'),
-    delete: allow('materials.write'),
+    create: libraryWrite,
+    read: libraryRead,
+    update: libraryWrite,
+    delete: libraryWrite,
   },
   hooks: {
     beforeValidate: [
+      // 库跟着物料走（校验之前补上，访问控制与匹配的查询按它过滤）
+      libraryOfParent,
       // 封装键跟着封装走：封装一变就重算；没有碰封装的更新保留原来的键。
       // 键不让外面给：请求里带了键（或者绕过界面只提交键）也按封装重算。物料库整份导入是直接写表，自己补键
       ({ data, originalDoc }) => {
@@ -34,9 +36,12 @@ export const MaterialParameters: CollectionConfig = {
         return data
       },
     ],
+    beforeChange: [assertLibraryWritable],
   },
   fields: [
     { name: 'material', label: L('物料', 'Material'), type: 'relationship', relationTo: 'materials', required: true, index: true },
+    // 所属物料库：按物料带过来的冗余列。物料库整份导入是直接写表，自己填；参数匹配按它限定在一个库里找
+    { name: 'library', label: L('物料库', 'Material library'), type: 'relationship', relationTo: 'material-libraries', index: true, admin: { hidden: true } },
     { name: 'category', label: L('分类', 'Category'), type: 'text', index: true },
     { name: 'package', label: L('封装', 'Package'), type: 'text', index: true },
     {

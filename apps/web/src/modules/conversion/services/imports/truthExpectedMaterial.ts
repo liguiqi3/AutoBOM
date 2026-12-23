@@ -1,6 +1,7 @@
 import type { Payload } from 'payload'
 
 import type { NormalizedRecord, TruthNormalizedRow } from '@autobom/importers'
+import { SYSTEM_MATERIAL_LIBRARY_ID } from '@/modules/materials'
 
 // 真值表「期望物料」一列的写法换成物料库里的物料（清单第 180 节）。后台导入、命令行导入与旧数据迁移共用这一处。
 //
@@ -29,7 +30,8 @@ export const resolveTruthExpectedMaterials = async (
     const batch = texts.slice(offset, offset + 500)
     const byCode = await payload.find({
       collection: 'materials',
-      where: { materialCode: { in: batch } },
+      // 只在系统库里找：真值表是平台一份，它指的料是系统库的料；账号私有库里同一个编号是别的物料（清单第 205 节）
+      where: { and: [{ materialCode: { in: batch } }, { library: { equals: SYSTEM_MATERIAL_LIBRARY_ID } }] },
       pagination: false,
       depth: 0,
       overrideAccess: true,
@@ -42,7 +44,7 @@ export const resolveTruthExpectedMaterials = async (
     if (restByCode.length > 0) {
       const byLegacy = await payload.find({
         collection: 'materials',
-        where: { legacyCode: { in: restByCode } },
+        where: { and: [{ legacyCode: { in: restByCode } }, { library: { equals: SYSTEM_MATERIAL_LIBRARY_ID } }] },
         pagination: false,
         depth: 0,
         overrideAccess: true,
@@ -64,7 +66,7 @@ export const resolveTruthExpectedMaterials = async (
     if (rest.length === 0) continue
     const byPartNumber = await payload.find({
       collection: 'materials',
-      where: { manufacturerPN: { in: rest } },
+      where: { and: [{ manufacturerPN: { in: rest } }, { library: { equals: SYSTEM_MATERIAL_LIBRARY_ID } }] },
       pagination: false,
       depth: 0,
       overrideAccess: true,

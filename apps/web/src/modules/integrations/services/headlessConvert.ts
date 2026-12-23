@@ -19,6 +19,7 @@ import {
   runMatchingForBomFile,
 } from '@/modules/matching'
 import { recordAudit } from '@/modules/platform'
+import { resolveMaterialLibrary } from '@/modules/materials'
 
 // Headless API-First BOM 实时转化与批量元器件标准化推荐引擎（v0.29.0）：
 // 允许外部 ERP / PLM（含 Odoo PLM）/ MES / CI 脚本完全脱离网页界面，直接以 JSON 行数组调用现有 7.3 万+ 标准化物料库、
@@ -29,6 +30,8 @@ export interface HeadlessConvertInput {
   customerCode?: string
   versionLabel?: string
   matchingProfileId?: string | null
+  // 物料库（清单第 205 节）：对着哪个物料库匹配；不给时是系统库。调用方（接口密钥绑定的账号）要能用这个库
+  materialLibraryId?: string | null
   topK?: number
   persist?: boolean
   idempotencyKey?: string | null
@@ -141,6 +144,8 @@ export const convertBomHeadless = async (payload: Payload, input: HeadlessConver
   })
   const topK = Math.max(1, Math.min(10, Number(input.topK || 3)))
   const versionLabel = (input.versionLabel || `API-BOM-${new Date().toISOString().slice(0, 10)}`).trim()
+  // 物料库：给了就核对调用方用得了（系统库或自己的私有库），不给是系统库
+  const materialLibrary = await resolveMaterialLibrary(payload, { user: input.actor, libraryId: input.materialLibraryId })
 
   // 幂等去重：persist=true 且提供 Idempotency-Key 时，若同 hash 的 BOM 已存在则直接返回已落库结果
   const idemHash = input.idempotencyKey
@@ -275,6 +280,7 @@ export const convertBomHeadless = async (payload: Payload, input: HeadlessConver
       customerId: customer.id,
       ruleVersionId: ruleVersion ? String(ruleVersion.id) : undefined,
       matchingProfileId: input.matchingProfileId,
+      materialLibraryId: String(materialLibrary.id),
       triggeredBy: input.actor.id ? String(input.actor.id) : undefined,
     })
 
@@ -327,6 +333,7 @@ export const convertBomHeadless = async (payload: Payload, input: HeadlessConver
         customerName: customer.name,
         policy,
         truthRecords: truthRes.docs as never,
+        libraries: [String(materialLibrary.id)],
       },
     )
     for (const c of pipelineRes.candidates) allMaterialIds.push(c.material)
@@ -429,13 +436,14 @@ export const convertBomHeadless = async (payload: Payload, input: HeadlessConver
   }
 }
 
-// 批量元器件推荐（不要求指定客户，直接查全量 7.3 万+ 标准化物料库）
+// 批量元器件推荐（不要求指定客户，直接查标准化的物料库；给了 materialLibraryId 时对着那一个库查，不给是系统库）
 export const matchMaterialsBatch = async (
   payload: Payload,
   input: {
     items: Array<{ refdes?: string; manufacturerPN?: string; customerPartNumber?: string; description?: string; packageRaw?: string }>
     topK?: number
     actor: Actor | null
+    materialLibraryId?: string | null
   },
 ) => {
   if (!input.actor) throw new APIError('请先认证。', 401)
@@ -444,6 +452,7 @@ export const matchMaterialsBatch = async (
   if (input.items.length > 100) throw new APIError('单次最多查询 100 条元器件。', 413)
 
   const topK = Math.max(1, Math.min(10, Number(input.topK || 5)))
+  const materialLibrary = await resolveMaterialLibrary(payload, { user: input.actor, libraryId: input.materialLibraryId })
   const rawRes = []
   const matIds: string[] = []
   for (const item of input.items) {
@@ -455,7 +464,7 @@ export const matchMaterialsBatch = async (
         description: item.description || '',
         packageRaw: item.packageRaw || '',
       },
-      { policy: { version: 1 as const, candidateLimit: topK } },
+      { policy: { version: 1 as const, candidateLimit: topK }, libraries: [String(materialLibrary.id)] },
     )
     for (const c of res.candidates) matIds.push(c.material)
     rawRes.push({ item, res })

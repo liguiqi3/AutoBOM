@@ -16,6 +16,7 @@ The <AppLink to="/bom-import">BOM Conversion</AppLink> page is the starting poin
 | BOM file | `.xlsx` or `.xlsm`, at most 50 MB per file |
 | Arrangement | How the customer's spreadsheet is laid out. "Column layout: PN / manufacturer info" is the most common (one component per row). "Row layout: PN1 / PN2 / PN3" is for spreadsheets laid out horizontally. "Column layout with merged cells" first splits merged cells |
 | Match mode | "Performance parameters first" compares parameters before part numbers, and suits customers whose parameters are written in a standard way. "MPN first" first looks for an exact hit on the manufacturer part number, and then falls back to parameters |
+| Material library | Which material library this BOM is matched against: the system library, or a library you created yourself (when you have one, the most recently changed is preselected). The candidates come only from the chosen library; later reruns keep it by default. See [Material Search › My material libraries](/user-guide/materials#libraries) |
 | Import profile | "Auto" means the customer's default profile is used. If an engineer has created several profiles for this customer (for example English headers or multi-board headers), you can pick one here |
 | Enable gear candidate hints | When the algorithm finds no candidate, it gives hint candidates based on the nearest gear, for manual reference only |
 | Review priority | Optional. The priority this BOM gets when it enters the [review queue](/user-guide/review-queue) after conversion; the default is "Normal" |

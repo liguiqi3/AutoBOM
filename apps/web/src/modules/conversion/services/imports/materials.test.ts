@@ -8,6 +8,8 @@ import ExcelJS from 'exceljs'
 import type { Client } from 'pg'
 import { describe, expect, it, vi } from 'vitest'
 
+import { SYSTEM_MATERIAL_LIBRARY_ID } from '@/modules/materials'
+
 import {
   assignMaterialCodes,
   insertMaterialStagingRows,
@@ -155,14 +157,18 @@ describe('快速物料导入暂存', () => {
     expect(ids.size).toBe(4)
     const insert = calls.find((call) => /insert into material_parameters/i.test(call.sql))
     expect(insert?.sql).toContain('material_id, category, package, package_key, capacitance')
-    // 每条参数记录 11 个值：物料、分类、封装、封装键、容量、阻值、公差、电压、功率、电感、温度；扩展参数在第 12 个
-    expect(insert?.values).toHaveLength(4 * 12)
-    const keys = insert?.values.filter((_, index) => index % 12 === 3)
+    // 每条参数记录 12 个值：物料、分类、封装、封装键、容量、阻值、公差、电压、功率、电感、温度、扩展参数；所属物料库在第 13 个
+    expect(insert?.values).toHaveLength(4 * 13)
+    const keys = insert?.values.filter((_, index) => index % 13 === 3)
     expect(keys).toEqual(['SOD323', 'SOD323', '', '0603'])
-    const packages = insert?.values.filter((_, index) => index % 12 === 2)
+    const packages = insert?.values.filter((_, index) => index % 13 === 2)
     expect(packages).toEqual(['SOD-323', ' sod323 ', undefined, '0603_06'])
+    // 参数与别名带着所属的物料库（匹配按参数、按别名查候选时按它限定在一个库里）；没给库时是系统库
+    expect(insert?.values.filter((_, index) => index % 13 === 12)).toEqual([SYSTEM_MATERIAL_LIBRARY_ID, SYSTEM_MATERIAL_LIBRARY_ID, SYSTEM_MATERIAL_LIBRARY_ID, SYSTEM_MATERIAL_LIBRARY_ID])
     // upsert 写 legacy_code，冲突时保留库里已有的原编号
     const materialsInsert = calls.find((call) => /insert into materials/i.test(call.sql))
+    // 物料编码只在库内唯一：冲突目标带上库
+    expect(materialsInsert?.sql).toContain('on conflict (library_id, material_code) do update')
     expect(materialsInsert?.sql).toContain('material_code, legacy_code')
     expect(materialsInsert?.sql).toContain('legacy_code = coalesce(excluded.legacy_code, materials.legacy_code)')
     // 加工费与成本十列随导入写进物料表（第 197 节 A 路）：冲突时 excluded 的值覆盖，与现有列同一写法
@@ -173,17 +179,19 @@ describe('快速物料导入暂存', () => {
     expect(materialsInsert?.sql).toContain('cost_basis = excluded.cost_basis')
     expect(materialsInsert?.sql).toContain('cost_rule_version = excluded.cost_rule_version')
     expect(materialsInsert?.sql).toContain('cost_split_fee = excluded.cost_split_fee')
-    // 每条物料 21 个值：第 12 个起依次是工序类别、封装族、代码原文、代码键、总成本、采购成本、拆分口径、清单版本、基线规则、基线加工费
-    expect(materialsInsert?.values).toHaveLength(4 * 21)
-    expect(materialsInsert?.values.filter((_, index) => index % 21 === 11)).toEqual(['smt', 'smt', 'smt', 'smt'])
-    expect(materialsInsert?.values.filter((_, index) => index % 21 === 12)).toEqual(['0603', '0603', '0603', '0603'])
-    expect(materialsInsert?.values.filter((_, index) => index % 21 === 15)).toEqual([0.45, 0.45, 0.45, 0.45])
-    expect(materialsInsert?.values.filter((_, index) => index % 21 === 16)).toEqual([0.35, 0.35, 0.35, 0.35])
-    expect(materialsInsert?.values.filter((_, index) => index % 21 === 17)).toEqual(['split', 'split', 'split', 'split'])
+    // 每条物料 22 个值（最后一个是所属物料库）：第 12 个起依次是工序类别、封装族、代码原文、代码键、总成本、采购成本、拆分口径、清单版本、基线规则、基线加工费
+    expect(materialsInsert?.values).toHaveLength(4 * 22)
+    expect(materialsInsert?.values.filter((_, index) => index % 22 === 11)).toEqual(['smt', 'smt', 'smt', 'smt'])
+    expect(materialsInsert?.values.filter((_, index) => index % 22 === 12)).toEqual(['0603', '0603', '0603', '0603'])
+    expect(materialsInsert?.values.filter((_, index) => index % 22 === 15)).toEqual([0.45, 0.45, 0.45, 0.45])
+    expect(materialsInsert?.values.filter((_, index) => index % 22 === 16)).toEqual([0.35, 0.35, 0.35, 0.35])
+    expect(materialsInsert?.values.filter((_, index) => index % 22 === 17)).toEqual(['split', 'split', 'split', 'split'])
     // 拆分依据的留痕（评审 P2-3）：清单版本、按哪条基线拆的与基线加工费随行写入
-    expect(materialsInsert?.values.filter((_, index) => index % 21 === 18)).toEqual(['generated-1', 'generated-1', 'generated-1', 'generated-1'])
-    expect(materialsInsert?.values.filter((_, index) => index % 21 === 19)).toEqual(['smt-0603', 'smt-0603', 'smt-0603', 'smt-0603'])
-    expect(materialsInsert?.values.filter((_, index) => index % 21 === 20)).toEqual([0.1, 0.1, 0.1, 0.1])
+    expect(materialsInsert?.values.filter((_, index) => index % 22 === 18)).toEqual(['generated-1', 'generated-1', 'generated-1', 'generated-1'])
+    expect(materialsInsert?.values.filter((_, index) => index % 22 === 19)).toEqual(['smt-0603', 'smt-0603', 'smt-0603', 'smt-0603'])
+    expect(materialsInsert?.values.filter((_, index) => index % 22 === 20)).toEqual([0.1, 0.1, 0.1, 0.1])
+    // 所属物料库在每条的最后：没给库时是系统库
+    expect(materialsInsert?.values.filter((_, index) => index % 22 === 21)).toEqual([SYSTEM_MATERIAL_LIBRARY_ID, SYSTEM_MATERIAL_LIBRARY_ID, SYSTEM_MATERIAL_LIBRARY_ID, SYSTEM_MATERIAL_LIBRARY_ID])
   })
 
   it('总成本拆分：四种口径按核心包 resolveBaseFee + splitTotalCost，取不到清单按 no-rule', () => {
@@ -397,5 +405,141 @@ describe('物料库导入的会话级咨询锁', () => {
     for (const file of ['src/modules/conversion/services/imports/materials.ts', 'scripts/lib/materialsImport.ts']) {
       expect(readFileSync(path.resolve(process.cwd(), file), 'utf8')).not.toContain('pg_advisory_lock($1)')
     }
+  })
+})
+
+describe('物料库（清单第 205 节）：导入写进哪一个库、编码怎么定', () => {
+  // 账号自己整理的物料表：通用列名（中英都行），编号是账号自己的
+  const ownWorkbook = async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'autobom-own-library-'))
+    const file = path.join(dir, 'materials.xlsx')
+    const workbook = new ExcelJS.Workbook()
+    const sheet = workbook.addWorksheet('Materials')
+    sheet.addRow(['Material Code', 'Name', 'Category', 'MPN', 'Package', 'Resistance', 'Tolerance'])
+    sheet.addRow(['R-0402-102', '贴片电阻 1kΩ', '电阻', 'RC0402JR-071KL', '0402', '1kΩ', '5%'])
+    sheet.addRow(['R-0402-103', '贴片电阻 10kΩ', '电阻', 'RC0402JR-0710KL', '0402', '10kΩ', '5%'])
+    await workbook.xlsx.writeFile(file)
+    return { dir, file }
+  }
+
+  it('自建库保留工作簿里的编号，不换成 AB 编号', async () => {
+    const { dir, file } = await ownWorkbook()
+    try {
+      const { records, staging } = await readMaterialSource(file, { codeMode: 'own' })
+      expect(records.map((record) => record.materialCode)).toEqual(['R-0402-102', 'R-0402-103'])
+      // 通用列名读得出来
+      expect(records[0]).toMatchObject({ normalizedName: '贴片电阻 1kΩ', category: '电阻', manufacturerPN: 'RC0402JR-071KL', defaultPackage: '0402' })
+      expect(records[0].parameters).toMatchObject({ resistance: '1kΩ', tolerance: '5%', package: '0402' })
+      expect(staging.map((row) => row.validationStatus)).toEqual(['valid', 'valid'])
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('系统库照旧按规则换 AB 编号（纯数字左补零），通用列名同样认', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'autobom-system-library-'))
+    const file = path.join(dir, 'materials.xlsx')
+    try {
+      const workbook = new ExcelJS.Workbook()
+      const sheet = workbook.addWorksheet('Materials')
+      sheet.addRow(['MaterialCode', 'Name', 'Capacitance', 'Voltage'])
+      sheet.addRow(['1712', '贴片电容', '100nF', '50V'])
+      await workbook.xlsx.writeFile(file)
+      const { records } = await readMaterialSource(file)
+      expect(records[0]).toMatchObject({ materialCode: 'AB00000001712', legacyCode: '1712' })
+      expect(records[0].parameters).toMatchObject({ capacitance: '100nF', voltage: '50V' })
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('自建库不分顺序号、不做撞号核对：不查库，编码就是原编号，全部行都可以写', async () => {
+    const record = (legacyCode: string): MaterialRecord => ({
+      materialCode: legacyCode,
+      legacyCode,
+      normalizedName: `${legacyCode} 的名称`,
+      lifecycleStatus: 'active',
+      processingFeeCode: { raw: '', key: '' },
+      parameters: { extraParameters: {} },
+    })
+    const records = [record('90000000001'), record('R-1')]
+    const staging: MaterialStagingRecord[] = records.map((item, index) => ({
+      rowNo: index + 2,
+      rawPayload: {},
+      normalizedPayload: { ...item, materialCode: '' },
+      validationStatus: 'valid',
+      validationErrors: [],
+      dedupeKey: item.legacyCode,
+    }))
+    // 这个编号在系统库里是顺序号的形状：自建库不去撞它
+    const client = { query: vi.fn(async () => ({ rows: [] })) }
+
+    const writable = await assignMaterialCodes(client as unknown as Pick<Client, 'query'>, records, staging, { libraryId: 'lib-own', codeMode: 'own' })
+
+    expect(client.query).not.toHaveBeenCalled()
+    expect(writable.map((item) => item.materialCode)).toEqual(['90000000001', 'R-1'])
+    expect(staging.map((row) => (row.normalizedPayload as { materialCode: string }).materialCode)).toEqual(['90000000001', 'R-1'])
+  })
+
+  it('系统库的顺序号与撞号核对只对着系统库这一个库查', async () => {
+    const record: MaterialRecord = { materialCode: '', legacyCode: 'M-001', normalizedName: '名称', lifecycleStatus: 'active', processingFeeCode: { raw: '', key: '' }, parameters: { extraParameters: {} } }
+    const client = { query: vi.fn(async (_text?: string, _values?: unknown[]) => ({ rows: [] })) }
+    await assignMaterialCodes(client as unknown as Pick<Client, 'query'>, [record], [], { libraryId: SYSTEM_MATERIAL_LIBRARY_ID })
+    const calls = client.query.mock.calls as Array<[string, unknown[]]>
+    // 认领查询与起点查询都带着库
+    // 认领查询、起点查询、库内撞号核对三处都带着库
+    expect(calls.map(([sql, values]) => [/and library_id = /.test(sql), values.at(-1)])).toEqual([
+      [true, SYSTEM_MATERIAL_LIBRARY_ID],
+      [true, SYSTEM_MATERIAL_LIBRARY_ID],
+      [true, SYSTEM_MATERIAL_LIBRARY_ID],
+    ])
+  })
+
+  it('自建库写库时带库、不记原编号；暂存行也带着库', async () => {
+    const calls: Array<{ sql: string; values: unknown[] }> = []
+    const query = vi.fn(async (text: string, values?: unknown[]) => {
+      calls.push({ sql: text, values: values ?? [] })
+      if (/insert into materials/i.test(text)) return { rows: [{ id: 'id-1', material_code: 'R-1' }] }
+      return { rows: [] }
+    })
+    const client = { query } as unknown as Client
+    const record: MaterialRecord = {
+      materialCode: 'R-1',
+      legacyCode: 'R-1',
+      normalizedName: '名称',
+      manufacturerPN: 'PN-1',
+      lifecycleStatus: 'active',
+      processingFeeCode: { raw: '', key: '' },
+      parameters: { extraParameters: {} },
+    }
+
+    await upsertMaterialsWithParams(client, [record], 'job-id', { libraryId: 'lib-own', codeMode: 'own' })
+
+    const insert = calls.find((call) => /insert into materials/i.test(call.sql))
+    // 21 个业务值之后的第 22 个是库（created_at / updated_at 在 SQL 里写死，不占参数）
+    expect(insert?.values).toHaveLength(22)
+    expect(insert?.values.at(-1)).toBe('lib-own')
+    expect(insert?.values[1]).toBeNull()
+    const aliasInsert = calls.find((call) => /insert into material_aliases/i.test(call.sql))
+    expect(aliasInsert?.values.at(-1)).toBe('lib-own')
+    expect(insert?.sql).toContain('on conflict (library_id, material_code) do update')
+    const parameterInsert = calls.find((call) => /insert into material_parameters/i.test(call.sql))
+    expect(parameterInsert?.values.at(-1)).toBe('lib-own')
+
+    const stagingQuery = vi.fn().mockResolvedValue({ rows: [] })
+    await insertMaterialStagingRows({ query: stagingQuery } as unknown as Client, [{
+      rowNo: 2, rawPayload: {}, normalizedPayload: {}, validationStatus: 'valid', validationErrors: [], dedupeKey: 'R-1',
+    }], 'job-id', 'file-id', 'lib-own')
+    expect(stagingQuery.mock.calls[0][0]).toContain('library_id')
+    expect(stagingQuery.mock.calls[0][1].at(-1)).toBe('lib-own')
+  })
+
+  it('锁按物料库分开：往私有库里导入与系统库的导入互不等待', async () => {
+    const client = { query: vi.fn(async (_text: string, _values: unknown[]) => ({ rows: [] })) }
+    await lockMaterialImport(client as unknown as Pick<Client, 'query'>, 'lib-own')
+    await lockMaterialImport(client as unknown as Pick<Client, 'query'>, SYSTEM_MATERIAL_LIBRARY_ID)
+    const keys = client.query.mock.calls.map((call) => call[1][1])
+    expect(keys[0]).toBe(`${MATERIAL_IMPORT_LOCK}:lib-own`)
+    expect(keys[1]).toBe(MATERIAL_IMPORT_LOCK)
   })
 })

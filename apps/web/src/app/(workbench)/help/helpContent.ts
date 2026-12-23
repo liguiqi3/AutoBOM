@@ -94,7 +94,7 @@ export const helpParts: HelpPart[] = [
                 rows: [
                   ['系统管理员', '全部功能：用户、角色、规则版本发布、集成与 API 密钥、数据维护', '—'],
                   ['物料工程师', 'BOM 转化、规则维护（真值、算子）、导入任务、物料治理、数据维护', '用户与角色的管理、规则版本发布'],
-                  ['普通用户', '自己客户范围内的 BOM 上传、复核与导出；项目与报表；自己的正则规则', '报价单、真值表与规则版本、价格、后台管理'],
+                  ['普通用户', '自己客户范围内的 BOM 上传、复核与导出；项目与报表；自己的正则规则与自己的物料库', '报价单、真值表与规则版本、价格、后台管理'],
                   ['只读审计员', '全量只读查看（含审计日志、报价单）', '一切写操作'],
                 ],
               },
@@ -176,6 +176,7 @@ export const helpParts: HelpPart[] = [
                 items: [
                   '进入「BOM 转化」，客户下拉框选择本次 BOM 所属客户（必选）。',
                   '选择 Excel 文件（支持 .xlsx / .xlsm）。',
+                  '在「物料库」里选这份 BOM 对着哪个物料库匹配：系统物料库，或你自己建的库（有自己的库时默认选它，见 3.2）。',
                   '若该客户配置了导入配置（表头行、列别名、预处理），可在「导入配置」中选择；默认使用客户默认配置。',
                   '提交后页面给出任务创建提示与详情链接；解析在后台队列执行。',
                   '在任务详情页查看 staging 校验统计、解析行数、匹配进度；失败时给出可读原因。',
@@ -796,8 +797,28 @@ export const helpParts: HelpPart[] = [
             ],
           },
           {
+            id: 'ug-libraries',
+            title: '3.2 我的物料库',
+            blocks: [
+              { type: 'para', text: '物料数据按物料库分开。系统物料库由平台维护，所有账号都能用；你也可以建自己的物料库，导入自己公司的物料表，转化 BOM 时对着自己的库匹配。自己的库只有自己看得到、用得了（数据范围是「全部」的管理角色除外）：别的账号既看不到这个库，也看不到库里的物料与导入任务。' },
+              {
+                type: 'steps',
+                items: [
+                  '打开侧栏的「我的物料库」，在「新建物料库」里填名称（必填，60 个字符以内）与说明，点「新建」。',
+                  '在这一行的「选择文件」里选自己的物料表（.xlsx 或 .xlsm，第一行是表头），点「导入物料」。清单每 4 秒刷新一次，任务完成后这一行的物料数与修订号跟着更新，状态列显示「已完成」。',
+                  '回到「BOM 转化」，在「物料库」里选自己的库（有自己的库时默认选最近改动的那个），其余步骤与平时一样。',
+                ],
+              },
+              { type: 'para', text: '物料表的格式：至少要有「物料编码」与「物料名称」两列；制造商 PN、封装、类别，以及阻值、容值、公差、耐压、功率、电感值等参数列都认，列名写中文或英文都行（英文如 MaterialCode、Name、ManufacturerPN、Package、Category、Resistance、Capacitance、Tolerance、Voltage、Power、Inductance）。没有把握时点清单上方的「下载示例表」，照着填。' },
+              { type: 'para', text: '与系统物料库不同，自己的库里保留工作簿原来的物料编码，不换成 AB 编号。按物料编码更新：同一个编码再次导入会覆盖这只物料（参数与别名按这次的文件重写），文件里没有出现的物料保留不动。每个账号最多建 20 个库。' },
+              { type: 'para', text: '一次匹配只在一个物料库里找候选。选了自己的库，这份 BOM 的候选就只来自这个库，系统物料库里的物料不参与。匹配记录里记着用的是哪个库的第几版，打开匹配记录的详情能看到；之后的重跑默认沿用这份 BOM 上记的库。' },
+              { type: 'para', text: '修订号每成功导入一次加一。它只是一个计数，用来说明这个库的物料数据换过几版：不保存每一版的物料明细，也不能回退到某一版。' },
+              { type: 'note', text: '物料库属于建立它的账号，不随客户范围共享：客户范围里有这个客户的同事看得到这份 BOM 和它的候选，但候选指向的物料在你的库里，他读不到物料（物料一栏是空的；得分明细里仍带着匹配时的物料编码与料号）。要让整个团队共用一份物料数据，请管理员导入系统物料库。删除物料库会连同库里的物料、参数与别名一起删；库里的物料已经被匹配候选、复核结论、价格或真值记录引用时不能删，只能改名，或另建一个库再导入。复核台的手工绑定、物料收藏与物料使用记录，只能指定你用得了的库里的物料（系统物料库与你自己的库）；物料变更申请只针对系统物料库。' },
+            ],
+          },
+          {
             id: 'ug-governance',
-            title: '3.2 物料数据治理',
+            title: '3.3 物料数据治理',
             blocks: [
               {
                 type: 'para',
@@ -838,7 +859,7 @@ export const helpParts: HelpPart[] = [
           },
           {
             id: 'ug-runs',
-            title: '3.3 匹配记录',
+            title: '3.4 匹配记录',
             blocks: [
               { type: 'para', text: '每次 BOM 匹配生成一条运行记录，含行数、命中率、耗时与所用规则版本。' },
               {
@@ -853,7 +874,7 @@ export const helpParts: HelpPart[] = [
           },
           {
             id: 'ug-reuse',
-            title: '3.4 物料复用率',
+            title: '3.5 物料复用率',
             blocks: [
               {
                 type: 'para',
@@ -1399,6 +1420,7 @@ corepack pnpm --dir apps/web import:bom -- --file ../../test_bom/<样本>.xlsx -
                   '封装按键比较：行上的封装与物料库的封装各算一个封装键（@autobom/core 的 packageKeyOf：不分大小写，去掉空白与连字符、下划线，四位尺寸码后面的厚度码不算，脚数不同就是不同的封装，没有封装的写法键是空的）。库里存 material-parameters.packageKey（集合的钩子写，整份导入自己补，迁移回填存量；封装原文照旧保留），行上的键在匹配时现算。参数查询、命中的关参数、封装加分、档位提示与并列判断都按键比，规则里的封装别名套在键上。改了 packageKeyOf 的规则要配一条新的迁移回填存量的键。',
                   '封装提示：行上的封装有两个值。封装原文（packageRaw：标准转化结果里的「客户封装」一栏，后台与导出模板里叫「原始封装」）是封装格里写的照留，认得出常见写法时换成规范写法；封装格里没有字时，只在描述里认得出封装名才填。匹配用的封装提示只留认得出的封装名：三位与四位的尺寸码，以及封装家族后面接数字的写法（SOT-23、SOD-123FL、TO-220AB、DO-214AC）；不带数字的封装名只认 SMA、DPAK、MELF 三族（SMAF、SMBJ、SMA-FL 这些带后缀的写法算在内），而且只在认不出尺寸码与「家族 + 数字」的写法时才用——只补缺、不顶替，同一个封装的两个名字都写着时（SMA, DO214AC）认「家族 + 数字」的那一个。规则里「封装」类型的算子不执行，这三族是从规则的封装名词表里并进内置认法的，词表的其余写法没有并进来。封装格里短短的一个写法（至多 24 个字符、至多两段、不带逗号或分号）照当封装用；一句话或整段描述认不出封装名的，不带封装去查。封装格里没有可用的封装时，再从描述与料号拼成的整段文字里认封装名。认法在 packages/importers/src/shared/paramExtract.ts 的 packageHintOf 与 recognizePackageName；匹配器（simpleMatcher.ts 的 getHints）拿存着的提示、封装原文、参数签名依次过同一道关，所以早先导入的 BOM 重新匹配时就按新办法算（记录里的封装要重新导入才换）。改了认法之后跑 pnpm verify:fixtures，并用新旧对照核对哪些行有了候选或换了首选。',
                   '并列候选：排序之后管线取与首选分数相同的候选作一组，组里有规格不同的（规格是物料库参数记录的全部字段，一边只有料号时比料号）就算并列，这一组置信各降一级，得分明细里记 tiedWith，行上记 normalizedData.matchingDiagnostics.topTied、运行摘要里记 stats.tiedRows。两种情形不算：真值表期望的物料排在第一的（只在匹配方案采用了期望物料时才会出现）；同分的那几只分别是行上不同料号的满分命中的（行上写了多只料号、各自都在库里命中，客户列的可以互换的几只料；同一只料号被本体与别名两只物料认领的照样算）。口径在 @autobom/core 的 ties.ts；复核模块写结论时按候选自己的 tiedWith 判断，「确认首选候选」跳过并列的行并回 needsChoice。',
+                  '物料库（清单第 205 节）：物料、参数、别名都带 library，一次匹配只在一个库里找。simpleMatcher 不直接用 payload 查这三张表，而是用 @/modules/materials 的 scopedToLibraries（services/catalog.ts）包一层代理，把库的条件并进每一条查询；默认范围只有系统库，匹配运行按 materialLibraryId 选库，并把库与修订号记在运行上（materialLibrary 与 stats.materialLibrary）。新增一路召回时照旧用传进来的那个 payload 参数，不要另起查询，否则会跨库。',
                   '改引擎后跑 pnpm verify:fixtures；手边有私有样本时再跑 pnpm fixture:batch 做样本回归（清单是 test_bom/fixture-batch.json；同一份文件、同一个客户只留一份 BOM，在已经导过这些样本的库上会整份跳过，要在空库或一次性库上跑），命中率变化需在 fixture-comparison-report 记录。',
                 ],
               },
@@ -1861,6 +1883,7 @@ corepack pnpm --dir apps/web import:bom -- --file ../../test_bom/<sample>.xlsx -
                 'Packages are compared by key: the package on the row and the package in the material library each get a package key (packageKeyOf in @autobom/core: case-insensitive; blanks, hyphens and underscores removed; a thickness code after the four-digit size code is ignored; a different pin count is a different package; spellings that mean no package have an empty key). The library stores the key in material-parameters.packageKey (written by the collection hook, added by the bulk import itself, backfilled by a migration for existing records; the package as written is kept), and the key on the row is computed at matching time. The parameter query, the matched key parameters, the package bonus, the gear hint and the tie check all compare keys, with the package aliases of the rules applied on top of the key. When the rules of packageKeyOf change, add a new migration that fills the stored keys in again.',
                 'The package hint: the package on a row has two values. The package as written (packageRaw: the Customer package column of the standard conversion result; called Raw package in the admin panel and in export templates) keeps what the package cell says and is replaced by the standard spelling when a common one is recognized; when the package cell is empty it is filled only when a package name is recognized in the description. The package hint used for matching keeps recognized package names only: three- and four-digit size codes, and a package family followed by digits (SOT-23, SOD-123FL, TO-220AB, DO-214AC); package names without digits are recognized for three families only (SMA, DPAK, MELF, including suffixed spellings such as SMAF, SMBJ and SMA-FL), and only when neither a size code nor a family followed by digits is found — they fill a gap and never replace, so when both names of one package are written (SMA, DO214AC) the one made of a family and digits is the one recognized. Operators of the package type in the rules are not executed; these three families were merged into the built-in recognition from the package name lists of the rules, and the other spellings of those lists were not. A short value in the package cell (at most 24 characters, at most two words, no comma or semicolon) is used as the package as written; a sentence or a whole description without a recognized package name is not taken into the query. When the package cell gives no usable package, a package name is recognized in the whole text made of the description and the part number. The rules live in packageHintOf and recognizePackageName of packages/importers/src/shared/paramExtract.ts; the matcher (getHints in simpleMatcher.ts) passes the stored hint, the package as written and the parameter signature through the same gate in turn, so a BOM imported earlier is matched the new way when it is matched again (the package stored on the record changes only after a re-import). After changing the rules run pnpm verify:fixtures and check with a before/after comparison which rows gain a candidate or change their top candidate.',
                 'Tied candidates: after ranking, the pipeline takes the candidates with the same score as the top one as a group; when the group contains one with a different spec (the spec is every field of the material parameter record, and the part number is compared when one side has none) the row is tied, every candidate of the group drops one confidence level, the score breakdown records tiedWith, the row gets normalizedData.matchingDiagnostics.topTied and the run statistics record stats.tiedRows. Two cases are not ties: the expected material of the truth table ranks first (this can only occur when the matching profile uses expected materials); or the same-score candidates are full-score hits of different part numbers written on the row (the row lists several part numbers, each found in the library — interchangeable parts the customer listed; one part number claimed by two materials, own part number and alias, still counts as a tie). The rule lives in ties.ts of @autobom/core; the review module judges from the tiedWith of each candidate itself when a decision is written, and Confirm top candidate skips tied rows and reports them in needsChoice.',
+                'Material libraries (checklist section 205): materials, parameters and aliases each carry a library, and one matching run searches exactly one library. simpleMatcher does not query these three collections with the raw payload: it wraps it with scopedToLibraries from @/modules/materials (services/catalog.ts), a proxy that merges the library condition into every query. The default scope is the system library only; a run takes its library from materialLibraryId and records the library and its revision on the run (materialLibrary and stats.materialLibrary). When adding a recall path, keep using the payload argument that is passed in instead of issuing separate queries, otherwise the search would cross libraries.',
                 'After engine changes run pnpm verify:fixtures; with the private sample set at hand, run pnpm fixture:batch for the sample regression as well (its list is test_bom/fixture-batch.json; one file for one customer is kept as a single BOM, so on a database that has already imported these samples every sample is skipped — run it on an empty or throwaway database), and record hit-rate changes in fixture-comparison-report.',
               ],
             },

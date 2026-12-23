@@ -8,9 +8,11 @@ import { AppLink } from '@site/src/components/AppLink';
 
 ## Re-running matching {#rerun}
 
-`POST /api/matching-runs/{runId}/rerun` (optional body `{ "matchingProfileId": "<profile ID> | default" }`)
+`POST /api/matching-runs/{runId}/rerun` (optional body `{ "matchingProfileId": "<profile ID> | default", "materialLibraryId": "<library ID>" }`)
 
 Adds a new matching run for the same BOM, using the manual conclusions of the last successfully completed matching run as the baseline. It uses the **currently published** rule version and the "performance first" strategy. The matching profile (v0.19.0) is resolved as "the customer's preferred matching profile (a customer preference) → customer default → global default → system default policy" when omitted; pass `"default"` to force the system default policy. The profile is validated before the job is queued (exists, active, belongs to this customer or is global). The customer's substitute policy applies here as well (under "Strict manufacturer PN" all four substitute routes are switched off).
+
+`materialLibraryId` decides which material library this run matches against (see [My material libraries](/api/materials#libraries)): when omitted, the library recorded on the BOM is reused (the one chosen at upload time; the system library when none was chosen); when given, it is used instead and the current account must be able to use it (`422` when it does not exist, `403` without permission). The `materialLibraryId` in the response and on the run record is the library actually used.
 
 ```json
 { "success": true, "status": "queued", "bomFileId": "…", "matchingProfileId": "…", "matchingProfileName": "Strict PN" }

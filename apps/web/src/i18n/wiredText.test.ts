@@ -48,6 +48,9 @@ const WIRED_FILES = [
   // 复核台、匹配运行详情（置信分级、未匹配原因、候选依据的叫法走词典 core.*）
   'app/(workbench)/review/[bomId]/ReviewWorkbench.tsx',
   'app/(workbench)/matching-runs/[id]/page.tsx',
+  // 我的物料库（清单第 205 节）：页面与面板（新建、导入、改名、删除）
+  'app/(workbench)/libraries/page.tsx',
+  'app/(workbench)/libraries/LibrariesPanel.tsx',
   // 四类方案（转化、匹配、导入配置、导出模板）：列表页、新建页、编辑页，以及列表、编辑器两个客户端组件
   'app/(workbench)/conversion-profiles/page.tsx',
   'app/(workbench)/conversion-profiles/ConversionProfileList.tsx',

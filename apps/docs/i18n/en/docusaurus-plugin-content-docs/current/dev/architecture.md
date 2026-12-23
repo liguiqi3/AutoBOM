@@ -19,7 +19,7 @@ Companies in hardware development and electronics manufacturing receive BOM spre
 
 It is a **self-hosted web application**: the data lives in your own PostgreSQL and object storage; the interface, the admin panel, exported files and API errors come in six languages; external programs get an open API with keys, rate limiting and usage accounting; the rule library in the repository can be used as is, while the material library, truth table and sample BOMs are the deployer's own data.
 
-Scale (2026-12-21 per repository count): 14 business modules, 69 business collections, 190 route handler files, 54 pages, 6 queues, 43 permission points, 70 migrations; on the test side 209 unit and regression spec files, 95 integration spec files and 68 end-to-end spec files.
+Scale (2026-12-23 per repository count): 14 business modules, 70 business collections, 193 route handler files, 55 pages, 6 queues, 44 permission points, 73 migrations; on the test side 210 unit and regression spec files, 96 integration spec files and 68 end-to-end spec files.
 
 ## One diagram {#at-a-glance}
 
@@ -37,7 +37,7 @@ flowchart TB
   end
   subgraph app[Application process Next.js]
     PAGE[Pages and layouts]
-    API[App routes 176 handler files]
+    API[App routes 193 handler files]
     CMS[Payload admin and Local API]
     MOD[Business modules 14]
     LIB[Platform layer]
@@ -79,7 +79,7 @@ Three sentences:
 | Layer | Technology |
 | --- | --- |
 | Frontend | Next.js 16 (App Router, React 19, strict TypeScript); no UI component framework, styling is one hand-written CSS file |
-| Application and admin | Payload CMS 3: data modelling (69 business collections, 1 global config), Local API, the `/admin` panel; `@payloadcms/db-postgres` and `@payloadcms/richtext-lexical` at the same version |
+| Application and admin | Payload CMS 3: data modelling (70 business collections, 1 global config), Local API, the `/admin` panel; `@payloadcms/db-postgres` and `@payloadcms/richtext-lexical` at the same version |
 | Database | PostgreSQL 16 (`pg_trgm` extension) through `pg`; the schema is created and upgraded only by migrations |
 | Queues | Redis 7 with BullMQ, six queues: import, matching, export, notification, quotation, maintenance |
 | Object storage | Standard S3 interface (the bundled Compose files provide RustFS; any S3-compatible service works); falls back to the local directory `storage/objects/` when not configured |
@@ -134,7 +134,7 @@ AutoBOM/
 │  │  ├─ src/app/
 │  │  │  ├─ (site)/          # website: home, product, solutions, deployment and support, online demo
 │  │  │  ├─ (auth)/          # login, registration, password recovery
-│  │  │  ├─ (workbench)/     # the 43 workbench pages (used after login)
+│  │  │  ├─ (workbench)/     # the 44 workbench pages (used after login)
 │  │  │  ├─ (payload)/       # Payload admin (/admin) and the mount points of custom components
 │  │  │  └─ api/             # the application's own APIs: public APIs for the pages and the /api/v1 open API
 │  │  ├─ src/modules/<domain>/ # 14 business modules: collections/ configs, services/ domain logic, index.ts public entry
@@ -188,7 +188,7 @@ The collections and the domain services of one business domain live in the same 
 | `matching` | Matching runs and candidates, matching profiles, the row-by-row comparison of two rule versions (the computation behind pre-publish simulations), the golden benchmark | Matching runs |
 | `rules` | Rule versions and their lifecycle, classification and package rules, regex operators, personal rules, customer truth tables, the records of pre-publish simulations and the simulation gate | Rules center, my regex rules, the rule groups in the admin panel (rule versions, simulation runs, simulation row diffs) |
 | `review` | Review queue, row decisions, four-eyes approval, row comments, carry-over | Review queue, review workbench |
-| `materials` | Material library, parameters, aliases, data governance, change requests | Material search, material detail, data governance |
+| `materials` | Material libraries (the system library and the accounts' private libraries), materials, parameters, aliases, the catalog scope used by matching, data governance, change requests | Material search, my material libraries, material detail, data governance |
 | `customers` | Customers, customer codes and preferences, projects | Projects |
 | `quotation` | Price lists, exchange rates, quotation terms, quotations, batch quoting and export; the processing fee and the DFM review ride along with pricing | Quotations |
 | `processingFee` | Versions of the processing fee library (draft / active / archived), DFM checks, manual mapping of processing fee codes | Processing fees |
@@ -214,6 +214,11 @@ flowchart TB
   rules --> matching
   bom --> matching
   review --> notify
+  integrations --> materials
+  conversion --> materials
+  matching --> materials
+  bom --> materials
+  quotation --> materials
   materials --> notify
   customers
   solder
@@ -227,7 +232,7 @@ Three rules, enforced by the architecture guard test `src/lib/architecture.test.
 2. **Imports of another module go through its `index.ts` only** (client components in the browser go through `client.ts` only, and `client.ts` itself must not bring Node, the database or the importers package into the browser), never into its internals; if an export is missing, add it to the entry.
 3. **Module entries form no cycle, and `payload.config` is loaded only when it is used**: the config imports the collections of every module, so importing the config at the top level of a module or a platform file creates an initialization cycle.
 
-In terms of direction, `platform` and `notify` are the leaves; `conversion` sits in the middle and connects import, matching, rules, review and quotation; `integrations` sits on top and opens the conversion capability to external systems; `customers`, `materials` and `solder` are used only by pages, routes and the worker (`solder` also by the demo board of seed:demo) and imported by no other business module.
+In terms of direction, `platform` and `notify` are the leaves; `conversion` sits in the middle and connects import, matching, rules, review and quotation; `integrations` sits on top and opens the conversion capability to external systems; `customers` and `solder` are used only by pages, routes and the worker (`solder` also by the demo board of seed:demo) and imported by no other business module; `materials` is close to a leaf — it imports only `notify` and `platform` — while offering two things to `matching`, `conversion`, `bom`, `quotation` and `integrations`: the query scope of the material catalog (one matching run searches exactly one library, see [Matching engine](/dev/matching-engine#flow)) and the library-scoped access control, so none of those modules assemble material queries on their own.
 
 ## End-to-end flows {#main-flow}
 
@@ -325,6 +330,7 @@ The following is deliberately not done or not done yet; do not assume it exists 
 - Multi-level BOMs roll up cost only: the cost of a sub-assembly line is exactly the sum of the lines it expands to, with no assembly fee of its own; sub-BOM references are set row by row (the drop-downs on the detail page have a search: with nothing typed they list the rows on the current page and the customer's 200 most recent BOMs, with a keyword they search all rows of the BOM and all BOMs of the customer and list at most the first 50 matches); re-parsing creates a new BOM and carries the references on the rows over by worksheet and row number after checking them again, while carrying decisions over on a version upload does not carry the references.
 - Claiming and assignment in review are started by people; there is no automatic assignment by load. Pages update by polling or by refreshing after submit; there is no live push.
 - Permissions reach the collection level and a few individual fields; there is no general field-level permission.
+- A material library belongs to a single account; there is no way for a team to share one private library, and the revision of a library is only a counter that keeps no per-revision materials (since v2.32.0, see [Status and roadmap › Known gaps](/dev/status-roadmap#gaps)).
 - Notification emails and group-bot pushes are written in the account's "Notification language" and do not follow the interface language; an account without a notification language receives Chinese (see [Internationalization › Email](/dev/i18n#mail)).
 
 ## Related pages {#next}

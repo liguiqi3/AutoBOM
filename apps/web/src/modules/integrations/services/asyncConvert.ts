@@ -12,6 +12,7 @@ import { putObject } from '@/lib/storage/objectStorage'
 import { ensureStoredFileRecord } from '@/lib/storage/storedFiles'
 import { JSON_BOM_SOURCE_MIME } from '@/modules/conversion'
 import { recordAudit } from '@/modules/platform'
+import { resolveMaterialLibrary } from '@/modules/materials'
 
 import { numberHeadlessRows, resolveHeadlessCustomer } from './headlessConvert'
 
@@ -42,6 +43,8 @@ export type AsyncConvertInput = {
   exportTemplateId?: string | null
   projectId?: string | null
   carryOverFromBomId?: string | null
+  // 物料库（清单第 205 节）：对着哪个物料库匹配；不给时是系统库
+  materialLibraryId?: string | null
   // 请求级自动回写（v0.36.0，Odoo 异步接口传 pushBack=true + connectionId）：转化完成后把结果推送到指定连接
   autoSync?: AsyncConvertAutoSync | null
   // 确认这次不是重复受理、马上要创建新数据之前调用一次（每日转化的名额在这里占，见 modules/platform/services/apiUsage.ts）
@@ -169,6 +172,8 @@ const acceptOnce = async (
           exportTemplateId,
           projectId,
           carryOverFromBomId,
+          // 物料库：受理时核对过调用方用得了，重试时沿用
+          materialLibraryId: input.materialLibraryId || null,
           ...(input.autoSync ? { autoSync: input.autoSync } : {}),
         },
       },
@@ -215,6 +220,7 @@ const acceptOnce = async (
         exportTemplateId: exportTemplateId || undefined,
         projectId: projectId || undefined,
         carryOverFromBomId: carryOverFromBomId || undefined,
+        materialLibraryId: input.materialLibraryId || undefined,
         autoSync: input.autoSync || undefined,
       },
     })
@@ -267,6 +273,8 @@ export const enqueueAsyncConvert = async (payload: Payload, input: AsyncConvertI
   const exportTemplateId = optionalId(input.exportTemplateId)
   const projectId = optionalId(input.projectId)
   const carryOverFromBomId = optionalId(input.carryOverFromBomId)
+  // 物料库：给了就核对调用方用得了（系统库或自己的私有库），不给是系统库
+  const materialLibrary = await resolveMaterialLibrary(payload, { user: input.actor, libraryId: input.materialLibraryId })
   if (conversionProfileId) await assertDocumentExists(payload, 'conversion-profiles', conversionProfileId, '转化方案')
   if (matchingProfileId) await assertDocumentExists(payload, 'matching-profiles', matchingProfileId, '匹配方案')
   if (exportTemplateId) await assertDocumentExists(payload, 'bom-export-templates', exportTemplateId, '导出模板')
@@ -312,6 +320,7 @@ export const enqueueAsyncConvert = async (payload: Payload, input: AsyncConvertI
       contentHash,
       dedupeHash,
       keyedHash,
+      materialLibraryId: String(materialLibrary.id),
     })
 
   // 并发去重：同一份内容（或同一个幂等键）同时到达两次时只受理一次。「查重 + 建任务」按去重哈希串行化，

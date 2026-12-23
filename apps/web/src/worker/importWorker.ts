@@ -66,6 +66,8 @@ export type BomImportJobData = {
   exportTemplateId?: string | null
   // 导出语言：上传时记下的界面语言；导入完成后的自动导出按它写表名、表头与取值。没有时是中文
   locale?: string
+  // 物料库（清单第 205 节）：上传时选的，上传接口已核对过调用人用得了它。记到生成的 BOM 上，匹配只在这个库里找；没有时是系统库
+  materialLibraryId?: string | null
   // 结构化 JSON 来源（v0.34.0，Headless API 的异步转化）：BOM 的版本标识与来源标记（写进 bom-files.source）。
   // 行内容在来源文件里，按 MIME 分流后与 Excel 走同一条流水线；重试与重新解析时沿用
   versionLabel?: string
@@ -343,6 +345,8 @@ export const processBomImport = async (job: Job<BomImportJobData>) => {
         rowCount: summary.valid,
         uploadedBy,
         importJob: importJobId,
+        // 物料库记到 BOM 上：之后重跑匹配默认沿用它（重新解析时任务是带着原 BOM 的库来的）
+        ...(job.data.materialLibraryId ? { materialLibrary: job.data.materialLibraryId } : {}),
         project: job.data.projectId || undefined,
         projectName: job.data.review?.projectName,
         reviewPriority: job.data.review?.priority || 'normal',
@@ -402,6 +406,8 @@ export const processBomImport = async (job: Job<BomImportJobData>) => {
         needGearQuery: Boolean(job.data.needGearQuery),
         // v0.20.0：转化方案里的匹配方案随任务传入；没指定时按客户首选方案 → 客户默认 → 全局默认 → 系统默认策略解析
         matchingProfileId: chain.matchingProfileId || null,
+        // 物料库：上传时选的；没有时沿用 BOM 上记的或系统库
+        materialLibraryId: job.data.materialLibraryId || null,
       })
       matchingRunId = matching.matchingRunId
       const { matchedRows: mRows, pendingRows: pRows, candidatesByRow } = matching

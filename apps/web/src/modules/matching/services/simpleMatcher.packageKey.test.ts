@@ -13,6 +13,8 @@ type Find = ReturnType<typeof vi.fn>
 const matches = (doc: Doc, where?: Where): boolean => {
   if (!where) return true
   const clauses = where as Record<string, unknown>
+  // 物料库的范围条件（{ library: … }，匹配引擎给每次物料查询都带上，见 services/catalog.ts）恒真：替身里的样例数据没有库这一列
+  if (Object.keys(clauses).length === 1 && 'library' in clauses) return true
   if (Array.isArray(clauses.and)) return (clauses.and as Where[]).every((clause) => matches(doc, clause))
   if (Array.isArray(clauses.or)) return (clauses.or as Where[]).some((clause) => matches(doc, clause))
   const [[field, condition]] = Object.entries(clauses)
@@ -98,8 +100,9 @@ describe('参数匹配按键比封装', () => {
     }
     // 查询按键，不再按封装原文；封装原样留在候选的参数里
     const queries = parameterQueries(find)
+    // 清单末尾是匹配引擎带上的物料库范围（见 modules/materials 的 services/catalog.ts），这里只看业务条件
     expect(queries[0]).toMatchObject({
-      and: [{ packageKey: { equals: 'SOD323' } }, { voltage: { in: voltageSpellingsOf('5.6000VDC') } }, { power: { equals: '0.300000W' } }, { category: { contains: '二极管' } }],
+      and: [{ packageKey: { equals: 'SOD323' } }, { voltage: { in: voltageSpellingsOf('5.6000VDC') } }, { power: { equals: '0.300000W' } }, { category: { contains: '二极管' } }, { library: expect.any(Object) }],
     })
     expect(JSON.stringify(queries)).not.toContain('"package":')
   })

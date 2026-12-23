@@ -6,6 +6,7 @@ import type { Payload, PayloadRequest, Where } from 'payload'
 
 import { can, canAccessCustomer, type Actor } from '@/lib/access/policy'
 import { runInTransaction } from '@/lib/payload/transaction'
+import { canUseMaterial, libraryScopeOf, usableLibraryClause, withLibraryScope } from '@/modules/materials'
 import { recordAudit } from '@/modules/platform'
 
 import { assertLockedBomWritable, syncProgressLocked, withLockedReview, type LockedRow } from './lock'
@@ -224,17 +225,20 @@ export const decideRow = async (payload: Payload, input: { rowId: string; user: 
 
   if (action === 'manual_bind') {
     if (!materialId && !materialCode) throw new APIError('手工绑定时必须提供 materialId 或 materialCode。', 422)
+    // 只认这个人用得了的库里的物料——系统库与他自己的私有库（清单第 205 节）。这里取物料越过访问控制，
+    // 不按库判的话，知道编号或 ID 就能把这一行绑到别人私有库里的物料上。别人库里的料对他来说等于不存在，统一回「不存在」
     if (materialId) {
       const material = await payload.findByID({ collection: 'materials', id: materialId, depth: 0, overrideAccess: true }).catch(() => null)
-      if (!material) throw new APIError('物料不存在。', 404)
+      if (!material || !(await canUseMaterial(payload, user, material))) throw new APIError('物料不存在。', 404)
       selectedMaterialId = material.id
     } else {
       // 传编号的解析认两种写法：AB 编号（materialCode）与原编号（legacyCode，清单第 194 节——
       // 老工作簿、旧导出里写的还是原编号）。legacyCode 不设唯一（它不是键），
       // 一条编号对上不止一只物料时不悄悄挑一只，让调用方改用 materialId
+      const scope = await libraryScopeOf(payload, user)
       const materials = await payload.find({
         collection: 'materials',
-        where: { or: [{ materialCode: { equals: materialCode } }, { legacyCode: { equals: materialCode } }] },
+        where: withLibraryScope({ or: [{ materialCode: { equals: materialCode } }, { legacyCode: { equals: materialCode } }] }, usableLibraryClause(scope)),
         limit: 2,
         depth: 0,
         overrideAccess: true,

@@ -6,6 +6,8 @@ import type { NormalizedRecord } from '@autobom/importers'
 import { mapInChunks } from '@/lib/db/boundedWrites'
 import { getDbPool } from '@/lib/db/pool'
 
+import { SYSTEM_MATERIAL_LIBRARY_ID } from '@/modules/materials'
+
 import { isCurrency } from './pricing'
 
 // 价格数据的写库部分（v0.44.0，平台蓝图 4.11 第二轮）。
@@ -164,7 +166,8 @@ const commitItems = async (
   for (const batch of inChunks(materialCodes, 500)) {
     const found = await payload.find({
       collection: 'materials',
-      where: { or: [{ materialCode: { in: batch } }, { legacyCode: { in: batch } }] },
+      // 只在系统库里找：价格数据是平台维护的，对着系统库的物料；账号私有库里同一个编号是别的物料（清单第 205 节）
+      where: { and: [{ or: [{ materialCode: { in: batch } }, { legacyCode: { in: batch } }] }, { library: { equals: SYSTEM_MATERIAL_LIBRARY_ID } }] },
       pagination: false,
       depth: 0,
       overrideAccess: true,

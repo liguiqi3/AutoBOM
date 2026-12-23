@@ -62,6 +62,8 @@ type Track = {
   solderBoards: string[]
   // 企业登录提供方（sso.manage 的探针建出来的）
   providers: string[]
+  // 物料库（libraries.own 的探针建出来的，里面没有物料）
+  libraries: string[]
 }
 const ROUTE_ONLY = new Set<Permission>([
   'jobs.retry',
@@ -90,6 +92,7 @@ const emptyTrack = (): Track => ({
   feeCodeMaps: [],
   solderBoards: [],
   providers: [],
+  libraries: [],
 })
 
 // 一条受访问控制的操作。allow 情形下应当成功；deny 情形下它应当以 403 被拒
@@ -253,7 +256,7 @@ describe('权限点矩阵', () => {
       ...track.versions,
       ...track.personalRules,
     ]
-    await pool.query('DELETE FROM audit_logs WHERE actor_id = ANY($1::uuid[]) OR target_id = ANY($2::text[])', [track.users, [...targets, ...track.bomFiles, ...track.storedFiles, ...track.comments]])
+    await pool.query('DELETE FROM audit_logs WHERE actor_id = ANY($1::uuid[]) OR target_id = ANY($2::text[])', [track.users, [...targets, ...track.bomFiles, ...track.storedFiles, ...track.comments, ...track.libraries]])
     await pool.query('DELETE FROM notifications WHERE recipient_id = ANY($1::uuid[])', [track.users])
     await pool.query('DELETE FROM bom_row_comments WHERE id = ANY($1::uuid[])', [track.comments])
     await pool.query('DELETE FROM processing_fee_code_maps WHERE id = ANY($1::uuid[])', [track.feeCodeMaps])
@@ -269,6 +272,8 @@ describe('权限点矩阵', () => {
     await pool.query('DELETE FROM solder_boards WHERE id = ANY($1::uuid[])', [track.solderBoards])
     await pool.query('DELETE FROM stored_files WHERE id = ANY($1::uuid[])', [track.storedFiles])
     await pool.query('DELETE FROM materials WHERE id = ANY($1::uuid[])', [track.materials])
+    // 物料库在物料与账号之前删（物料带着库、库带着建立人）
+    await pool.query('DELETE FROM material_libraries WHERE id = ANY($1::uuid[])', [track.libraries])
     await pool.query('DELETE FROM rule_versions WHERE id = ANY($1::uuid[])', [track.versions])
     // 企业登录提供方在角色之前删（default_role 外键指向角色）
     await pool.query('DELETE FROM sso_providers WHERE id = ANY($1::uuid[])', [track.providers])
@@ -458,6 +463,21 @@ describe('权限点矩阵', () => {
             overrideAccess: false,
           })
           track.materials.push(String(created.id))
+        },
+      ],
+    },
+    {
+      permission: 'libraries.own',
+      operations: [
+        // 新建自己的物料库（名称唯一的是建立人 + 名称，库是空的，收尾按 ID 删）
+        async (actor, _fixtures, track) => {
+          const created = await payload.create({
+            collection: 'material-libraries',
+            data: { name: `矩阵核对 ${counter}` } as never,
+            user: actor,
+            overrideAccess: false,
+          })
+          track.libraries.push(String(created.id))
         },
       ],
     },

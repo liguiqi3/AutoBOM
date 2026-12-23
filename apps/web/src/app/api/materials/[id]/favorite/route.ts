@@ -24,7 +24,7 @@ export const POST = async (request: Request, context: { params: Promise<{ id: st
     if (!parsed.success) return jsonError('请求参数不合法。', 422, parsed.error.flatten())
 
     const result = await setMaterialFavorite(payload, {
-      userId: String(auth.user.id),
+      user: auth.user,
       materialId: id,
       favorite: parsed.data.favorite,
     })

@@ -19,7 +19,7 @@ import { AppLink } from '@site/src/components/AppLink';
 
 它是一个**自己部署的 Web 应用**：数据在自己的 PostgreSQL 与对象存储里；界面、后台、导出文件与接口报错有六种语言；给外部程序留了带密钥、限流与用量统计的开放 API；仓库里的规则库可以直接用，物料库、真值表与示例 BOM 属于部署方自己的数据。
 
-规模（2026-12-21 按仓库统计）：14 个业务模块、69 个业务集合、190 个路由处理文件、54 个页面、6 条队列、43 个权限点、70 条迁移；测试方面有 209 个单元与回归用例文件、95 个集成用例文件、68 个端到端用例文件。
+规模（2026-12-23 按仓库统计）：14 个业务模块、70 个业务集合、193 个路由处理文件、55 个页面、6 条队列、44 个权限点、73 条迁移；测试方面有 210 个单元与回归用例文件、96 个集成用例文件、68 个端到端用例文件。
 
 ## 一张图看完 {#at-a-glance}
 
@@ -37,7 +37,7 @@ flowchart TB
   end
   subgraph app[应用进程 Next.js]
     PAGE[页面与布局]
-    API[应用路由 176 个处理文件]
+    API[应用路由 193 个处理文件]
     CMS[Payload 后台与 Local API]
     MOD[业务模块 14 个]
     LIB[平台层]
@@ -79,7 +79,7 @@ flowchart TB
 | 层 | 技术 |
 | --- | --- |
 | 前端 | Next.js 16（App Router，React 19，TypeScript 严格模式）；不使用 UI 组件框架，样式是一份手写的 CSS |
-| 应用与后台 | Payload CMS 3：数据建模（69 个业务集合、1 个全局配置）、Local API、`/admin` 管理面板；`@payloadcms/db-postgres` 与 `@payloadcms/richtext-lexical` 同版本 |
+| 应用与后台 | Payload CMS 3：数据建模（70 个业务集合、1 个全局配置）、Local API、`/admin` 管理面板；`@payloadcms/db-postgres` 与 `@payloadcms/richtext-lexical` 同版本 |
 | 数据库 | PostgreSQL 16（`pg_trgm` 扩展），经 `pg` 连接；表结构只经迁移创建与升级 |
 | 队列 | Redis 7 加 BullMQ，六条队列：import、matching、export、notification、quotation、maintenance |
 | 对象存储 | 标准 S3 接口（自带的 Compose 文件提供 RustFS，任何 S3 兼容服务都可以）；未配置时退回本地目录 `storage/objects/` |
@@ -134,7 +134,7 @@ AutoBOM/
 │  │  ├─ src/app/
 │  │  │  ├─ (site)/          # 官网：首页、产品、解决方案、部署与支持、在线演示
 │  │  │  ├─ (auth)/          # 登录、注册、找回密码
-│  │  │  ├─ (workbench)/     # 工作台的 43 个页面（登录后使用）
+│  │  │  ├─ (workbench)/     # 工作台的 44 个页面（登录后使用）
 │  │  │  ├─ (payload)/       # Payload 后台（/admin）与自定义组件的挂载点
 │  │  │  └─ api/             # 应用自己的接口：页面用的公共 API 与 /api/v1 开放 API
 │  │  ├─ src/modules/<域>/    # 14 个业务模块：collections/ 集合配置，services/ 领域逻辑，index.ts 公开入口
@@ -188,7 +188,7 @@ AutoBOM/
 | `matching` | 匹配运行与候选、匹配方案、两个规则版本的逐行比较（发布前仿真的计算）、黄金基准 | 匹配记录 |
 | `rules` | 规则版本及其生命周期、分类与封装规则、正则算子、个人规则、客户真值表、发布前仿真的留档与发布门槛 | 规则中心、我的正则规则、后台的规则分组（规则版本、仿真记录、仿真逐行差异） |
 | `review` | 复核队列、行结论、四眼审批、行评论、结论沿用 | 复核队列、复核台 |
-| `materials` | 物料库、参数、别名、数据治理、变更申请 | 物料检索、物料详情、数据治理 |
+| `materials` | 物料库（系统库与账号的私有库）、物料、参数、别名、匹配用的物料目录范围、数据治理、变更申请 | 物料检索、我的物料库、物料详情、数据治理 |
 | `customers` | 客户、客户编码与偏好、项目 | 项目 |
 | `quotation` | 价格表、汇率、报价条款、报价单、批量报价与导出；加工费与可制造性评审跟着计价走 | 报价单 |
 | `processingFee` | 加工费规则库的版本（草稿 / 现行 / 归档）、可制造性检查项、加工费用代码的人工映射 | 加工费规则库 |
@@ -214,6 +214,11 @@ flowchart TB
   rules --> matching
   bom --> matching
   review --> notify
+  integrations --> materials
+  conversion --> materials
+  matching --> materials
+  bom --> materials
+  quotation --> materials
   materials --> notify
   customers
   solder
@@ -227,7 +232,7 @@ flowchart TB
 2. **引用别的模块只走它的 `index.ts`**（浏览器里的客户端组件只能走 `client.ts`，`client.ts` 自己也不许把 Node、数据库与导入器包带进浏览器），不深入对方内部；入口缺什么导出就在入口上补。
 3. **模块入口之间不成环，`payload.config` 只在用到时才加载**：配置会引入每一个模块的集合，模块或平台文件在顶层引入配置就会形成初始化环。
 
-方向上，`platform` 与 `notify` 是叶子；`conversion` 在中间，串起导入、匹配、规则、复核与报价；`integrations` 在最上面，把转化能力开放给外部系统；`customers`、`materials` 与 `solder` 只被页面、路由与 Worker（`solder` 还有 seed:demo 的演示板）使用，不被别的业务模块引用。
+方向上，`platform` 与 `notify` 是叶子；`conversion` 在中间，串起导入、匹配、规则、复核与报价；`integrations` 在最上面，把转化能力开放给外部系统；`customers` 与 `solder` 只被页面、路由与 Worker（`solder` 还有 seed:demo 的演示板）使用，不被别的业务模块引用；`materials` 近乎叶子，只引用 `notify` 与 `platform`，同时向 `matching`、`conversion`、`bom`、`quotation` 与 `integrations` 提供两样东西：物料目录的查询范围（匹配只在一个库里找，见[匹配引擎](/dev/matching-engine#flow)）与按库收口的访问控制，别的那几个模块都不自己拼物料查询。
 
 ## 端到端主流程 {#main-flow}
 
@@ -325,6 +330,7 @@ sequenceDiagram
 - 多级 BOM 只滚成本：子装配那一行的成本就是它展开出来的各行之和，不另加装配加工费；子 BOM 的引用只能逐行设置（详情页那一栏的下拉带搜索：不输入关键字时是当前页上的行与同一客户最近 200 份，输入后在这份 BOM 的全部行、同一客户的全部 BOM 里找，各只列前 50 条）；重新解析生成新的 BOM，行上的引用按「工作表 + 行号」带过去（带之前重新核对），换版上传沿用结论时不带引用。
 - 复核的领取与分派由人发起，没有按负载自动分派；页面靠轮询或提交后刷新更新，没有实时推送。
 - 权限到集合级与字段级中的少数几个字段，没有通用的字段级权限。
+- 物料库属于单个账号，没有团队共用一份私有库的做法；库的修订号只是计数，不保存每一版的物料明细（v2.32.0 起，见[现状与路线图 › 已知缺口](/dev/status-roadmap#gaps)）。
 - 通知类邮件与群机器人推送按账号上的「通知语言」写，不跟随界面语言；没有设置通知语言的账号收中文（见[国际化 › 邮件](/dev/i18n#mail)）。
 
 ## 相关页面 {#next}

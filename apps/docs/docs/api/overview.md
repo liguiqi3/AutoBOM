@@ -86,7 +86,7 @@ curl -s -H "X-API-Key: $AUTOBOM_API_KEY" "$BASE/api/v1/boms?limit=5"
 2. **权限点**：例如「有 `rules.publish` 才能发布规则」→ `403`。先判权限，再查记录
 3. **客户范围**：普通用户只能操作自己客户范围内的数据 → `403`，或对于按 ID 读取的记录直接返回 `404`（不暴露记录是否存在）
 
-权限点全集（43 个）在 `src/lib/access/permissions.ts`，判断只有 `src/lib/access/policy.ts` 这一个入口；四个预置角色与完整的权限矩阵见 [角色权限](/user-guide/admin#roles)，做法见[权限、访问控制与审计](/dev/access-control)。开放 API 的作用域与权限点是两回事：密钥的作用域决定它能调哪些接口，绑定账号的权限点与客户范围同时生效，两者取交集。
+权限点全集（44 个）在 `src/lib/access/permissions.ts`，判断只有 `src/lib/access/policy.ts` 这一个入口；四个预置角色与完整的权限矩阵见 [角色权限](/user-guide/admin#roles)，做法见[权限、访问控制与审计](/dev/access-control)。开放 API 的作用域与权限点是两回事：密钥的作用域决定它能调哪些接口，绑定账号的权限点与客户范围同时生效，两者取交集。
 
 ## 请求与返回 {#contract}
 
@@ -172,7 +172,7 @@ curl -s -H "X-API-Key: $AUTOBOM_API_KEY" "$BASE/api/v1/boms?limit=5"
 
 | 方法 | 路径 | 用途 | 权限 |
 | --- | --- | --- | --- |
-| `POST` | `/api/bom/import` | 上传 BOM 并入队 | 要有 `bom.import`；范围 |
+| `POST` | `/api/bom/import` | 上传 BOM 并入队（可选 `materialLibraryId`：对着哪个物料库匹配，不给是系统库） | 要有 `bom.import`；范围 |
 | `POST` | `/api/bom/import/preview` | 上传前解析预览（不入库、不建任务） | `bom.import`；范围 |
 | `GET` | `/api/bom/{id}/rows` | 分页读取 BOM 行 | `bom.read`；范围 |
 | `POST` | `/api/bom/{id}/reparse` | 重新解析 | `bom.reparse`；范围 |
@@ -241,7 +241,7 @@ curl -s -H "X-API-Key: $AUTOBOM_API_KEY" "$BASE/api/v1/boms?limit=5"
 
 | 方法 | 路径 | 用途 | 权限 |
 | --- | --- | --- | --- |
-| `POST` | `/api/matching-runs/{id}/rerun` | 以上一次运行为基准重跑匹配 | `runs.rerun`；范围 |
+| `POST` | `/api/matching-runs/{id}/rerun` | 以上一次运行为基准重跑匹配（可选 `materialLibraryId`：不给沿用 BOM 上记的库） | `runs.rerun`；范围 |
 | `GET` / `POST` / `PATCH` / `DELETE` | `/api/matching-profiles`（及 `/{id}`） | 匹配方案的增删改查与复制 | 读 `bom.read`；写 `rules.write`；范围 |
 | `POST` | `/api/matching-profiles/trial` | 方案试跑对比（只读） | `bom.read`；范围 |
 | `GET` | `/api/matching-runs`、`/api/matching-candidates` | 查询运行与候选（Payload REST） | 集合访问控制 |
@@ -273,6 +273,9 @@ curl -s -H "X-API-Key: $AUTOBOM_API_KEY" "$BASE/api/v1/boms?limit=5"
 | `GET` / `POST` | `/api/materials/change-requests` | 物料变更申请：列表、提交 | `materials.read` |
 | `POST` | `/api/materials/change-requests/{id}/decide` | 审批变更申请 | `materials.write`；不能审批自己提交的 |
 | `POST` | `/api/materials/merge` | 合并重复物料 | `materials.write` |
+| `GET` / `POST` | `/api/material-libraries` | 列出用得了的物料库（系统库 + 自己的私有库）；新建自己的私有库 | 读 `materials.read` 或 `libraries.own`；建 `libraries.own` |
+| `PATCH` / `DELETE` | `/api/material-libraries/{id}` | 改名与说明；删除私有库（库里的物料、参数、别名与收藏一起删） | 建立人要 `libraries.own`；或有 `materials.write` 且数据范围「全部」 |
+| `GET` | `/api/material-libraries/template` | 下载示例物料工作簿（`samples/materials.xlsx`） | `libraries.own` 或 `jobs.import` |
 | Payload REST | `/api/materials`、`/api/material-aliases`、`/api/material-parameters` 等 | 物料主数据 | 集合访问控制 |
 
 ### 项目、客户、交付与报表 {#index-deliveries}
@@ -330,7 +333,7 @@ curl -s -H "X-API-Key: $AUTOBOM_API_KEY" "$BASE/api/v1/boms?limit=5"
 | --- | --- | --- | --- |
 | `POST` | `/api/admin/users`，`PATCH` `/api/admin/users/{id}` | 创建用户；编辑状态、角色、手机号、客户范围 | `users.manage` |
 | `GET` / `DELETE` | `/api/admin/users/{id}/sessions` | 查看、强制下线指定账号的在线会话 | `users.manage` |
-| `POST` | `/api/admin/imports`，`GET` `/api/admin/imports/template` | 后台导入规则 / 物料 / 真值 / 价格数据；下载导入模板 | `jobs.import`（价格数据另需 `prices.manage`） |
+| `POST` | `/api/admin/imports`，`GET` `/api/admin/imports/template` | 后台导入规则 / 物料 / 真值 / 价格数据；下载导入模板（物料导入可带 `materialLibraryId` 指定目标库） | `jobs.import`（价格数据另需 `prices.manage`；只建自己私有库的账号见[物料库接口](/api/materials#libraries)） |
 | `POST` | `/api/import-jobs/{id}/retry` | 重试导入任务 | `jobs.retry` |
 | `POST` | `/api/import-jobs/{id}/rollback` | 回滚导入任务 | `jobs.rollback` |
 | `GET` / `POST` | `/api/admin/queues` | 队列监控；重试、清理任务，重发任务外箱 | 读 `admin.access` + `jobs.read`；动作各见那一页 |
@@ -347,8 +350,8 @@ curl -s -H "X-API-Key: $AUTOBOM_API_KEY" "$BASE/api/v1/boms?limit=5"
 
 | 方法 | 路径 | 用途 | 作用域 |
 | --- | --- | --- | --- |
-| `POST` | `/api/v1/convert` | 结构化 JSON 转化（同步，最多 500 行，可不落库） | `boms:read`；`persist: true` 时 `boms:write` |
-| `POST` | `/api/v1/convert/async` | 结构化 JSON 转化（异步，最多 10,000 行） | `boms:write` |
+| `POST` | `/api/v1/convert` | 结构化 JSON 转化（同步，最多 500 行，可不落库；可选 `materialLibraryId` 在指定库里找物料） | `boms:read`；`persist: true` 时 `boms:write` |
+| `POST` | `/api/v1/convert/async` | 结构化 JSON 转化（异步，最多 10,000 行；可选 `materialLibraryId`） | `boms:write` |
 | `POST` | `/api/v1/boms/import` | Excel 异步导入（最多 50 MB） | `boms:write` |
 | `GET` | `/api/v1/jobs/{id}` | 查询异步任务 | `boms:read` |
 | `POST` | `/api/v1/jobs/{id}/retry-auto-sync` | 自动联动失败的连接一键重试 | `deliveries:write` |
@@ -360,7 +363,7 @@ curl -s -H "X-API-Key: $AUTOBOM_API_KEY" "$BASE/api/v1/boms?limit=5"
 | `GET` | `/api/v1/boms/compare/sessions/{id}` | 一份对比记录 | `boms:read` |
 | `POST` / `DELETE` | `/api/v1/boms/compare/sessions/{id}/decisions`、`…/decisions/{decisionId}`、`…/finalize` | 逐行取舍、撤销、定稿 | `reviews:write` |
 | `GET` | `/api/v1/materials` | 分页查物料 | `materials:read` |
-| `POST` | `/api/v1/materials/match` | 批量物料匹配建议 | `materials:read` |
+| `POST` | `/api/v1/materials/match` | 批量物料匹配建议（可选 `materialLibraryId` 在指定库里找物料） | `materials:read` |
 | `GET` / `POST` | `/api/v1/deliveries` | 交付台账 / 生成交付包 | `deliveries:read` / `deliveries:write` |
 | `GET` | `/api/v1/reports/analytics` | 运营统计报表 | `reports:read` |
 | `GET` | `/api/v1/usage`、`/api/v1/usage/export` | 这把密钥的用量（JSON / CSV） | 任意作用域 |

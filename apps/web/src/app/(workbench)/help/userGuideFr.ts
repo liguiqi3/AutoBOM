@@ -155,7 +155,7 @@ export const userGuideFr: HelpPart = {
                 ],
                 [
                   'Utilisateur',
-                  "Téléverser, réviser et exporter les BOM des clients attribués ; projets et rapports ; ses propres règles d'expressions régulières",
+                  "Téléverser, réviser et exporter les BOM des clients attribués ; projets et rapports ; ses propres règles d'expressions régulières ; ses propres bibliothèques de composants",
                   'Devis, tables de vérité et versions de règles, prix, administration',
                 ],
                 [
@@ -285,6 +285,7 @@ export const userGuideFr: HelpPart = {
               items: [
                 'Ouvrez « Conversion BOM » et choisissez le client auquel ce BOM appartient (obligatoire).',
                 'Choisissez le fichier Excel (.xlsx et .xlsm pris en charge).',
+                'Sous « Bibliothèque de composants », choisissez contre quelle bibliothèque ce BOM est apparié : la bibliothèque système ou une bibliothèque que vous avez créée (quand vous en avez une, elle est présélectionnée ; voir 3.2).',
                 "Lorsque le client a des profils d'import (ligne d'en-tête, alias de colonnes, prétraitement), choisissez-en un ; sinon le profil par défaut du client est utilisé.",
                 "Après la soumission, la page confirme la création de la tâche et renvoie à son détail ; l'analyse s'exécute dans la file d'attente en arrière-plan.",
                 "Sur la page de détail de la tâche, suivez les compteurs de validation du staging, les lignes analysées et la progression de l'appariement ; un échec affiche une raison lisible.",
@@ -1168,8 +1169,28 @@ export const userGuideFr: HelpPart = {
           ],
         },
         {
+          id: 'ug-libraries',
+          title: '3.2 Mes bibliothèques de composants',
+          blocks: [
+            { type: 'para', text: 'Les données de composants sont réparties par bibliothèque. La bibliothèque système est maintenue par la plateforme et utilisable par tous les comptes ; vous pouvez aussi créer votre propre bibliothèque, y importer le classeur de composants de votre entreprise et apparier vos BOM sur elle. Une bibliothèque que vous avez créée n’est visible et utilisable que par vous (hors rôles d’administration dont la portée des données est « Tout ») : les autres comptes ne voient ni la bibliothèque, ni ses composants, ni ses tâches d’import.' },
+            {
+              type: 'steps',
+              items: [
+                'Ouvrez « Mes bibliothèques de composants » dans la barre latérale, saisissez un nom (obligatoire, 60 caractères au plus) et une description sous « Nouvelle bibliothèque de composants », puis cliquez sur « Créer ».',
+                'Sur cette ligne, choisissez votre classeur de composants avec « Choisir un fichier » (.xlsx ou .xlsm, en-têtes sur la première ligne) et cliquez sur « Importer des composants ». La liste s’actualise toutes les 4 secondes ; une fois la tâche terminée, le nombre de composants et la révision de la ligne sont mis à jour et la colonne d’état affiche « Terminé ».',
+                'Revenez dans « Conversion BOM » et choisissez votre bibliothèque sous « Bibliothèque de composants » (quand vous en avez une, la plus récemment modifiée est présélectionnée) ; le reste de la procédure est inchangé.',
+              ],
+            },
+            { type: 'para', text: 'Format du classeur : il faut au moins une colonne de code composant et une colonne de nom de composant. Les colonnes de référence fabricant, de boîtier, de catégorie et de paramètres (résistance, capacité, tolérance, tension, puissance, inductance…) sont toutes reconnues, avec des en-têtes en chinois ou en anglais (par exemple MaterialCode, Name, ManufacturerPN, Package, Category, Resistance, Capacitance, Tolerance, Voltage, Power, Inductance). En cas de doute, cliquez sur « Télécharger le classeur d’exemple » au-dessus de la liste et suivez-le.' },
+            { type: 'para', text: 'Contrairement à la bibliothèque système, votre propre bibliothèque conserve les codes composants du classeur : ils ne sont pas convertis en codes AB. La mise à jour se fait par code composant : réimporter le même code écrase ce composant (ses paramètres et ses alias sont reconstruits à partir du nouveau fichier), tandis que les composants absents du fichier ne sont pas touchés. Chaque compte peut créer au plus 20 bibliothèques.' },
+            { type: 'para', text: 'Une exécution d’appariement ne cherche que dans une seule bibliothèque. Avec votre bibliothèque sélectionnée, les candidats de ce BOM ne proviennent que de cette bibliothèque ; les composants de la bibliothèque système n’y participent pas. L’exécution enregistre quelle bibliothèque et quelle révision elle a utilisées (visibles sur la page de détail de l’exécution), et les relancements ultérieurs gardent par défaut la bibliothèque enregistrée sur le BOM.' },
+            { type: 'para', text: 'La révision augmente de un après chaque import réussi. Ce n’est qu’un compteur qui indique combien de fois les données de la bibliothèque ont été remplacées : il ne conserve pas les composants de chaque révision et il n’y a pas de retour à une révision donnée.' },
+            { type: 'note', text: 'Une bibliothèque de composants appartient au compte qui l’a créée et n’est pas partagée via la portée clients : les collègues qui ont le client dans leur portée voient le BOM et ses candidats, mais le composant auquel un candidat renvoie est dans votre bibliothèque, donc ils ne peuvent pas le lire (la colonne du composant reste vide ; le détail du score conserve le code composant et la référence du moment de l’appariement). Pour partager un même jeu de données de composants au sein d’une équipe, demandez à un administrateur de l’importer dans la bibliothèque système. Supprimer une bibliothèque supprime aussi ses composants, paramètres et alias. Une bibliothèque dont des composants sont référencés par des candidats d’appariement, des décisions de revue, des prix ou des enregistrements de vérité ne peut pas être supprimée : renommez-la, ou créez une autre bibliothèque et importez-la dedans. La liaison manuelle de l’atelier de revue, les favoris de composants et les relevés d’utilisation d’un composant ne peuvent désigner que des composants des bibliothèques que vous pouvez utiliser (la bibliothèque système et vos propres bibliothèques) ; les demandes de modification de composants ne concernent que la bibliothèque système.' },
+          ],
+        },
+        {
           id: 'ug-governance',
-          title: '3.2 Gouvernance des données composants',
+          title: '3.3 Gouvernance des données composants',
           blocks: [
             {
               type: 'para',
@@ -1225,7 +1246,7 @@ export const userGuideFr: HelpPart = {
         },
         {
           id: 'ug-runs',
-          title: "3.3 Exécutions d'appariement",
+          title: "3.4 Exécutions d'appariement",
           blocks: [
             {
               type: 'para',
@@ -1243,7 +1264,7 @@ export const userGuideFr: HelpPart = {
         },
         {
           id: 'ug-reuse',
-          title: '3.4 Taux de réutilisation des composants',
+          title: '3.5 Taux de réutilisation des composants',
           blocks: [
             {
               type: 'para',

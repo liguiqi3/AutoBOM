@@ -4053,6 +4053,61 @@ tbody tr:hover {
   opacity: 0.6;
 }
 
+/* 我的物料库（清单第 205 节）：清单每一行里的导入（选文件 + 提交）、改名与删除。在表格单元格里排成一行，
+   放不下时折行；文件框沿用 .file-pick 的做法（按钮盖在原生文件框上），这里的 .file-pick 不在 .field 里，
+   所以定位规则自己写一份 */
+.library-import,
+.library-rename,
+.library-manage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.library-import .file-pick {
+  min-height: 0;
+}
+
+.library-import .file-pick-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.library-import .file-pick-input:disabled {
+  cursor: not-allowed;
+}
+
+.library-import .file-pick .button {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.library-rename input {
+  min-width: 0;
+  width: 180px;
+}
+
+.library-rename input + input {
+  width: 240px;
+}
+
+.library-manage {
+  margin-top: 8px;
+}
+
+.library-import .error,
+.library-manage .error {
+  flex-basis: 100%;
+}
+
 
 /* ---- 按钮：主按钮带一层很轻的渐变与投影，按下时沉一下；页签不参与按下位移 ---- */
 .button,

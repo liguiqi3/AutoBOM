@@ -94,6 +94,7 @@ export interface Config {
     'matching-profiles': MatchingProfile;
     customers: Customer;
     projects: Project;
+    'material-libraries': MaterialLibrary;
     materials: Material;
     'material-categories': MaterialCategory;
     manufacturers: Manufacturer;
@@ -170,6 +171,7 @@ export interface Config {
     'matching-profiles': MatchingProfilesSelect<false> | MatchingProfilesSelect<true>;
     customers: CustomersSelect<false> | CustomersSelect<true>;
     projects: ProjectsSelect<false> | ProjectsSelect<true>;
+    'material-libraries': MaterialLibrariesSelect<false> | MaterialLibrariesSelect<true>;
     materials: MaterialsSelect<false> | MaterialsSelect<true>;
     'material-categories': MaterialCategoriesSelect<false> | MaterialCategoriesSelect<true>;
     manufacturers: ManufacturersSelect<false> | ManufacturersSelect<true>;
@@ -264,6 +266,7 @@ export interface BomFile {
   file: string | StoredFile;
   customer: string | Customer;
   versionLabel: string;
+  materialLibrary?: (string | null) | MaterialLibrary;
   source?: string | null;
   hash: string;
   parseStatus: 'uploaded' | 'parsing' | 'parsed' | 'matching' | 'completed' | 'failed';
@@ -414,6 +417,7 @@ export interface User {
         | 'customers.write'
         | 'materials.read'
         | 'materials.write'
+        | 'libraries.own'
         | 'prices.read'
         | 'prices.manage'
         | 'quotes.read'
@@ -505,6 +509,7 @@ export interface Role {
     | 'customers.write'
     | 'materials.read'
     | 'materials.write'
+    | 'libraries.own'
     | 'prices.read'
     | 'prices.manage'
     | 'quotes.read'
@@ -641,6 +646,25 @@ export interface MatchingProfile {
   createdAt: string;
 }
 /**
+ * The unit that material master data belongs to: the system library is maintained by the platform, private libraries belong to the account that created them. The material count and revision change with imports and are not edited here.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "material-libraries".
+ */
+export interface MaterialLibrary {
+  id: string;
+  name: string;
+  description?: string | null;
+  owner?: (string | null) | User;
+  kind: 'system' | 'private';
+  revision?: number | null;
+  materialCount?: number | null;
+  contentHash?: string | null;
+  lastImportJob?: (string | null) | ImportJob;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "import-jobs".
  */
@@ -648,6 +672,7 @@ export interface ImportJob {
   id: string;
   jobType: 'rule_import' | 'material_import' | 'truth_import' | 'price_import' | 'bom_import';
   sourceFile?: (string | null) | StoredFile;
+  library?: (string | null) | MaterialLibrary;
   sourceHash?: string | null;
   status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled' | 'skipped';
   stagingStats?:
@@ -921,6 +946,7 @@ export interface MatchingRun {
   bomFile: string | BomFile;
   customer: string | Customer;
   ruleVersion: string | RuleVersion;
+  materialLibrary?: (string | null) | MaterialLibrary;
   status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
   startedAt?: string | null;
   finishedAt?: string | null;
@@ -1053,6 +1079,7 @@ export interface MatchingCandidate {
  */
 export interface Material {
   id: string;
+  library?: (string | null) | MaterialLibrary;
   materialCode: string;
   legacyCode?: string | null;
   normalizedName: string;
@@ -1457,6 +1484,7 @@ export interface ConversionProfile {
 export interface MaterialParameter {
   id: string;
   material: string | Material;
+  library?: (string | null) | MaterialLibrary;
   category?: string | null;
   package?: string | null;
   packageKey?: string | null;
@@ -1487,6 +1515,7 @@ export interface MaterialParameter {
 export interface MaterialAlias {
   id: string;
   material: string | Material;
+  library?: (string | null) | MaterialLibrary;
   aliasType: 'manufacturerPN' | 'supplierPN' | 'customerPN' | 'legacyName';
   aliasValue: string;
   vendorName?: string | null;
@@ -2556,6 +2585,7 @@ export interface StagingMaterialRecord {
     | boolean
     | null;
   dedupeKey?: string | null;
+  library?: (string | null) | MaterialLibrary;
   updatedAt: string;
   createdAt: string;
 }
@@ -2952,6 +2982,10 @@ export interface PayloadLockedDocument {
         value: string | Project;
       } | null)
     | ({
+        relationTo: 'material-libraries';
+        value: string | MaterialLibrary;
+      } | null)
+    | ({
         relationTo: 'materials';
         value: string | Material;
       } | null)
@@ -3169,6 +3203,7 @@ export interface BomFilesSelect<T extends boolean = true> {
   file?: T;
   customer?: T;
   versionLabel?: T;
+  materialLibrary?: T;
   source?: T;
   hash?: T;
   parseStatus?: T;
@@ -3355,6 +3390,7 @@ export interface SolderProgressSelect<T extends boolean = true> {
 export interface ImportJobsSelect<T extends boolean = true> {
   jobType?: T;
   sourceFile?: T;
+  library?: T;
   sourceHash?: T;
   status?: T;
   stagingStats?: T;
@@ -3377,6 +3413,7 @@ export interface MatchingRunsSelect<T extends boolean = true> {
   bomFile?: T;
   customer?: T;
   ruleVersion?: T;
+  materialLibrary?: T;
   status?: T;
   startedAt?: T;
   finishedAt?: T;
@@ -3711,9 +3748,26 @@ export interface ProjectsSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "material-libraries_select".
+ */
+export interface MaterialLibrariesSelect<T extends boolean = true> {
+  name?: T;
+  description?: T;
+  owner?: T;
+  kind?: T;
+  revision?: T;
+  materialCount?: T;
+  contentHash?: T;
+  lastImportJob?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "materials_select".
  */
 export interface MaterialsSelect<T extends boolean = true> {
+  library?: T;
   materialCode?: T;
   legacyCode?: T;
   normalizedName?: T;
@@ -3781,6 +3835,7 @@ export interface ManufacturersSelect<T extends boolean = true> {
  */
 export interface MaterialParametersSelect<T extends boolean = true> {
   material?: T;
+  library?: T;
   category?: T;
   package?: T;
   packageKey?: T;
@@ -3802,6 +3857,7 @@ export interface MaterialParametersSelect<T extends boolean = true> {
  */
 export interface MaterialAliasesSelect<T extends boolean = true> {
   material?: T;
+  library?: T;
   aliasType?: T;
   aliasValue?: T;
   vendorName?: T;
@@ -4472,6 +4528,7 @@ export interface StagingMaterialRecordsSelect<T extends boolean = true> {
   validationStatus?: T;
   validationErrors?: T;
   dedupeKey?: T;
+  library?: T;
   updatedAt?: T;
   createdAt?: T;
 }

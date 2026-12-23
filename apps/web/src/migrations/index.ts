@@ -68,6 +68,9 @@ import * as migration_userProfile from './20261225_010300_user_profile';
 import * as migration_userProfilePublicIdBackfill from './20261225_010400_user_profile_public_id_backfill';
 import * as migration_materialFavorites from './20261225_010500_material_favorites';
 import * as migration_registrationTerms from './20261225_010600_registration_terms';
+import * as migration_materialLibraries from './20261226_010000_material_libraries';
+import * as migration_librariesOwnPermissionEnum from './20261226_010100_libraries_own_permission_enum';
+import * as migration_librariesOwnRoles from './20261226_010200_libraries_own_roles';
 
 // 注意：payload.config.ts 只给适配器传了 migrationDir、没有传 migrations 数组，
 // 所以 `payload migrate` 并不读取本文件，而是按 migrationDir 下文件名的字母序自动发现并执行迁移
@@ -424,5 +427,21 @@ export const migrations = [
     up: migration_registrationTerms.up,
     down: migration_registrationTerms.down,
     name: '20261225_010600_registration_terms',
+  },
+  // 物料库（清单第 205 节）：物料主数据按库归属
+  {
+    up: migration_materialLibraries.up,
+    down: migration_materialLibraries.down,
+    name: '20261226_010000_material_libraries',
+  },
+  {
+    up: migration_librariesOwnPermissionEnum.up,
+    down: migration_librariesOwnPermissionEnum.down,
+    name: '20261226_010100_libraries_own_permission_enum',
+  },
+  {
+    up: migration_librariesOwnRoles.up,
+    down: migration_librariesOwnRoles.down,
+    name: '20261226_010200_libraries_own_roles',
   },
 ];

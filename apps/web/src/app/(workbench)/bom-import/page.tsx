@@ -11,6 +11,7 @@ import { getPayloadClient } from '@/lib/payload'
 import { readSystemSettings } from '@/lib/settings'
 import { bomSampleNote, listBomSamples } from '@/lib/samples/bomSamples'
 import { formatDateTime } from '@/lib/utils/datetime'
+import { defaultLibraryIdFor, listUsableLibraries } from '@/modules/materials'
 import { BomImportForm } from './BomImportForm'
 
 export const dynamic = 'force-dynamic'
@@ -50,6 +51,14 @@ export default async function BomImportPage({ searchParams }: { searchParams: Pr
 
   // 自动沿用受系统设置开关控制（关闭时上传页不再提供这个选项）
   const autoCarryOverEnabled = (await readSystemSettings(payload)).enableAutoCarryOver
+
+  // 物料库（清单第 205 节）：这个人用得了的库；有自己的私有库时默认选最近改动的那个，否则是系统库。
+  // 只有系统库（或一个都取不到）时选单不出现，上传不带库，接口按系统库处理
+  const materialLibraries = (await listUsableLibraries(payload, user).catch(() => [])).map((library) => ({
+    id: String(library.id),
+    name: String(library.name || ''),
+    kind: library.kind === 'system' ? ('system' as const) : ('private' as const),
+  }))
 
   // 「用示例文件试一试」：示例目录里有工作簿才有清单（默认是仓库里的虚构示例包 samples/bom，随公开仓库提供；自己的样本用
   // AUTOBOM_SAMPLE_BOM_DIR 指过去），与接口 /api/bom/samples 取自同一处；
@@ -119,6 +128,9 @@ export default async function BomImportPage({ searchParams }: { searchParams: Pr
         initialCustomerId={typeof params.customerId === 'string' ? params.customerId : ''}
         initialProjectId={typeof params.projectId === 'string' ? params.projectId : ''}
         samples={samples}
+        materialLibraries={materialLibraries}
+        defaultMaterialLibraryId={defaultLibraryIdFor(materialLibraries)}
+        canManageLibraries={can(user, 'libraries.own')}
       />
       <section className="panel">
         <h3>{t('import.recentJobs')}</h3>

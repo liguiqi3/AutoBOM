@@ -15,6 +15,7 @@ import { AppLink } from '@site/src/components/AppLink';
 | `customerId` | text | 是 | 客户 ID |
 | `file` | file | 是 | `.xlsx` 或 `.xlsm`，不超过 50 MB（`BOM_UPLOAD_MAX_BYTES`） |
 | `importProfileId` | text | 否 | 指定导入配置；不传用该客户的默认配置 |
+| `materialLibraryId` | text | 否 | 这份 BOM 对着哪个物料库匹配（见[我的物料库](/api/materials#libraries)）；不给是系统库。要用得了这个库：不存在回 `422`，无权回 `403`。选过的库记在 BOM 上，重跑时默认沿用 |
 | `arrangement` | text | 否 | `行`、`列`（默认）、`列，有合并` |
 | `matchMode` | text | 否 | `性能优先`（默认）、`MPN优先` |
 | `needGearQuery` | text | 否 | 传 `on` 时启用档位候选提示 |

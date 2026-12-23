@@ -218,6 +218,8 @@ const buildGoldenPayload = (): Payload => {
     if (Array.isArray(where.or)) return where.or.some((sub) => matchWhere(doc, sub as Record<string, unknown>))
     for (const [key, cond] of Object.entries(where)) {
       if (!cond || typeof cond !== 'object') continue
+      // 物料库的范围条件（匹配引擎给每次物料查询都带上，见 modules/materials 的 services/catalog.ts）：样例数据没有库这一列，不参与判定
+      if (key === 'library') continue
       const c = cond as Record<string, unknown>
       const val = doc[key]
       if ('equals' in c && String(val ?? '').toLowerCase() !== String(c.equals ?? '').toLowerCase()) return false

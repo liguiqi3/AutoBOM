@@ -32,6 +32,8 @@ const navGroups: Array<{ labelKey: string; items: NavItem[] }> = [
       // BOM焊接（清单第 194 节）：上传贴装坐标/BOM 或 ibom 网页，对照板子视图勾焊接进度
       ['nav.solder', '/solder', ['solder.read'], 'target'],
       ['nav.materials', '/materials', ['materials.read'], 'database'],
+      // 我的物料库（清单第 205 节）：建自己的物料库、导入自己的物料数据；系统库也在这里看
+      ['nav.libraries', '/libraries', ['libraries.own'], 'database'],
       ['nav.matchingRuns', '/matching-runs', ['bom.read'], 'target'],
       // 项目与客户偏好（阶段 5 N5-01）：按客户范围管理项目主线与默认偏好
       ['nav.projects', '/projects', ['customers.read'], 'layers'],

@@ -1312,6 +1312,7 @@ export const buildOpenApiSpec = (serverUrl?: string) => ({
                   customerCode: { type: 'string', description: '与 customerId 二选一' },
                   versionLabel: { type: 'string', maxLength: 200 },
                   matchingProfileId: { type: 'string', nullable: true },
+                  materialLibraryId: { type: 'string', nullable: true, description: '对着哪个物料库匹配（系统库，或接口密钥绑定账号自己的私有库）；不给时是系统库' },
                   topK: { type: 'integer', minimum: 1, maximum: 10, default: 3 },
                   persist: { type: 'boolean', default: false, description: '为 true 时落库（另需 boms:write）；幂等重放与首次落库的区别看 data.idempotentReplay' },
                   rows: { type: 'array', maxItems: 500, items: { $ref: '#/components/schemas/HeadlessBomRow' }, description: '超过 500 行回 413，改用 /convert/async 或 /boms/import' },
@@ -1360,6 +1361,7 @@ export const buildOpenApiSpec = (serverUrl?: string) => ({
                   versionLabel: { type: 'string', maxLength: 200, description: 'BOM 版本标识；缺省为 API-BOM-<日期>' },
                   conversionProfileId: { type: 'string', nullable: true, description: '转化方案（整套串联的导入 / 匹配 / 导出配置）' },
                   matchingProfileId: { type: 'string', nullable: true },
+                  materialLibraryId: { type: 'string', nullable: true, description: '对着哪个物料库匹配（系统库，或接口密钥绑定账号自己的私有库）；不给时是系统库' },
                   exportTemplateId: { type: 'string', nullable: true },
                   projectId: { type: 'string', nullable: true, description: '归属项目，必须属于该客户' },
                   carryOverFromBomId: {
@@ -1402,6 +1404,7 @@ export const buildOpenApiSpec = (serverUrl?: string) => ({
                 required: ['items'],
                 properties: {
                   topK: { type: 'integer', minimum: 1, maximum: 10, description: '每条输入返回的候选数，默认 5' },
+                  materialLibraryId: { type: 'string', nullable: true, description: '对着哪个物料库推荐（系统库，或接口密钥绑定账号自己的私有库）；不给时是系统库' },
                   items: {
                     type: 'array',
                     minItems: 1,

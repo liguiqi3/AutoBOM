@@ -12,6 +12,8 @@ import { putObject } from '@/lib/storage/objectStorage'
 import type { StoredFile, User } from '@/payload-types'
 
 import { ensureStoredFileRecord } from '@/lib/storage/storedFiles'
+import { SYSTEM_MATERIAL_LIBRARY_ID, resolveMaterialLibrary } from '@/modules/materials'
+import type { MaterialLibrary } from '@/payload-types'
 
 // 后台数据导入（PRD §6.2.12）：规则库 JSON、真值表、物料库与价格数据 Excel 上传后入队，由 Worker 导入。
 // 接口层只负责解析 multipart，核对、落文件、建任务、入队都在这里
@@ -38,6 +40,8 @@ export type DataImportInput = {
   // 上传的文件；没有带文件时为 null（原因由这里报，顺序与原先的接口一致：先权限、再类型、再文件）
   file: File | null
   user: User
+  // 物料导入的目标物料库（清单第 205 节）；没有时是系统库。往账号自建的私有库里导入要的是「物料库：自建维护」
+  materialLibraryId?: string | null
 }
 
 export type DataImportResult = {
@@ -48,9 +52,11 @@ export type DataImportResult = {
   duplicate: boolean
 }
 
-export const requestDataImport = async (payload: Payload, { jobType, file, user }: DataImportInput): Promise<DataImportResult> => {
-  if (!can(user, 'jobs.import')) throw new APIError(deniedMessage('jobs.import'), 403)
+export const requestDataImport = async (payload: Payload, { jobType, file, user, materialLibraryId }: DataImportInput): Promise<DataImportResult> => {
   const type = jobType as DataImportType
+  // 只有「物料库：自建维护」的账号也能发起物料导入——目标必须是他自己的私有库（下面核对），系统库照旧要「数据导入」
+  const ownLibraryImport = type === 'material_import' && !can(user, 'jobs.import') && can(user, 'libraries.own')
+  if (!can(user, 'jobs.import') && !ownLibraryImport) throw new APIError(deniedMessage('jobs.import'), 403)
   const config = DATA_IMPORTS[type]
   if (!config) throw new APIError('不支持的导入类型。', 422)
   const permission = dataImportPermission(type)
@@ -63,6 +69,16 @@ export const requestDataImport = async (payload: Payload, { jobType, file, user 
     if (!file.name.toLowerCase().endsWith('.json')) throw new APIError('规则导入仅支持 .json 文件。', 422)
   } else if (!isSupportedWorkbookExtension(file.name)) {
     throw new APIError('仅支持 .xlsx / .xlsm 文件。', 422)
+  }
+
+  // 物料导入的目标库：给了就核对用得了（系统库或自己的私有库），没给是系统库。落文件之前核对
+  let library: MaterialLibrary | null = null
+  if (type === 'material_import') {
+    library = await resolveMaterialLibrary(payload, { user, libraryId: materialLibraryId })
+    const ownerId = library.owner && typeof library.owner === 'object' ? String(library.owner.id) : String(library.owner ?? '')
+    if (ownLibraryImport && (library.kind === 'system' || ownerId !== String(user.id))) {
+      throw new APIError(deniedMessage('jobs.import'), 403)
+    }
   }
 
   const buffer = Buffer.from(await file.arrayBuffer())
@@ -83,7 +99,9 @@ export const requestDataImport = async (payload: Payload, { jobType, file, user 
   const queue = getImportQueue()
   // 队列任务的 ID 由「导入类型 + 文件哈希」构成：同一个文件在队列保留期内只执行一次。
   // 已经在队列里时不能再建一条任务记录——那条记录没有人处理，会永远停在「排队中」
-  const jobId = `${config.queue}-${stored.sha256}`
+  // 同一个文件可以导进不同的私有库：任务编号把库也带上。系统库（与别的导入类型）的编号与以前相同
+  const libraryScope = library && String(library.id) !== SYSTEM_MATERIAL_LIBRARY_ID ? `${library.id}-` : ''
+  const jobId = `${config.queue}-${libraryScope}${stored.sha256}`
   const existing = await queue.getJob(jobId).catch(() => null)
   const previousImportJobId = existing ? (existing.data as { importJobId?: unknown } | undefined)?.importJobId : undefined
   if (typeof previousImportJobId === 'string') {
@@ -101,6 +119,7 @@ export const requestDataImport = async (payload: Payload, { jobType, file, user 
         status: 'queued',
         retryCount: 0,
         triggeredBy: user.id,
+        ...(library ? { library: String(library.id) } : {}),
       },
       user,
       req,
@@ -110,7 +129,7 @@ export const requestDataImport = async (payload: Payload, { jobType, file, user 
       queue: 'import-queue',
       jobName: config.queue,
       jobId,
-      data: { importJobId: createdJob.id, storedFileId: storedFile.id, triggeredBy: String(user.id) },
+      data: { importJobId: createdJob.id, storedFileId: storedFile.id, triggeredBy: String(user.id), ...(library ? { libraryId: String(library.id) } : {}) },
     })
     return { importJob: createdJob, outboxId: queuedOutboxId }
   })

@@ -32,8 +32,8 @@ export const BUILT_IN_ROLES: BuiltinRoleDefinition[] = [
     code: 'engineer',
     name: '物料工程师',
     nameEn: 'Material Engineer',
-    description: '维护规则、执行数据导入、处理导入任务，管理客户与物料；不管账号与角色',
-    descriptionEn: 'Maintains rules, runs data imports, handles import jobs, manages customers and materials; no account or role management',
+    description: '维护规则、执行数据导入、处理导入任务，管理客户、物料与物料库；不管账号与角色',
+    descriptionEn: 'Maintains rules, runs data imports, handles import jobs, manages customers, materials and material libraries; no account or role management',
     permissions: [
       'admin.access',
       'roles.read',
@@ -67,6 +67,8 @@ export const BUILT_IN_ROLES: BuiltinRoleDefinition[] = [
       'customers.write',
       'materials.read',
       'materials.write',
+      // 物料库（清单第 205 节）：工程师照 materials.write 的口径也有自建库
+      'libraries.own',
       'prices.read',
       'prices.manage',
       'quotes.read',
@@ -107,8 +109,8 @@ export const BUILT_IN_ROLES: BuiltinRoleDefinition[] = [
     code: 'user',
     name: '普通用户',
     nameEn: 'User',
-    description: '上传 BOM 发起转化，在自己的客户范围内查看、确认、导出，维护个人规则；不进后台',
-    descriptionEn: 'Uploads BOMs for conversion; views, reviews and exports within the assigned customers; keeps personal rules; no admin panel',
+    description: '上传 BOM 发起转化，在自己的客户范围内查看、确认、导出，维护个人规则与自己的物料库；不进后台',
+    descriptionEn: 'Uploads BOMs for conversion; views, reviews and exports within the assigned customers; keeps personal rules and own material libraries; no admin panel',
     permissions: [
       'rules.personal',
       'jobs.read',
@@ -124,6 +126,8 @@ export const BUILT_IN_ROLES: BuiltinRoleDefinition[] = [
       'review.claim',
       'customers.read',
       'materials.read',
+      // 物料库（清单第 205 节）：普通用户可以建自己的物料库、导入自己的物料数据、匹配时选用（系统库只读）
+      'libraries.own',
     ],
     dataScope: 'customers',
   },

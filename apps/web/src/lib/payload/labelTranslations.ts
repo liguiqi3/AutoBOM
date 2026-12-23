@@ -1118,6 +1118,19 @@ export const LABEL_TRANSLATIONS: Record<string, { ja: string; fr: string; de: st
   'staged rule records': { ja: 'ルールステージング記録', fr: 'enregistrements de règles en staging', de: 'Staging-Einträge für Regeln', ko: '스테이징 규칙 기록' },
   'staged truth records': { ja: '真値ステージング記録', fr: 'enregistrements de vérité en staging', de: 'Staging-Wahrheitseinträge', ko: '스테이징 진리 기록' },
   'status transition records': { ja: '状態遷移履歴', fr: 'enregistrements de transition de statut', de: 'Datensätze zu Statusübergängen', ko: '상태 전환 기록' },
+  // ── 物料库（2026-12-23，material-libraries，物料上的 library，权限点「物料库：自建维护」）──
+  'Create your own material libraries, import materials into them, edit or delete their materials and the libraries themselves; use them when matching': { ja: '自分の部品ライブラリを作成し、そこに部品を取り込み、ライブラリ内の部品とライブラリ自体を編集・削除します。マッチングで自分のライブラリを使えます', fr: 'Créez vos propres bibliothèques de composants, importez-y des composants, modifiez ou supprimez leurs composants et les bibliothèques elles-mêmes ; utilisez-les lors du matching', de: 'Eigene Materialbibliotheken anlegen, Materialien hinein importieren, deren Materialien und die Bibliotheken selbst bearbeiten oder löschen; beim Matching verwenden', ko: '자신의 자재 라이브러리를 만들고 거기에 자재를 가져오며, 라이브러리의 자재와 라이브러리 자체를 수정·삭제합니다. 매칭 때 사용합니다' },
+  'Last import job': { ja: '最終インポート', fr: 'Dernier import', de: 'Letzter Import', ko: '최근 가져오기' },
+  'Last imported file hash': { ja: '最後に取り込んだファイルのハッシュ', fr: 'Hash du dernier fichier importé', de: 'Hash der zuletzt importierten Datei', ko: '최근 가져온 파일 해시' },
+  'Library owner': { ja: 'ライブラリの作成者', fr: 'Propriétaire de la bibliothèque', de: 'Eigentümer der Bibliothek', ko: '라이브러리 소유자' },
+  'Material count': { ja: '部品数', fr: 'Nombre de composants', de: 'Materialanzahl', ko: '자재 수' },
+  'Material libraries': { ja: '部品ライブラリ', fr: 'Bibliothèques de composants', de: 'Materialbibliotheken', ko: '자재 라이브러리' },
+  'Material libraries: manage own': { ja: '部品ライブラリ：自分のものを管理', fr: 'Bibliothèques de composants : gérer les siennes', de: 'Materialbibliotheken: eigene verwalten', ko: '자재 라이브러리: 내 것 관리' },
+  'Private library': { ja: 'プライベートライブラリ', fr: 'Bibliothèque privée', de: 'Private Bibliothek', ko: '개인 라이브러리' },
+  'Revision': { ja: 'リビジョン', fr: 'Révision', de: 'Revisionsnummer', ko: '리비전' },
+  'System library': { ja: 'システムライブラリ', fr: 'Bibliothèque système', de: 'Systembibliothek', ko: '시스템 라이브러리' },
+  'Target material library': { ja: '対象の部品ライブラリ', fr: 'Bibliothèque de composants cible', de: 'Ziel-Materialbibliothek', ko: '대상 자재 라이브러리' },
+  'The unit that material master data belongs to: the system library is maintained by the platform, private libraries belong to the account that created them. The material count and revision change with imports and are not edited here.': { ja: '部品マスターデータの帰属単位。システムライブラリはプラットフォームが管理し、プライベートライブラリは作成したアカウントに属します。部品数とリビジョンはインポートで更新され、ここでは編集しません。', fr: 'L’unité à laquelle appartiennent les données de référence des composants : la bibliothèque système est maintenue par la plateforme, les bibliothèques privées appartiennent au compte qui les a créées. Le nombre de composants et la révision changent avec les imports et ne se modifient pas ici.', de: 'Die Einheit, zu der Materialstammdaten gehören: Die Systembibliothek wird von der Plattform gepflegt, private Bibliotheken gehören dem Konto, das sie angelegt hat. Materialanzahl und Revision ändern sich mit Importen und werden hier nicht bearbeitet.', ko: '자재 마스터 데이터가 속하는 단위입니다. 시스템 라이브러리는 플랫폼이 관리하고, 개인 라이브러리는 만든 계정에 속합니다. 자재 수와 리비전은 가져오기에 따라 바뀌며 여기서는 편집하지 않습니다.' },
 }
 // 译文与英文写法相同的叫法（同源词与专有名词，如德语的 Import、Status，法语的 Note，产品名 Jira、Payload、文件格式 Excel、PDF）。
 // 2026-12-08 逐条核对过；labelTranslations.test.ts 只认这张清单：译文与英文相同又不在清单里的，当作没翻

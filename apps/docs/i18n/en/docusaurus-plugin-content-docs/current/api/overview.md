@@ -86,7 +86,7 @@ Every route **explicitly** performs three checks, in a fixed order:
 2. **Permission point**: for example, only an account holding `rules.publish` may publish rules → `403`. Permission is checked before the record is loaded
 3. **Customer scope**: regular users can only operate on data within their own customer scope → `403`, or, for records that are read by ID, `404` is returned directly (so that whether the record exists is not revealed)
 
-The complete set of permission points (43) is in `src/lib/access/permissions.ts`, and `src/lib/access/policy.ts` is the single entry point for checks. For the four preset roles and the full permission matrix, see [Roles and permissions](/user-guide/admin#roles); for how it is done, see [Permissions, access control and auditing](/dev/access-control). The scopes of the open API and the permission points are two different things: the scopes of a key decide which endpoints it may call, and the permission points and customer scope of the account it is bound to apply at the same time — the two are intersected.
+The complete set of permission points (44) is in `src/lib/access/permissions.ts`, and `src/lib/access/policy.ts` is the single entry point for checks. For the four preset roles and the full permission matrix, see [Roles and permissions](/user-guide/admin#roles); for how it is done, see [Permissions, access control and auditing](/dev/access-control). The scopes of the open API and the permission points are two different things: the scopes of a key decide which endpoints it may call, and the permission points and customer scope of the account it is bound to apply at the same time — the two are intersected.
 
 ## Requests and responses {#contract}
 
@@ -172,7 +172,7 @@ Details in [BOM conversion APIs](/api/bom).
 
 | Method | Path | Purpose | Permission |
 | --- | --- | --- | --- |
-| `POST` | `/api/bom/import` | Upload a BOM and enqueue it | Requires `bom.import`; scope |
+| `POST` | `/api/bom/import` | Upload a BOM and enqueue it (optional `materialLibraryId`: which material library to match against; the system library when omitted) | Requires `bom.import`; scope |
 | `POST` | `/api/bom/import/preview` | Parse preview before upload (nothing is stored, no job is created) | Requires `bom.import`; scope |
 | `GET` | `/api/bom/{id}/rows` | Read BOM rows with pagination | Requires `bom.read`; scope |
 | `POST` | `/api/bom/{id}/reparse` | Re-parse | Requires `bom.reparse`; scope |
@@ -241,7 +241,7 @@ Details in [Matching APIs](/api/matching).
 
 | Method | Path | Purpose | Permission |
 | --- | --- | --- | --- |
-| `POST` | `/api/matching-runs/{id}/rerun` | Re-run matching, using the previous run as the baseline | Requires `runs.rerun`; scope |
+| `POST` | `/api/matching-runs/{id}/rerun` | Re-run matching, using the previous run as the baseline (optional `materialLibraryId`: the library recorded on the BOM when omitted) | Requires `runs.rerun`; scope |
 | `GET` / `POST` / `PATCH` / `DELETE` | `/api/matching-profiles` (and `/{id}`) | Create, read, update, delete and copy matching profiles | Reading `bom.read`; writing `rules.write`; scope |
 | `POST` | `/api/matching-profiles/trial` | Trial run comparing two policies (read-only) | Requires `bom.read`; scope |
 | `GET` | `/api/matching-runs`, `/api/matching-candidates` | Query runs and candidates (Payload REST) | Collection access control |
@@ -273,6 +273,9 @@ Details in [Materials and material governance APIs](/api/materials).
 | `GET` / `POST` | `/api/materials/change-requests` | Material change requests: list, submit | Requires `materials.read` |
 | `POST` | `/api/materials/change-requests/{id}/decide` | Decide a change request | Requires `materials.write`; you cannot decide your own request |
 | `POST` | `/api/materials/merge` | Merge duplicate materials | Requires `materials.write` |
+| `GET` / `POST` | `/api/material-libraries` | List the material libraries the account can use (system library plus its own private ones); create a private library of its own | Reading `materials.read` or `libraries.own`; creating `libraries.own` |
+| `PATCH` / `DELETE` | `/api/material-libraries/{id}` | Rename and change the description; delete a private library (its materials, parameters, aliases and favorites go with it) | The owner needs `libraries.own`; or `materials.write` with the data scope "all" |
+| `GET` | `/api/material-libraries/template` | Download the sample material workbook (`samples/materials.xlsx`) | `libraries.own` or `jobs.import` |
 | Payload REST | `/api/materials`, `/api/material-aliases`, `/api/material-parameters`, etc. | Material master data | Collection access control |
 
 ### Projects, customers, deliveries and reports {#index-deliveries}
@@ -330,7 +333,7 @@ Details in [Administration and system APIs](/api/admin).
 | --- | --- | --- | --- |
 | `POST` | `/api/admin/users`, and `PATCH` `/api/admin/users/{id}` | Create a user; edit status, role, phone number and customer scope | Requires `users.manage` |
 | `GET` / `DELETE` | `/api/admin/users/{id}/sessions` | View the sessions of an account; force them offline | Requires `users.manage` |
-| `POST` | `/api/admin/imports`, and `GET` `/api/admin/imports/template` | Import rules / materials / truth data / price data in the admin panel; download an import template | Requires `jobs.import` (price data also needs `prices.manage`) |
+| `POST` | `/api/admin/imports`, and `GET` `/api/admin/imports/template` | Import rules / materials / truth data / price data in the admin panel; download an import template (a material import can carry `materialLibraryId` for the target library) | Requires `jobs.import` (price data also needs `prices.manage`; accounts with only their own libraries see [Material library endpoints](/api/materials#libraries)) |
 | `POST` | `/api/import-jobs/{id}/retry` | Retry an import job | Requires `jobs.retry` |
 | `POST` | `/api/import-jobs/{id}/rollback` | Roll back an import job | Requires `jobs.rollback` |
 | `GET` / `POST` | `/api/admin/queues` | Queue monitor; retry or remove a job, resend the job outbox | Reading `admin.access` + `jobs.read`; the actions are listed on that page |
@@ -347,8 +350,8 @@ The parameters, responses and status codes of every endpoint are in the [Open AP
 
 | Method | Path | Purpose | Scope |
 | --- | --- | --- | --- |
-| `POST` | `/api/v1/convert` | Structured JSON conversion (synchronous, at most 500 rows, may leave nothing stored) | `boms:read`; with `persist: true` `boms:write` |
-| `POST` | `/api/v1/convert/async` | Structured JSON conversion (asynchronous, at most 10,000 rows) | `boms:write` |
+| `POST` | `/api/v1/convert` | Structured JSON conversion (synchronous, at most 500 rows, may leave nothing stored; optional `materialLibraryId` to look materials up in a given library) | `boms:read`; with `persist: true` `boms:write` |
+| `POST` | `/api/v1/convert/async` | Structured JSON conversion (asynchronous, at most 10,000 rows; optional `materialLibraryId`) | `boms:write` |
 | `POST` | `/api/v1/boms/import` | Asynchronous Excel import (at most 50 MB) | `boms:write` |
 | `GET` | `/api/v1/jobs/{id}` | Query an asynchronous job | `boms:read` |
 | `POST` | `/api/v1/jobs/{id}/retry-auto-sync` | Retry the connections that failed in the automatic sync | `deliveries:write` |
@@ -360,7 +363,7 @@ The parameters, responses and status codes of every endpoint are in the [Open AP
 | `GET` | `/api/v1/boms/compare/sessions/{id}` | One compare record | `boms:read` |
 | `POST` / `DELETE` | `/api/v1/boms/compare/sessions/{id}/decisions`, `…/decisions/{decisionId}`, `…/finalize` | Decide one row, revert, finalize | `reviews:write` |
 | `GET` | `/api/v1/materials` | Page through materials | `materials:read` |
-| `POST` | `/api/v1/materials/match` | Batch material match suggestions | `materials:read` |
+| `POST` | `/api/v1/materials/match` | Batch material match suggestions (optional `materialLibraryId` to look materials up in a given library) | `materials:read` |
 | `GET` / `POST` | `/api/v1/deliveries` | Delivery ledger / create a delivery package | `deliveries:read` / `deliveries:write` |
 | `GET` | `/api/v1/reports/analytics` | Operations statistics report | `reports:read` |
 | `GET` | `/api/v1/usage`, `/api/v1/usage/export` | Usage of this key (JSON / CSV) | Any scope |

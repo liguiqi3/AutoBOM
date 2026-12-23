@@ -64,6 +64,8 @@ docker compose -f docker-compose.prod.yml --env-file .env.production up -d --bui
 
 只包含修订号的小版本（`0.12.0` → `0.12.1`）通常不含结构变更，可以直接回滚代码。
 
+v2.32.0（物料库）的结构变更都是加法：新表 `material_libraries`（带一行系统库）、给物料 / 参数 / 别名 / 导入任务 / 暂存记录 / BOM / 匹配运行加列、权限点的枚举多一个值；唯一的减法是物料的唯一索引从 `material_code` 换成 `(library_id, material_code)`。旧版本对着新结构能启动、能读、能做 BOM 转化，但**旧的快速物料导入不能再跑**：它按 `on conflict (material_code)` 写入，旧索引已经不在，任务会失败。所以回滚到 v2.32.0 之前的版本之后不要导入物料库；要回滚并继续导入，先切回旧镜像之前在维护窗口里执行一次 `pnpm migrate -- migrate:down`（回退最后一个批次，也就是这一轮的三个迁移：会删掉所有私有库及其物料，系统库那一行与加的列一并撤掉），再启动旧版本。
+
 ### 用流水线自动升级 {#upgrade-pipeline}
 
 官方站点（[https://autobom.cn](https://autobom.cn)）的升级是自动的：公开仓库的 Release 一发布，`.github/workflows/deploy-production.yml` 就把这一版的镜像构建出来，再经一把只能上线的部署密钥 SSH 到服务器完成备份、升级与健康核对，没通过就回退。自己的团队想照着接入，按仓库根目录的 `deploy/production/README.md` 准备服务器上的入口脚本、部署密钥与仓库的 Actions 密钥即可；概述见[提交与发布](/contribute/commits-releases#auto-deploy)。手动升级（上面两小节）仍然可用。

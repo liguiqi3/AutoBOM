@@ -44,7 +44,7 @@ flowchart TB
 
 业务代码按域组织在 `apps/web/src/modules/<域>/`，每个模块三件套：
 
-- `collections/`：Payload 集合配置（字段、访问控制、钩子）。全仓库共 69 个业务集合加 1 个全局配置 `system-settings`，全部定义在各模块里（其中 5 个 `staging-*` 暂存集合由 `StagingRecords.ts` 的工厂函数生成），`src/payload.config.ts` 只做汇总。
+- `collections/`：Payload 集合配置（字段、访问控制、钩子）。全仓库共 70 个业务集合加 1 个全局配置 `system-settings`，全部定义在各模块里（其中 5 个 `staging-*` 暂存集合由 `StagingRecords.ts` 的工厂函数生成），`src/payload.config.ts` 只做汇总。
 - `services/`：领域逻辑。路由与 Worker 只做编排，业务规则都在这里。
 - `index.ts`：对外的唯一入口（服务端用，带着集合配置）；有浏览器也要用的类型与纯函数的模块另有 `client.ts`（14 个模块里有 10 个）。客户端组件引用 `index.ts` 会把 Payload 拉进浏览器包，所以守护强制客户端只能引 `client.ts`。
 
@@ -108,17 +108,18 @@ flowchart TB
 
 ## 三层接口 {#api-tiers}
 
-`src/app` 下共 190 个路由处理文件（`route.ts`），分三层：
+`src/app` 下共 193 个路由处理文件（`route.ts`），分三层：
 
 | 层 | 数量 | 鉴权 | 说明 |
 | --- | --- | --- | --- |
-| 页面用的公共 API（`src/app/api/*`） | 123 | 登录会话 + 权限点 | 工作台页面与脚本用，如 `api/bom`、`api/admin/*`、`api/auth/*` |
-| 开放 API（`api/v1/*`） | 31 | API 密钥（无密钥时回退会话） | 给外部 ERP/PLM/CI 程序调用，统一入口 `authenticateV1Request`，带限流、作用域、每日转化额度；OpenAPI 规范在 `/api/v1/openapi.json` |
+| 页面用的公共 API（`src/app/api/*`） | 145 | 登录会话 + 权限点 | 工作台页面与脚本用，如 `api/bom`、`api/admin/*`、`api/auth/*` |
+| 开放 API（`api/v1/*`） | 43 | API 密钥（无密钥时回退会话） | 给外部 ERP/PLM/CI 程序调用，统一入口 `authenticateV1Request`，带限流、作用域、每日转化额度；OpenAPI 规范在 `/api/v1/openapi.json` |
 | Payload 自带（`(payload)/api`） | 3 | Payload 会话 | REST 聚合路由（`[...slug]`）、GraphQL 与 GraphQL 演练场；集合的 access 函数照常生效，Payload 自带的登录入口已被关闭 |
+| 焊接的查看器与嵌入（`api/` 之外另有 2 个） | 2 | 会话或嵌入令牌 | `(workbench)/solder/[id]/viewer` 与 `embed/solder/[id]`，不在 `api/` 目录下 |
 
 路由处理函数保持薄，固定形状：
 
-1. 解析入参：JSON 体用 zod schema（73 个路由文件直接引入 zod；表单路由逐项核对）。
+1. 解析入参：JSON 体用 zod schema（75 个路由文件直接引入 zod；表单路由逐项核对）。
 2. 鉴权：`payload.auth`（会话）或 `authenticateV1Request`（密钥），再 `can(user, 权限点)`；数据范围敏感的操作再过 `canAccessCustomer` 或 `scopeConstraint`。
 3. 调对应业务模块的服务（经它的 `index.ts`），核对、事务、入队、审计都在服务里。
 4. 成功 `jsonOk`（`{ success: true, ... }`），业务失败 `jsonError`，意外错误统一 `handleRouteError`。
@@ -149,7 +150,7 @@ flowchart TB
 
 ## 权限点、角色与数据范围 {#permissions}
 
-权限模型是「权限点 + 角色 + 数据范围」，全集只在一处定义：`src/lib/access/permissions.ts` 的 `permissionCatalog`，共 **43 个权限点**。判断入口只有 `lib/access/policy.ts`：集合 access、路由、页面、后台组件都调它。
+权限模型是「权限点 + 角色 + 数据范围」，全集只在一处定义：`src/lib/access/permissions.ts` 的 `permissionCatalog`，共 **44 个权限点**。判断入口只有 `lib/access/policy.ts`：集合 access、路由、页面、后台组件都调它。
 
 按后台角色表单的分组列全（`permissionGroups`）：
 
@@ -159,7 +160,7 @@ flowchart TB
 | 规则 | `rules.read`、`rules.write`、`rules.publish`、`rules.personal` |
 | 导入与导出 | `jobs.read`、`jobs.retry`、`jobs.rollback`、`jobs.import`、`exports.read` |
 | BOM 转化 | `bom.import`、`bom.read`、`bom.review`、`bom.reparse`、`bom.export`、`bom.lifecycle`、`runs.rerun`、`review.claim`、`review.assign`、`review.triage`、`review.note`、`review.approve` |
-| 主数据 | `customers.read`、`customers.write`、`materials.read`、`materials.write` |
+| 主数据 | `customers.read`、`customers.write`、`materials.read`、`materials.write`、`libraries.own`（自建与维护自己的物料库） |
 | 成本与报价 | `prices.read`、`prices.manage`、`quotes.read`、`quotes.create`、`quotes.issue` |
 | 文件、审计与数据维护 | `files.read`、`audit.read`、`data.maintain` |
 
@@ -169,10 +170,10 @@ flowchart TB
 
 | 角色 | 编码 | 权限概要 | 数据范围 |
 | --- | --- | --- | --- |
-| 系统管理员 | `admin` | 全部 38 个（且始终全权） | 全部数据 |
-| 物料工程师 | `engineer` | 34 个：除用户与角色管理（`users.read`、`users.manage`、`roles.manage`）与规则版本流转（`rules.publish`）之外的全部 | 全部数据 |
-| 只读审计员 | `auditor` | 11 个查看类：`admin.access`、`roles.read`、`rules.read`、`jobs.read`、`files.read`、`audit.read`、`bom.read`、`customers.read`、`materials.read`、`prices.read`、`quotes.read` | 全部数据 |
-| 普通用户 | `user` | 11 个：上传转化、自己范围内的查看确认导出（`bom.import`、`bom.read`、`bom.review`、`bom.reparse`、`bom.export`、`runs.rerun`、`review.claim`、`jobs.read`）、`customers.read`、`materials.read`、`rules.personal` | 授权客户范围 |
+| 系统管理员 | `admin` | 全部 44 个（且始终全权） | 全部数据 |
+| 物料工程师 | `engineer` | 39 个：除用户与角色管理（`users.read`、`users.manage`、`roles.manage`）、企业登录（`sso.manage`）与规则版本流转（`rules.publish`）之外的全部 | 全部数据 |
+| 只读审计员 | `auditor` | 13 个查看类：`admin.access`、`roles.read`、`rules.read`、`jobs.read`、`files.read`、`audit.read`、`bom.read`、`solder.read`、`customers.read`、`materials.read`、`prices.read`、`quotes.read`、`fees.read` | 全部数据 |
+| 普通用户 | `user` | 14 个：上传转化、自己范围内的查看确认导出（`bom.import`、`bom.read`、`bom.review`、`bom.reparse`、`bom.export`、`runs.rerun`、`review.claim`、`jobs.read`）、焊接板的上传与查看（`solder.read`、`solder.upload`）、`customers.read`、`materials.read`、自己的物料库（`libraries.own`）、`rules.personal` | 授权客户范围 |
 
 改权限或新增集合时必须知道的两条：**Local API 不显式关 `overrideAccess` 就是不鉴权**，页面、路由、脚本里读数据必须带 `user`；**写账号的路由必须带上操作人**，否则有限的管理员能造出系统管理员。角色与账号的越权防护（`roleGuards`）、集合 access 的写法、审计细节都在[权限、访问控制与审计](/dev/access-control)。
 
@@ -238,7 +239,7 @@ Worker 进程里还有几个不走队列的定时循环：任务外箱中继（�
 ## 配置与启动 {#config}
 
 - **必填项只有两个**：`PAYLOAD_SECRET` 与 `DATABASE_URL`（`lib/env.ts` 的 `assertRequiredEnv`，`payload.config.ts` 在构建配置时调用）——缺失时启动直接失败，不带空配置静默运行。可选项缺失与可疑值走降级告警：`REDIS_URL`（队列不可用）、`S3_ENDPOINT`（退本地存储）、`PAYLOAD_SECRET` 少于 16 位、生产环境没配 `PAYLOAD_SERVER_URL`、生产环境邮件/短信提供方还是 mock、用量时区不合法（回退 UTC）。全部变量见[配置项](/dev/configuration)。
-- 表结构只经迁移创建与升级（70 条迁移，`pnpm migrate`）；按配置推送结构只在 `PAYLOAD_DB_PUSH=true` 且库名以 `_push` 结尾时生效。数据库要事先建好：Payload 默认的「连不上就自己建空库」被关掉了，库名写错时启动直接失败。
+- 表结构只经迁移创建与升级（73 条迁移，`pnpm migrate`）；按配置推送结构只在 `PAYLOAD_DB_PUSH=true` 且库名以 `_push` 结尾时生效。数据库要事先建好：Payload 默认的「连不上就自己建空库」被关掉了，库名写错时启动直接失败。
 - 邮件、短信、IM 群机器人与验证码的提供方在 `apps/web/config/messaging.json` 里选，仓库默认全部 mock（消息记进程内发件箱，不联网）；口令与密钥只放环境变量。
 - **`payload.config` 懒加载**（`lib/payload.ts`）：配置引用全部模块的集合，任何模块或平台文件在顶层引入它都会形成「模块 → 配置 → 模块」的初始化环；`getPayloadClient` 在第一次真正用到 Payload 时才 `import()` 配置并缓存，此后所有模块都已加载完。
 - Web 进程启动时 `src/instrumentation.ts` 只挂 HTTP 指标采集（动态引入，不拖进 Payload 与 BullMQ）。
@@ -261,7 +262,7 @@ Worker 进程里还有几个不走队列的定时循环：任务外箱中继（�
 ## 相关页面 {#see-also}
 
 - [系统架构](/dev/architecture)：全局分层、运行拓扑与端到端主流程
-- [数据模型](/dev/data-model)：69 个业务集合按域分组、实体关系与状态机
+- [数据模型](/dev/data-model)：70 个业务集合按域分组、实体关系与状态机
 - [导入流水线](/dev/import-pipeline)与[导入文件的格式](/dev/import-formats)：解析与暂存的细节
 - [匹配引擎](/dev/matching-engine)：匹配策略管线
 - [队列与 Worker](/dev/queues)：每条任务的幂等、重试与外箱

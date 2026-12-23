@@ -77,6 +77,8 @@ describe('内置角色', () => {
       'review.claim',
       'customers.read',
       'materials.read',
+      // 物料库（清单第 205 节）：建自己的物料库、导入自己的物料数据；系统库只读
+      'libraries.own',
     ])
     expect(user.dataScope).toBe('customers')
     expect(user.permissions).not.toContain('admin.access')
