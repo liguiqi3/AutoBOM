@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { AppIcon, type AppIconName } from '@/components/AppIcon'
 import { FeatureIcon } from '@/components/FeatureIcon'
 import { DiffMock } from '@/components/site/DiffMock'
+import { LibraryMock } from '@/components/site/LibraryMock'
 import { ProductMock } from '@/components/site/ProductMock'
 import { SectionHead } from '@/components/site/SectionHead'
 import { SolderMock } from '@/components/site/SolderMock'
@@ -22,15 +23,20 @@ import { getT } from '@/i18n/server'
 export const dynamic = 'force-dynamic'
 
 const stepIcons: AppIconName[] = ['upload', 'regex', 'target', 'download']
+const libraryPoints: Array<[AppIconName, string]> = [
+  ['database', 'b1'],
+  ['users', 'b2'],
+  ['layers', 'b3'],
+]
 const factKeys = ['match', 'lang', 'queue', 'audit'] as const
 const chipKeys = ['c1', 'c2', 'c3'] as const
 // 首页卡片的排布：两行「大卡 6 + 大卡 6」，再两行「三张 4」，BOM焊接与多语言各一张通栏，每行都排满。
 // BOM 对比与开放 API 在首页各有专节，卡片里只留对比这一张（正则算子在产品页里）
-const homeOrder = ['matching', 'review', 'bom-import', 'bom-compare', 'export', 'rule-versions', 'truth-tables', 'access', 'solder', 'i18n'] as const
+const homeOrder = ['matching', 'review', 'bom-import', 'bom-compare', 'export', 'rule-versions', 'truth-tables', 'access', 'material-libraries', 'solder', 'i18n'] as const
 const homeFeatures = homeOrder.map((slug) => findFeature(slug)).filter((feature) => feature !== undefined)
 // 「多路候选匹配」与「人工确认」两张占半行；「BOM焊接」与「多语言」两张是通栏
 const largeSlugs = new Set(['matching', 'review'])
-const wideSlugs = new Set(['solder', 'i18n'])
+const wideSlugs = new Set(['material-libraries', 'solder', 'i18n'])
 // 「BOM 对比」专节的三条要点、「BOM焊接」专节的三条要点与「开放 API」专节的四条要点：
 // 图标与词典键（site.cmp.<键>.t / .d、site.solder.<键>.t / .d、site.api.<键>.t / .d）
 const comparePoints: Array<[AppIconName, string]> = [
@@ -176,8 +182,43 @@ export default async function HomePage() {
         </div>
       </section>
 
+      {/* 自己的物料库与客户列表（清单第 206 节）：在线、本地与团队私有化部署都适用——数据随用随积累，越用越顺手 */}
+      <section className="section alt" id="libraries">
+        <div className="wrap split">
+          <div>
+            <span className="eyebrow">{t('site.lib.eyebrow')}</span>
+            <h2>{t('site.lib.title')}</h2>
+            <p className="lead">{t('site.lib.lead')}</p>
+            <ul className="points">
+              {libraryPoints.map(([icon, key]) => (
+                <li key={key}>
+                  <span className="point-icon">
+                    <AppIcon name={icon} />
+                  </span>
+                  <div>
+                    <b>{t(`site.lib.${key}.t`)}</b>
+                    <span>{t(`site.lib.${key}.d`)}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="split-actions">
+              <Link className="button primary lg" data-testid="home-libraries-cta" href={loggedIn ? '/libraries' : demo ? '/demo#libraries' : '/login'}>
+                {loggedIn || !demo ? t('site.lib.cta') : t('site.lib.demo')}
+                <span aria-hidden="true">→</span>
+              </Link>
+              <Link className="button lg" href="/product/material-libraries">
+                {t('site.features.more')}
+                <span aria-hidden="true">→</span>
+              </Link>
+            </div>
+          </div>
+          <LibraryMock />
+        </div>
+      </section>
+
       {/* 类 Git Diff 的 BOM 对比（清单第 190 节）：左边讲它解决什么，右边是拼出来的对比窗口；登录了直接进对比页，没登录的去在线演示 */}
-      <section className="section alt" id="compare">
+      <section className="section" id="compare">
         <div className="wrap split">
           <div>
             <span className="eyebrow">{t('site.cmp.eyebrow')}</span>
@@ -212,7 +253,7 @@ export default async function HomePage() {
       </section>
 
       {/* BOM焊接（清单第 194 节）：左边讲它解决什么，右边是拼出来的左表右板示意；登录了直接进焊接页，没登录的去在线演示 */}
-      <section className="section" id="solder">
+      <section className="section alt" id="solder">
         <div className="wrap split">
           <div>
             <span className="eyebrow">{t('site.solder.eyebrow')}</span>
@@ -246,7 +287,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <section className="section alt" id="features">
+      <section className="section" id="features">
         <div className="wrap">
           <SectionHead desc={t('feat.section.desc')} eyebrow={t('feat.section.eyebrow')} title={t('feat.section.title')}>
             <Link className="more-link" href="/product">

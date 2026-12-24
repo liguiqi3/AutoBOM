@@ -123,6 +123,23 @@ test.describe('应用登录与登出', () => {
     expect(wide, '1920 宽下左侧内容列仍居中').toBeLessThanOrEqual(2)
   })
 
+  test('脚本还没加载完成就提交：凭据不进地址栏，原生提交被拦下，表单是 POST', async ({ page }) => {
+    // 把前端 bundle 全部拦掉，模拟页面刚出来、React 还没接管的时刻：内联的首屏脚本照常执行
+    await page.route('**/_next/static/**', (route) => route.abort())
+    await page.goto(`${serverURL}/login`)
+    const form = page.locator('main form').first()
+    await expect(form).toHaveAttribute('method', 'post')
+    await form.locator('#identifier').fill(account.email)
+    await form.locator('#password').fill('early-password-on-purpose')
+    await form.locator('button[type="submit"]').click()
+    await page.waitForTimeout(400)
+    // 没有跳去 GET /login?identifier=…&password=…：地址仍是登录页、没有查询串，也没有变成 405 页
+    expect(page.url()).toBe(`${serverURL}/login`)
+    await expect(form).toBeVisible()
+    await expect(form.locator('#password')).toHaveValue('early-password-on-purpose')
+    await page.unroute('**/_next/static/**')
+  })
+
   test('登录表单：错误口令给出可读提示并落审计，正确口令进入工作台', async ({ page }) => {
     // 先打开页面再提交：此时服务器由页面入口预热过。v0.10.0 的登录失败分支在这种情况下不生效
     // （Payload 的错误类在服务端被打包了多份副本，跨副本的 instanceof 不成立）

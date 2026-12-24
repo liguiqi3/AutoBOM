@@ -1129,6 +1129,10 @@ export const LABEL_TRANSLATIONS: Record<string, { ja: string; fr: string; de: st
   'Private library': { ja: 'プライベートライブラリ', fr: 'Bibliothèque privée', de: 'Private Bibliothek', ko: '개인 라이브러리' },
   'Revision': { ja: 'リビジョン', fr: 'Révision', de: 'Revisionsnummer', ko: '리비전' },
   'System library': { ja: 'システムライブラリ', fr: 'Bibliothèque système', de: 'Systembibliothek', ko: '시스템 라이브러리' },
+  // ── 物料库与客户列表的开放接口作用域（2026-12-24，清单第 206 节）──
+  'Customers: read': { ja: '顧客：閲覧', fr: 'Clients : consultation', de: 'Kunden: Anzeigen', ko: '고객: 읽기' },
+  'Libraries: read': { ja: '部品ライブラリ：閲覧', fr: 'Bibliothèques de composants : consultation', de: 'Materialbibliotheken: Anzeigen', ko: '자재 라이브러리: 읽기' },
+  'Libraries: write': { ja: '部品ライブラリ：編集', fr: 'Bibliothèques de composants : modification', de: 'Materialbibliotheken: Bearbeiten', ko: '자재 라이브러리: 쓰기' },
   'Target material library': { ja: '対象の部品ライブラリ', fr: 'Bibliothèque de composants cible', de: 'Ziel-Materialbibliothek', ko: '대상 자재 라이브러리' },
   'The unit that material master data belongs to: the system library is maintained by the platform, private libraries belong to the account that created them. The material count and revision change with imports and are not edited here.': { ja: '部品マスターデータの帰属単位。システムライブラリはプラットフォームが管理し、プライベートライブラリは作成したアカウントに属します。部品数とリビジョンはインポートで更新され、ここでは編集しません。', fr: 'L’unité à laquelle appartiennent les données de référence des composants : la bibliothèque système est maintenue par la plateforme, les bibliothèques privées appartiennent au compte qui les a créées. Le nombre de composants et la révision changent avec les imports et ne se modifient pas ici.', de: 'Die Einheit, zu der Materialstammdaten gehören: Die Systembibliothek wird von der Plattform gepflegt, private Bibliotheken gehören dem Konto, das sie angelegt hat. Materialanzahl und Revision ändern sich mit Importen und werden hier nicht bearbeitet.', ko: '자재 마스터 데이터가 속하는 단위입니다. 시스템 라이브러리는 플랫폼이 관리하고, 개인 라이브러리는 만든 계정에 속합니다. 자재 수와 리비전은 가져오기에 따라 바뀌며 여기서는 편집하지 않습니다.' },
 }

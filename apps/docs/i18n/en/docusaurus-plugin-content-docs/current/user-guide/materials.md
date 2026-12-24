@@ -80,6 +80,8 @@ Workbook format: it needs at least a material code column and a material name co
 
 Unlike the system library, **your own library keeps the material codes from the workbook; they are not converted into AB codes**. Updates go by material code: importing the same code again overwrites that material (its parameters and aliases are rebuilt from the new file), while materials that do not appear in the file are left untouched. Each account can create up to 20 libraries, and one account's libraries have distinct names.
 
+The trial account of the online demo comes preloaded with two demo private libraries (common passives, and devices and interfaces, a dozen or so sample materials each): the libraries page shows private libraries, revisions and your own material codes right away, and the upload form lets you pick a library to match against; `pnpm seed:demo` creates them.
+
 **One matching run searches exactly one material library.** With your own library selected, the candidates for that BOM come only from this library; materials in the system library do not take part. The [matching run](/user-guide/matching-runs) detail records which library in which revision was used, and later reruns keep the library recorded on the BOM by default. The revision increases by one after each successful import; it is only a counter: it does not keep the materials of each revision, and there is no way to roll back to one.
 
 A few limits, stated as they are:

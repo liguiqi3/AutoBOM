@@ -72,6 +72,9 @@ X-API-Key: abk_live_0123456789abcdef…
 | `boms:read` | BOM：查看 | 读 BOM 列表与详情、导出结果、查任务、查用量；`persist: false` 的同步转化；Odoo 的 ECO 差异；换版对比与对比记录的列表、详情 |
 | `boms:write` | BOM：上传转化 | 异步转化（JSON 与 Odoo 清单）、Excel 导入；`persist: true` 的同步转化 |
 | `materials:read` | 物料：查看 | 检索物料、批量匹配推荐 |
+| `libraries:read` | 物料：查看 | 列出与查看物料库（`GET /material-libraries`、`GET /material-libraries/{id}`）（v2.33.0 起） |
+| `libraries:write` | 物料库：自建维护 | 新建、改名与删除自己的物料库，往物料库导入物料表（v2.33.0 起） |
+| `customers:read` | 客户：查看 | 客户列表与客户详情（v2.33.0 起） |
 | `materials:write` | 物料：维护 | （保留）目前没有只凭它的接口 |
 | `deliveries:read` | BOM：查看 | 读交付台账 |
 | `deliveries:write` | BOM：导出 | 生成交付包；一切把 BOM 内容写出 AutoBOM 的调用：一键同步、Odoo 推送、`pushBack`、Jira 建单、Confluence 发布、重试自动联动 |
@@ -232,7 +235,15 @@ Excel 导入与两条异步转化接口都是「受理 → 后台跑 → 取结�
 | `GET /files/{id}` | `boms:read` | 200 | 401、403、404、429、500 | 一份文件的元数据 |
 | `GET /files/{id}/download` | `boms:read` | 200 | 401、403、404、429、500 | 下载原件 |
 | `DELETE /files/{id}` | `files:write` | 200 | 401、403、404、422、429、500 | 删除一条文件库记录（被引用的拒绝） |
-| `GET /materials` | `materials:read` | 200 | 401、403、429、500 | 检索物料 |
+| `GET /materials` | `materials:read` | 200 | 401、403、422、429、500 | 检索物料（可给 `libraryId` 只看一个库） |
+| `GET /material-libraries` | `libraries:read` | 200 | 401、403、429、500 | 可用的物料库（系统物料库与自己的私有库）；v2.33.0 起 |
+| `POST /material-libraries` | `libraries:write` | 201 | 401、403、422、429、500 | 新建自己的私有物料库 |
+| `GET /material-libraries/{id}` | `libraries:read` | 200 | 401、403、404、429、500 | 一个物料库 |
+| `PATCH /material-libraries/{id}` | `libraries:write` | 200 | 401、403、422、429、500 | 改名或改说明 |
+| `DELETE /material-libraries/{id}` | `libraries:write` | 200 | 401、403、422、429、500 | 删除自己的私有库（被引用的拒绝） |
+| `POST /material-libraries/{id}/import` | `libraries:write` | 202；重复 200 | 401、403、413、422、429、500 | 往物料库导入物料表（Excel 异步，经队列与 Worker） |
+| `GET /customers` | `customers:read` | 200 | 401、403、422、429、500 | 客户列表（按客户范围） |
+| `GET /customers/{id}` | `customers:read` | 200 | 401、403、404、429、500 | 一个客户 |
 | `POST /materials/match` | `materials:read` | 200 | 401、403、413、422、429、500 | 批量匹配推荐 |
 | `GET /materials/{id}/usage` | `materials:read` | 200 | 401、403、404、429、500 | 一只物料的使用记录（复用统计） |
 | `GET /deliveries` | `deliveries:read` | 200 | 401、403、429、500 | 交付台账 |
@@ -541,6 +552,8 @@ Excel 导入与两条异步转化接口都是「受理 → 后台跑 → 取结�
 
 查询参数：`q`（对物料编码、标准化名称、制造商料号、品牌做包含匹配）、`category`（精确）、`page`（默认 1）、`limit`（默认 20，最大 100），按物料编码排序。每项：`id`、`materialCode`、`normalizedName`、`category`、`manufacturer`、`manufacturerPN`、`defaultPackage`、`lifecycleStatus`、`isActive`。
 
+2026-12-24 起（v2.33.0）：查询参数另可给 `libraryId`（只列这个物料库里的物料；用不了 403、不存在 422），每项多一个 `libraryId`（物料所属的物料库）。
+
 这里的 `materialCode` 与[批量匹配推荐](#match-materials)候选里的 `materialCode` 都是物料库的 AB 编号（`AB` 加数字，2026-12-19 起）；换号之前的原编号是物料记录的内部字段（`legacyCode`），不出现在开放接口的返回里。
 
 ### `POST /materials/match`：批量匹配推荐 {#match-materials}
@@ -558,6 +571,54 @@ Excel 导入与两条异步转化接口都是「受理 → 后台跑 → 取结�
 复用统计的数据源：一行人工结论确认了一只料，「这份 BOM 用了这只料」。查询参数 `page`（默认 1）、`limit`（默认 20，最大 100），按发生时间倒序。
 
 响应 `data` 是使用汇总：`bomCount`（用过它的 BOM 份数，即复用次数）、`projectCount`（客户 + 项目名去重的项目数）、`firstUsedAt`、`lastUsedAt`；`items[]` 每一条是一次使用或撤销：`kind`（`add` 记一次使用、`remove` 行被重新打开或换了料）、`source`（`sync` 定时同步推导、`backfill` 首次全量回填、`mock` 演示数据）、`projectName`、`customerName`、`bomFileId`、`bomLabel`、`quantity`、`refdesCount`、`occurredAt`（结论写出或撤销的时刻）。物料不存在回 404。
+
+## 物料库与客户 {#libraries-endpoints}
+
+物料库的界面、概念与权限见[物料与物料治理接口](/api/materials#libraries)。这里的五个接口让外部系统维护自己的物料库，两个接口读客户列表；都要先有对应的作用域（见[作用域](#scopes)），密钥绑定账号也要有对应的权限点，再按库与客户范围的归属核对。每个私有库属于建它的账号：别人读不到、改不了，读不到时 `GET` 回 404、`PATCH` / `DELETE` 回 422 或 403。物料库的读接口（列表与详情）用 `libraries:read` 作用域（对应「物料：查看」），要维护自己的库用 `libraries:write`（对应「物料库：自建维护」）。
+
+### `GET /material-libraries`：可用的物料库 {#list-material-libraries}
+
+返回系统物料库加上自己的私有库（数据范围是「全部」的账号是所有库），系统库在前、私有库按最近改动在前。`data` 每项：
+
+```json
+{ "id": "…", "name": "系统物料库", "description": "", "kind": "system", "revision": 1, "materialCount": 837, "updatedAt": "2026-12-24T03:00:00.000Z" }
+```
+
+`kind` 是 `system` 或 `private`；`revision` 每成功导入一次加一；`materialCount` 是库里的物料数。
+
+### `POST /material-libraries`：新建自己的私有物料库 {#create-material-library}
+
+请求体：`name`（必填，1–60 个字符，同一个账号下不能同名）与 `description`（可选，不超过 500 个字符）。回 201 与建好的库（`revision` 为 1、`materialCount` 为 0）。每个账号最多 20 个库，超出回 422。
+
+### `GET /material-libraries/{id}`：一个物料库 {#get-material-library}
+
+回一个库的当前信息；不存在或不在可读范围内的库回 404（不说明它在不在）。
+
+### `PATCH /material-libraries/{id}`：改名或改说明 {#update-material-library}
+
+请求体可给 `name`、`description`（没带的字段不动）。物料库不存在按 422 回，无权改是 403，同名或名称过长是 422；系统物料库只有数据范围是「全部」且有「物料：维护」的账号改得动。
+
+### `DELETE /material-libraries/{id}`：删除自己的私有库 {#delete-material-library}
+
+连同库里的物料、参数与别名一起删，回 `{ id, name, materials }`（删掉的物料数）。系统物料库不能删（422）；库里的物料仍被匹配候选、复核结论、物料使用、价格、报价、真值记录或变更申请引用时不能删（422）——这时只能改名，或另建一个库导入。
+
+### `POST /material-libraries/{id}/import`：往物料库导入物料表 {#import-material-library}
+
+`multipart/form-data`，字段 `file`（`.xlsx` / `.xlsm`，至少要有物料编码与物料名称两列）。走与应用里同一套导入任务（队列与 Worker）：同一个库按物料编码更新、修订号加一；私有库保留工作簿自己的物料编码，系统物料库换成 AB 编号。回 202 与 `{ jobId, storedFileId, status, duplicate }`，用 `GET /jobs/{jobId}` 轮询进度与结果；同一个文件在队列保留期内重复提交回 200（`duplicate: true`）与上一次的任务。只有「物料库：自建维护」的账号只能导自己的私有库；有「数据导入」权限的账号（管理员、物料工程师）可以导任意库。文件超过上限回 413。
+
+### `GET /customers`：客户列表 {#list-customers}
+
+按这把密钥（账号）的客户范围列出客户，按名称排序。查询参数 `q`（按名称、编码或别名包含匹配）、`page`、`limit`。`data` 每项：
+
+```json
+{ "id": "…", "name": "ExampleWorks", "code": "DEMO-EXAMPLEWORKS", "status": "active", "aliases": [], "updatedAt": "2026-12-24T03:00:00.000Z" }
+```
+
+客户的新建与修改仍在后台或应用里按「客户：维护」权限点做；开放接口这里只读。
+
+### `GET /customers/{id}`：一个客户 {#get-customer}
+
+回一个客户（`id`、名称、编码、状态、别名、更新时间）；不在客户范围内的与不存在的都回 404。
 
 ## 交付与报表 {#deliveries}
 

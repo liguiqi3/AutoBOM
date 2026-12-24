@@ -2227,6 +2227,9 @@ export interface ApiKey {
     | 'files:write'
     | 'solder:read'
     | 'solder:write'
+    | 'libraries:read'
+    | 'libraries:write'
+    | 'customers:read'
   )[];
   /**
    * Inherits this user role permissions and customer scope

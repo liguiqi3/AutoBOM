@@ -19,7 +19,7 @@ Companies in hardware development and electronics manufacturing receive BOM spre
 
 It is a **self-hosted web application**: the data lives in your own PostgreSQL and object storage; the interface, the admin panel, exported files and API errors come in six languages; external programs get an open API with keys, rate limiting and usage accounting; the rule library in the repository can be used as is, while the material library, truth table and sample BOMs are the deployer's own data.
 
-Scale (2026-12-23 per repository count): 14 business modules, 70 business collections, 193 route handler files, 55 pages, 6 queues, 44 permission points, 73 migrations; on the test side 210 unit and regression spec files, 96 integration spec files and 68 end-to-end spec files.
+Scale (2026-12-24 per repository count): 14 business modules, 70 business collections, 198 route handler files, 55 pages, 6 queues, 44 permission points, 74 migrations; on the test side 211 unit and regression spec files, 96 integration spec files and 68 end-to-end spec files.
 
 ## One diagram {#at-a-glance}
 

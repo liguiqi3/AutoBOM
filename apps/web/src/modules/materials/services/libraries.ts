@@ -366,3 +366,14 @@ export const listLibraryViews = async (payload: Payload, user: Actor): Promise<M
 
 // 匹配用的查询范围：只在这一个库里找
 export const catalogOfLibrary = (payload: Payload, libraryId: string) => scopedToLibraries(payload, [libraryId])
+
+// 开放接口里的物料库形状（清单第 206 节）：对外字段固定这几项，不带建立人的账号与内部任务关联
+export const libraryApiView = (library: MaterialLibrary) => ({
+  id: String(library.id),
+  name: library.name || '',
+  description: library.description || '',
+  kind: library.kind === 'system' ? 'system' : 'private',
+  revision: typeof library.revision === 'number' ? library.revision : 1,
+  materialCount: typeof library.materialCount === 'number' ? library.materialCount : 0,
+  updatedAt: String(library.updatedAt || library.createdAt || ''),
+})

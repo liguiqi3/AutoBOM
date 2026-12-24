@@ -455,6 +455,9 @@ const exact: Record<string, string> = {
   '任务不存在或无权查看。': 'The job does not exist or cannot be viewed.',
   // 开放接口的大文件导入与请求体（POST /api/v1/boms/import、两个异步入口）：此前是自己拼的响应，没有按语言取词
   '缺少 file 字段（请使用 multipart/form-data 上传 Excel BOM）。': 'The file field is missing (upload the Excel BOM as multipart/form-data).',
+  '缺少 file 字段（请使用 multipart/form-data 上传 Excel 物料表）。': 'The file field is missing (upload the Excel material sheet as multipart/form-data).',
+  '请使用 multipart/form-data 上传物料表（字段 file）。': 'Upload the material sheet as multipart/form-data (field file).',
+  '物料库不存在。': 'Material library not found.',
   // 两个文件的直接对比经开放接口（POST /api/v1/boms/compare/files）：字段是 left 与 right，不用导入路由那句旧的
   '缺少 left / right 字段（请使用 multipart/form-data 上传两个 Excel BOM）。':
     'The left / right fields are missing (upload the two Excel BOMs as multipart/form-data).',

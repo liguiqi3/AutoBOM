@@ -91,6 +91,19 @@ describe('OpenAPI 规范与 /api/v1 路由一致', () => {
 const ENDPOINT_SPECIFIC: Record<string, Array<[code: string, where: string]>> = {
   'get /health': [['503', '数据库、Redis 或对象存储有一项不通']],
   'get /boms': [['422', 'status 不是 BOM 的解析状态（路由里自己回的，不经参数校验）']],
+  // 物料库与客户列表（清单第 206 节）
+  'get /materials': [['422', 'libraryId 指定的物料库不存在（用不了是 403，已按作用域记上）']],
+  'get /material-libraries': [],
+  'post /material-libraries': [],
+  'get /material-libraries/{id}': [['404', '物料库不存在或无权访问（集合读访问按库收窄，读不到按 404 回）']],
+  'patch /material-libraries/{id}': [],
+  'delete /material-libraries/{id}': [['422', '物料库不存在、系统物料库不能删、库里的物料仍被引用不能删（deleteLibrary）']],
+  'post /material-libraries/{id}/import': [
+    ['413', '文件超过大小上限（BOM_UPLOAD_MAX_BYTES，默认 200 MB）'],
+    ['422', '请求体不是 multipart/form-data、缺少 file；扩展名不对、文件为空；物料库不存在或无权使用（jsonError 与 requestDataImport）'],
+  ],
+  'get /customers': [],
+  'get /customers/{id}': [['404', '客户不存在或不在密钥（账号）的客户范围内']],
   'post /boms/import': [
     ['404', '按 customerCode 找不到客户'],
     ['413', '文件超过大小上限'],

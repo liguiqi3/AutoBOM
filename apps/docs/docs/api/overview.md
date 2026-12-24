@@ -12,7 +12,7 @@ AutoBOM 对外的 HTTP 接口由四部分组成：
 
 | 来源 | 路径 | 由谁提供 | 用在哪 |
 | --- | --- | --- | --- |
-| **业务接口** | `/api/auth/*`、`/api/bom/*`、`/api/bom-rows/*`、`/api/matching-runs/*`、`/api/rule-versions/*`、`/api/materials/*`、`/api/deliveries`、`/api/reports/*`、`/api/quotations/*` 等 | 我们自己写的 Next.js 路由处理函数（`apps/web/src/app/api`） | 有业务流程的操作：登录、上传、确认、重跑、审批、交付 |
+| **业务接口** | `/api/auth/*`、`/api/bom/*`、`/api/bom-rows/*`、`/api/matching-runs/*`、`/api/rule-versions/*`、`/api/materials/*`、`/api/material-libraries/*`、`/api/deliveries`、`/api/reports/*`、`/api/quotations/*` 等 | 我们自己写的 Next.js 路由处理函数（`apps/web/src/app/api`） | 有业务流程的操作：登录、上传、确认、重跑、审批、交付 |
 | **Payload REST** | `/api/<集合名>`，如 `/api/materials`、`/api/customers`、`/api/regex-patterns`、`/api/truth-records` | Payload CMS 自动生成；业务规则写在各集合的钩子里，后台表单与接口共用 | 数据的增删改查、分页查询，以及 `/api/users/me`、`/api/users/logout` 等认证端点（登录只走应用自己的 `/api/auth/login`） |
 | **被接管的同路径** | `/api/rule-versions`、`/api/user-regex-rules` | 我们的写方法 + Payload 的读方法 | 复制 / 合并出新草稿、个人规则这类需要专门流程的写入 |
 | **开放 API** | `/api/v1/*` | 我们自己写的路由，前面有 API Key 网关（鉴权、作用域、限流、额度、用量） | 外部系统与服务端之间的调用：转化、导入、取结果、联动 Odoo / Jira / Confluence、入站 Webhook |
@@ -362,8 +362,12 @@ curl -s -H "X-API-Key: $AUTOBOM_API_KEY" "$BASE/api/v1/boms?limit=5"
 | `GET` / `POST` | `/api/v1/boms/compare/sessions` | 对比记录的列表 / 建记录 | `boms:read` / `reviews:write` |
 | `GET` | `/api/v1/boms/compare/sessions/{id}` | 一份对比记录 | `boms:read` |
 | `POST` / `DELETE` | `/api/v1/boms/compare/sessions/{id}/decisions`、`…/decisions/{decisionId}`、`…/finalize` | 逐行取舍、撤销、定稿 | `reviews:write` |
-| `GET` | `/api/v1/materials` | 分页查物料 | `materials:read` |
+| `GET` | `/api/v1/materials` | 分页查物料（可选 `libraryId` 只看一个库）；每项带 `libraryId` | `materials:read` |
 | `POST` | `/api/v1/materials/match` | 批量物料匹配建议（可选 `materialLibraryId` 在指定库里找物料） | `materials:read` |
+| `GET` / `POST` | `/api/v1/material-libraries` | 可用的物料库 / 新建自己的私有物料库 | `libraries:read` / `libraries:write` |
+| `GET` / `PATCH` / `DELETE` | `/api/v1/material-libraries/{id}` | 一个物料库 / 改名或改说明 / 删除私有库 | `libraries:read` / `libraries:write` |
+| `POST` | `/api/v1/material-libraries/{id}/import` | 往物料库导入物料表（Excel 异步，经队列与 Worker） | `libraries:write` |
+| `GET` | `/api/v1/customers`、`/api/v1/customers/{id}` | 客户列表与客户详情（按客户范围） | `customers:read` |
 | `GET` / `POST` | `/api/v1/deliveries` | 交付台账 / 生成交付包 | `deliveries:read` / `deliveries:write` |
 | `GET` | `/api/v1/reports/analytics` | 运营统计报表 | `reports:read` |
 | `GET` | `/api/v1/usage`、`/api/v1/usage/export` | 这把密钥的用量（JSON / CSV） | 任意作用域 |

@@ -1,5 +1,7 @@
 // @vitest-environment node
 import { randomBytes } from 'node:crypto'
+
+import ExcelJS from 'exceljs'
 import { getPayload, type Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
@@ -33,6 +35,9 @@ describe('演示数据（seed:demo）', () => {
   // 只建客户、不预置 BOM 的那位演示客户
   const extraCustomerCode = `DEMO-NT-${marker}`
   const projectCode = `DEMO-TP-${marker}`
+  // 试用账号自己的物料库（清单第 206 节）：测试传一份运行时生成的小工作簿
+  const libraryName = `演示自建库 ${marker}`
+  let libraryId = ''
   let payload: Payload
   let bom: DemoBom
   let customerId = ''
@@ -75,6 +80,7 @@ describe('演示数据（seed:demo）', () => {
       await client.query('DELETE FROM bom_rows WHERE bom_file_id = ANY($1::uuid[])', [bomIdList])
       await client.query('DELETE FROM bom_files_rels WHERE parent_id = ANY($1::uuid[]) OR bom_files_id = ANY($1::uuid[])', [bomIdList])
       await client.query('DELETE FROM staging_bom_rows WHERE import_job_id = ANY($1::uuid[])', [jobIdList])
+      await client.query('DELETE FROM staging_material_records WHERE import_job_id = ANY($1::uuid[])', [jobIdList])
       await client.query('DELETE FROM import_jobs WHERE id = ANY($1::uuid[])', [jobIdList])
       await client.query('DELETE FROM bom_files WHERE id = ANY($1::uuid[])', [bomIdList])
       await client.query('DELETE FROM projects WHERE code = $1', [projectCode])
@@ -84,6 +90,11 @@ describe('演示数据（seed:demo）', () => {
       await client.query('DELETE FROM solder_progress WHERE board_id = ANY($1::uuid[]) OR user_id = ANY($2::uuid[])', [boardIdList, userIdList])
       await client.query('DELETE FROM solder_boards_rels WHERE parent_id = ANY($1::uuid[])', [boardIdList])
       await client.query('DELETE FROM solder_boards WHERE id = ANY($1::uuid[])', [boardIdList])
+      await client.query('DELETE FROM material_favorites WHERE user_id = ANY($1::uuid[])', [userIdList])
+      await client.query('DELETE FROM material_parameters WHERE material_id IN (SELECT id FROM materials WHERE material_code LIKE $1)', [`${marker}-L%`])
+      await client.query('DELETE FROM material_aliases WHERE material_id IN (SELECT id FROM materials WHERE material_code LIKE $1)', [`${marker}-L%`])
+      await client.query('DELETE FROM materials WHERE material_code LIKE $1', [`${marker}-L%`])
+      await client.query('DELETE FROM material_libraries WHERE owner_id = ANY($1::uuid[]) OR name = $2', [userIdList, libraryName])
       await client.query('DELETE FROM stored_files WHERE uploaded_by_id = ANY($1::uuid[])', [userIdList])
       await client.query('DELETE FROM users WHERE id = ANY($1::uuid[])', [userIdList])
       await client.query('DELETE FROM customers WHERE code = $1 OR code = $2', [customerCode, extraCustomerCode])
@@ -178,6 +189,31 @@ describe('演示数据（seed:demo）', () => {
     await expect(appLogin(payload, { email, password: `${password}x` })).resolves.toMatchObject({ token: expect.any(String) })
     // 改回去，后面的用例与收尾不受影响
     await seedDemo({ payload, email, password, boms: [bom], ruleFiles: [], log: () => undefined })
+  })
+
+  it('试用账号自己的物料库：建私有库、导入保留自己的编码，重复执行不重导', async () => {
+    const book = new ExcelJS.Workbook()
+    const sheet = book.addWorksheet('Materials')
+    sheet.addRow(['MaterialCode', 'Name', 'ManufacturerPN', 'Package'])
+    sheet.addRow([`${marker}-L1`, 'Resistor 10kΩ 1%', `NVR-0603-1002F`, '0603'])
+    sheet.addRow([`${marker}-L2`, 'Capacitor 100nF 50V', `KPC-0603-104-X7R-50-K`, '0603'])
+    const bytes = Buffer.from(await book.xlsx.writeBuffer())
+    const libraries = [{ name: libraryName, description: 'int 用例', filename: `demo-library-${marker}.xlsx`, bytes }]
+
+    const first = await seedDemo({ payload, email, password, boms: [], ruleFiles: [], libraries, log: () => undefined })
+    expect(first.libraries).toHaveLength(1)
+    expect(first.libraries[0]).toMatchObject({ name: libraryName, revision: 2, materials: 2, created: true, imported: true })
+    libraryId = String(first.libraries[0]?.id)
+    // 私有库属于试用账号：库里是工作簿原来的编码（不换成 AB 编号）
+    const codes = await getDbPool().query<{ material_code: string }>('SELECT material_code FROM materials WHERE library_id = $1::uuid ORDER BY material_code', [libraryId])
+    expect(codes.rows.map((row) => row.material_code)).toEqual([`${marker}-L1`, `${marker}-L2`])
+    const library = await payload.findByID({ collection: 'material-libraries', id: libraryId, depth: 0, overrideAccess: true })
+    expect(relationId(library.owner)).toBe(demoUserId)
+    expect(library).toMatchObject({ kind: 'private', revision: 2, materialCount: 2 })
+
+    // 再跑一次：同名库、同一份文件（哈希相同）不再导，修订号还是 2
+    const again = await seedDemo({ payload, email, password, boms: [], ruleFiles: [], libraries, log: () => undefined })
+    expect(again.libraries[0]).toMatchObject({ id: libraryId, revision: 2, materials: 2, created: false, imported: false })
   })
 
   it('reviewed：匹配上的行替用户确认掉，确认之后没有行还停在「已匹配」', async () => {

@@ -73,6 +73,6 @@ export const roadmap: ReadonlyArray<{ id: string; status: RoadmapStatus }> = [
   { id: 'open', status: 'done' },
 ]
 
-export const faq: readonly string[] = ['license', 'data', 'formats', 'languages', 'upgrade']
+export const faq: readonly string[] = ['license', 'data', 'formats', 'languages', 'upgrade', 'own-data']
 
 export const roadmapOf = (status: RoadmapStatus) => roadmap.filter((item) => item.status === status)

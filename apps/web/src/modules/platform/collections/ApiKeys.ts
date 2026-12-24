@@ -24,6 +24,11 @@ export const API_KEY_SCOPE_OPTIONS = [
   // 进度的读与写、取嵌入令牌都算读（进度本来就是「查看」权限点里的工作记录）
   { label: L('焊接：读取', 'Soldering: read'), value: 'solder:read' },
   { label: L('焊接：写入', 'Soldering: write'), value: 'solder:write' },
+  // 物料库与客户列表经开放接口开放（清单第 206 节）：读物料库对应「物料：查看」，维护自己的物料库对应「物料库：自建维护」，
+  // 看客户列表对应「客户：查看」
+  { label: L('物料库：读取', 'Libraries: read'), value: 'libraries:read' },
+  { label: L('物料库：维护', 'Libraries: write'), value: 'libraries:write' },
+  { label: L('客户：读取', 'Customers: read'), value: 'customers:read' },
 ] as const
 
 export type ApiKeyScope = (typeof API_KEY_SCOPE_OPTIONS)[number]['value']

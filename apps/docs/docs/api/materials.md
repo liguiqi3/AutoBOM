@@ -38,6 +38,8 @@ sidebar_position: 5.5
 
 `GET /api/material-libraries/template`，要「物料库：自建维护」或「数据导入」。返回一个 `.xlsx` 附件：仓库里公开的虚构示例数据 `samples/materials.xlsx`，给账号照着填自己的物料表再导入。部署里没有带示例数据包时 `404`。
 
+以上是工作台用的接口（登录会话）。要让外部系统用 API Key 维护物料库、往库里导入物料表或读客户列表，用[开放 API](/api/open-api#libraries-endpoints)的 `/api/v1/material-libraries` 与 `/api/v1/customers`（带 `libraries:read`、`libraries:write`、`customers:read` 作用域）；上传 BOM 时也可以带 `materialLibraryId` 指定对着哪个库匹配。
+
 ## 检索建议 {#search}
 
 `GET /api/materials/search?q=GRM188`

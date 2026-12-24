@@ -78,7 +78,7 @@ export const ForgotPasswordForm = () => {
 
   if (stage === 'sms-reset') {
     return (
-      <form className="form-grid" onSubmit={resetWithSms}>
+      <form className="form-grid" method="post" onSubmit={resetWithSms}>
         <h2>{t('forgot.resetTitle')}</h2>
         <p className="muted">{t('forgot.resetDesc').replace('{phone}', phone)}</p>
         {devCode && (
@@ -104,7 +104,7 @@ export const ForgotPasswordForm = () => {
   }
 
   return (
-    <form className="form-grid" onSubmit={submitIdentifier}>
+    <form className="form-grid" method="post" onSubmit={submitIdentifier}>
       <div className="field">
         <label htmlFor="identifier">{t('login.identifier')}</label>
         <input id="identifier" name="identifier" required />

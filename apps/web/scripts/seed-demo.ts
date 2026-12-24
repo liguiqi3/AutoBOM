@@ -5,6 +5,7 @@ import path from 'node:path'
 import { demoCredentials } from '../src/lib/demo/account'
 import { getPayloadClient } from '../src/lib/payload'
 import { readBomSampleManifest } from '../src/lib/samples/bomSamples'
+import { buildDemoLibraries } from '../src/lib/samples/samplePack/demoLibraries'
 import { applyUsageMock, syncMaterialUsages } from '../src/modules/materials'
 import { type DemoBom, seedDemo } from './lib/demoSeed'
 
@@ -63,6 +64,8 @@ const main = async () => {
     ),
     materialsFile: process.env.AUTOBOM_MATERIALS_FILE || path.join(root, 'samples', 'materials.xlsx'),
     truthFile: process.env.AUTOBOM_TRUTH_FILE || path.join(root, 'samples', 'truth-table.xlsx'),
+    // 试用账号自己的两个物料库（清单第 206 节）：演示「我的物料库」、上传页选库与自建库匹配（工作簿现场生成）
+    libraries: await buildDemoLibraries(),
   })
   console.log(
     JSON.stringify(
@@ -72,6 +75,7 @@ const main = async () => {
         account: result.account,
         ruleVersion: result.ruleVersion,
         boms: result.boms,
+        libraries: result.libraries,
         durationsMs: result.durationsMs,
       },
       null,

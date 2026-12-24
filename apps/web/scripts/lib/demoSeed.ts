@@ -12,6 +12,8 @@ import { seedGeneratedLibrary } from '../../src/modules/processingFee'
 import { createDemoBoard } from '../../src/modules/solder'
 import { putObject } from '../../src/lib/storage/objectStorage'
 import { ensureStoredFileRecord } from '../../src/lib/storage/storedFiles'
+import { type AdminImportJobData, processMaterialImport } from '../../src/modules/conversion'
+import { createLibrary } from '../../src/modules/materials'
 import { type BomImportJobData, processBomImport } from '../../src/worker/importWorker'
 import { importMaterialsFromCli } from './materialsImport'
 import { importRulesFromCli } from './rulesImport'
@@ -28,6 +30,8 @@ import { importTruthFromCli } from './truthImport'
 // 示例包的物料编号换过一次（清单第 194 节）：物料库导入之前先给库里已经载入的示例物料换号（按制造商料号对上，
 // 换成示例包现在的编号），已经载入旧示例包的库重跑 seed:demo 不会把同一只料再建一遍。
 // 做的每个改动都记在试用账号名下，演示环境里「我触发的任务」看起来就是这个人做的。
+// 物料库一步（libraries，清单第 206 节）：给试用账号建自己的私有物料库并导入物料表（演示「我的物料库」与上传页选库）；
+// 按名称与文件哈希认出来，重复执行不重导、不多建。
 // 这里会把合并后的规则版本发布出去：在已有自己的规则版本的库上执行，它会成为「已发布版本里最新的一个」，匹配随之改用它。
 // 所以演示数据只该在专门做演示的库里跑（见文档「部署与运维 → 在线演示」）
 
@@ -57,9 +61,11 @@ export type DemoSeedOptions = {
   customers?: Array<{ name: string; code: string }>
   // 三个旧规则 JSON（分类、封装、算子）；给了就各导入成一个草稿版本，再合并成一个已发布的版本
   ruleFiles?: string[]
-  // 物料库与真值表（xlsx）。给了才导入，导入是幂等的
+  // 系统物料库与真值表（xlsx）。给了才导入，导入是幂等的
   materialsFile?: string
   truthFile?: string
+  // 给试用账号建的自建物料库（名称、说明、工作簿内容）：给了才建；已有同名的库且内容哈希相同就跳过
+  libraries?: DemoLibraryFile[]
   // 只建账号、客户与项目（用例用）：不导入规则、物料、真值与 BOM
   accountsOnly?: boolean
   log?: (line: string) => void
@@ -67,12 +73,25 @@ export type DemoSeedOptions = {
 
 export type DemoSeedBomResult = { label: string; bomFileId: string; created: boolean; rows: number; matched: number; needsReview: number; confirmed: number }
 
+export type DemoSeedLibraryResult = {
+  id: string
+  name: string
+  revision: number
+  materials: number
+  created: boolean
+  imported: boolean
+}
+
 export type DemoSeedResult = {
   account: { id: string; email: string; username: string | null; roleCode: string; customerIds: string[] }
   ruleVersion: { id: string; versionCode: string } | null
   boms: DemoSeedBomResult[]
+  libraries: DemoSeedLibraryResult[]
   durationsMs: Record<string, number>
 }
+
+// 演示库的工作簿（来自 lib/samples/samplePack/demoLibraries；脚本里运行时生成）
+export type DemoLibraryFile = { name: string; description: string; filename: string; bytes: Buffer }
 
 const relationId = (value: unknown) => {
   if (!value) return ''
@@ -154,7 +173,7 @@ export const seedDemo = async (options: DemoSeedOptions): Promise<DemoSeedResult
 
   // 之后的步骤都以试用账号的身份做：导入任务、BOM 与复核结论都记在它名下
   const actor = await payload.findByID({ collection: 'users', id: account.id, depth: 0, overrideAccess: true })
-  if (options.accountsOnly) return { account, ruleVersion: null, boms: [], durationsMs: state.durations }
+  if (options.accountsOnly) return { account, ruleVersion: null, boms: [], libraries: [], durationsMs: state.durations }
 
   // 2. 规则：三个旧规则库各导入成一个草稿版本，再合并成一个版本发布（三类规则齐全，发布后成为匹配采用的版本）
   const ruleVersion = await step(state, 'rules', async () => {
@@ -217,6 +236,64 @@ export const seedDemo = async (options: DemoSeedOptions): Promise<DemoSeedResult
       )
       if (linked > 0) log(`[seed:demo] 真值记录关联到演示客户 ${linked} 条`)
     })
+  }
+
+  // 4b. 试用账号自己的物料库（清单第 206 节）：建库并把物料表经 Worker 的入口导入（保留库自己的编码、修订号加一）。
+  //     同名库已有一样的内容哈希时跳过，重复执行不重导；内容变了（新版本改了演示物料表）才按新文件再导一次
+  const libraries: DemoSeedLibraryResult[] = []
+  for (const spec of options.libraries ?? []) {
+    libraries.push(
+      await step(state, `library:${spec.name}`, async () => {
+        const sha256 = createHash('sha256').update(spec.bytes).digest('hex')
+        const existing = (
+          await payload.find({
+            collection: 'material-libraries',
+            where: { and: [{ owner: { equals: account.id } }, { name: { equals: spec.name } }] },
+            limit: 1,
+            depth: 0,
+            overrideAccess: true,
+          })
+        ).docs[0]
+        const library = existing ?? (await createLibrary(payload, { user: actor, name: spec.name, description: spec.description }))
+        const created = !existing
+        const current = await payload.findByID({ collection: 'material-libraries', id: library.id, depth: 0, overrideAccess: true })
+        if (String(current.contentHash ?? '') === sha256 && Number(current.materialCount ?? 0) > 0) {
+          return { id: String(current.id), name: String(current.name), revision: Number(current.revision ?? 1), materials: Number(current.materialCount ?? 0), created, imported: false }
+        }
+        const stored = await putObject({ type: 'materials', originalFilename: spec.filename, buffer: spec.bytes, contentType: XLSX_TYPE })
+        const storedFile = await ensureStoredFileRecord(payload, {
+          storageKey: stored.storageKey,
+          filename: stored.filename,
+          originalFilename: spec.filename,
+          mimeType: XLSX_TYPE,
+          size: stored.size,
+          sha256: stored.sha256,
+          bucket: stored.bucket,
+          uploadedBy: account.id,
+          sourceType: 'materials',
+        })
+        const importJob = await payload.create({
+          collection: 'import-jobs',
+          data: {
+            jobType: 'material_import',
+            sourceFile: storedFile.id,
+            sourceHash: stored.sha256,
+            status: 'queued',
+            retryCount: 0,
+            triggeredBy: account.id,
+            library: String(current.id),
+          },
+          overrideAccess: true,
+        })
+        const stats = await processMaterialImport({
+          data: { importJobId: String(importJob.id), storedFileId: String(storedFile.id), triggeredBy: account.id, libraryId: String(current.id) },
+          attemptsMade: 0,
+        } as unknown as Job<AdminImportJobData>)
+        const fresh = await payload.findByID({ collection: 'material-libraries', id: current.id, depth: 0, overrideAccess: true })
+        log(`[seed:demo] 自建物料库「${spec.name}」：导入 ${stats.committed} 只物料，修订号 ${fresh.revision ?? 1}`)
+        return { id: String(fresh.id), name: String(fresh.name), revision: Number(fresh.revision ?? 1), materials: Number(fresh.materialCount ?? 0), created, imported: true }
+      }),
+    )
   }
 
   // 5. 项目：一份 BOM 一个演示项目，按（客户，编码）查到了就复用
@@ -317,7 +394,7 @@ export const seedDemo = async (options: DemoSeedOptions): Promise<DemoSeedResult
   })
 
   state.durations.total = Date.now() - state.startedAt
-  return { account, ruleVersion, boms: results, durationsMs: state.durations }
+  return { account, ruleVersion, boms: results, libraries, durationsMs: state.durations }
 }
 
 // 把真值记录关联到演示客户：真值表的导入只写签名（客户名|位号|类别|封装），不带客户关联，按客户筛真值记录时就筛不出来。

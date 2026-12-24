@@ -4,6 +4,7 @@ import type { Where } from 'payload'
 import { getPayloadClient } from '@/lib/payload'
 import { rateLimitHeaders } from '@/lib/security/rateLimit'
 import { handleRouteError } from '@/lib/utils/http'
+import { resolveMaterialLibrary } from '@/modules/materials'
 import { authenticateV1Request } from '@/modules/platform'
 
 export const dynamic = 'force-dynamic'
@@ -15,10 +16,16 @@ export async function GET(request: Request) {
     const url = new URL(request.url)
     const q = url.searchParams.get('q')?.trim() || ''
     const category = url.searchParams.get('category')?.trim() || ''
+    // 物料库（清单第 206 节）：只列这个库里的物料；用不了 403、不存在 422（不给时按账号的读权限范围列）
+    const libraryId = url.searchParams.get('libraryId')?.trim() || ''
     const page = Math.max(1, Number(url.searchParams.get('page') || 1))
     const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit') || 20)))
 
     const clauses: Where[] = []
+    if (libraryId) {
+      const library = await resolveMaterialLibrary(payload, { user: auth.actor, libraryId })
+      clauses.push({ library: { equals: String(library.id) } })
+    }
     if (category) clauses.push({ category: { equals: category } })
     if (q) {
       clauses.push({
@@ -48,6 +55,7 @@ export async function GET(request: Request) {
         defaultPackage: true,
         lifecycleStatus: true,
         isActive: true,
+        library: true,
       },
       user: auth.actor,
       overrideAccess: false,
@@ -66,6 +74,7 @@ export async function GET(request: Request) {
           defaultPackage: m.defaultPackage || '',
           lifecycleStatus: m.lifecycleStatus || 'unknown',
           isActive: Boolean(m.isActive),
+          libraryId: m.library ? String(m.library) : '',
         })),
         pagination: {
           page: result.page,

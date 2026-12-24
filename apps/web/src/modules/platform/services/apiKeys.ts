@@ -37,6 +37,11 @@ export const SCOPE_TO_PERMISSION: Record<ApiKeyScope, Permission> = {
   // 写对应「BOM焊接：上传与删除」（建板、删板）
   'solder:read': 'solder.read',
   'solder:write': 'solder.upload',
+  // 物料库与客户列表（清单第 206 节）：读物料库对应「物料：查看」，维护自己的物料库对应「物料库：自建维护」，
+  // 看客户列表对应「客户：查看」
+  'libraries:read': 'materials.read',
+  'libraries:write': 'libraries.own',
+  'customers:read': 'customers.read',
 }
 
 export const hashApiKey = (rawKey: string): string => createHash('sha256').update(rawKey, 'utf8').digest('hex')

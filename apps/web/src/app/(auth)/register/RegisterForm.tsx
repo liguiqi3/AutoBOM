@@ -147,7 +147,7 @@ export const RegisterForm = ({
 
   if (path === 'email' && stage === 'verify') {
     return (
-      <form className="form-grid" onSubmit={verify}>
+      <form className="form-grid" method="post" onSubmit={verify}>
         <h2>{t('register.verifyTitle')}</h2>
         <p className="muted">{t('register.verifyDesc').replace('{email}', registeredEmail)}</p>
         {devCode && (
@@ -175,7 +175,7 @@ export const RegisterForm = ({
   }
 
   return (
-    <form className="form-grid" onSubmit={register}>
+    <form className="form-grid" method="post" onSubmit={register}>
       {/* 邮箱 / 手机号两条路都通着时才显示切换；只有一条路时页签收起、表单直接就是那条路的字段 */}
       {emailOpen && smsOpen && (
         <div className="tabs" role="tablist" style={{ marginBottom: 4 }}>

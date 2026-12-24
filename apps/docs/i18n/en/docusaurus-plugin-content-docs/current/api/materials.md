@@ -38,6 +38,8 @@ Each row carries `id`, `name`, `kind` (`system` / `private`), `description`, `re
 
 `GET /api/material-libraries/template`, needs "Material libraries: manage own" or "Data import". Returns a `.xlsx` attachment: the fictional sample data `samples/materials.xlsx` that ships with the repository, for an account to fill in its own material table and import it. `404` when the deployment does not carry the sample data pack.
 
+The endpoints above are for the workbench (signed-in session). To let external systems maintain material libraries with an API key, import a material sheet into a library or read the customer list, use `/api/v1/material-libraries` and `/api/v1/customers` of the [open API](/api/open-api#libraries-endpoints) (with the `libraries:read`, `libraries:write` and `customers:read` scopes); uploading a BOM can also pass `materialLibraryId` to choose the library to match against.
+
 ## Search suggestions {#search}
 
 `GET /api/materials/search?q=GRM188`

@@ -72,6 +72,9 @@ Pick at least one scope when issuing a key. A scope corresponds to a permission 
 | `boms:read` | BOM: view | Read the BOM list and details, export results, read jobs and usage; synchronous conversion with `persist: false`; the Odoo ECO diff; the version compare and the list and details of compare records |
 | `boms:write` | BOM: upload and convert | Asynchronous conversion (JSON and Odoo), Excel import; synchronous conversion with `persist: true` |
 | `materials:read` | Materials: view | Search materials, batch matching |
+| `libraries:read` | Materials: view | List and view material libraries (`GET /material-libraries`, `GET /material-libraries/{id}`) (since v2.33.0) |
+| `libraries:write` | Material libraries: manage own | Create, rename and delete your own material libraries, import material sheets into a library (since v2.33.0) |
+| `customers:read` | Customers: view | Customer list and customer details (since v2.33.0) |
 | `materials:write` | Materials: edit | (Reserved) no endpoint requires only this today |
 | `deliveries:read` | BOM: view | Read the delivery ledger |
 | `deliveries:write` | BOM: export | Create delivery packages; every call that writes BOM content out of AutoBOM: sync-all, Odoo push, `pushBack`, Jira issues, Confluence pages, retry of the automatic sync |
@@ -232,7 +235,15 @@ The `502` and `500` bodies also carry a `code` (`upstream_error`, `internal_erro
 | `GET /files/{id}` | `boms:read` | 200 | 401, 403, 404, 429, 500 | Metadata of one file |
 | `GET /files/{id}/download` | `boms:read` | 200 | 401, 403, 404, 429, 500 | Download the original file |
 | `DELETE /files/{id}` | `files:write` | 200 | 401, 403, 404, 422, 429, 500 | Delete a file-library record (refused while referenced) |
-| `GET /materials` | `materials:read` | 200 | 401, 403, 429, 500 | Search materials |
+| `GET /materials` | `materials:read` | 200 | 401, 403, 422, 429, 500 | Search materials (pass `libraryId` to list one library only) |
+| `GET /material-libraries` | `libraries:read` | 200 | 401, 403, 429, 500 | Usable material libraries (the system library and your own private ones); since v2.33.0 |
+| `POST /material-libraries` | `libraries:write` | 201 | 401, 403, 422, 429, 500 | Create your own private material library |
+| `GET /material-libraries/{id}` | `libraries:read` | 200 | 401, 403, 404, 429, 500 | One material library |
+| `PATCH /material-libraries/{id}` | `libraries:write` | 200 | 401, 403, 422, 429, 500 | Rename or change the description |
+| `DELETE /material-libraries/{id}` | `libraries:write` | 200 | 401, 403, 422, 429, 500 | Delete your own private library (refused while referenced) |
+| `POST /material-libraries/{id}/import` | `libraries:write` | 202; duplicate 200 | 401, 403, 413, 422, 429, 500 | Import a material sheet into a library (Excel, async via queue and worker) |
+| `GET /customers` | `customers:read` | 200 | 401, 403, 422, 429, 500 | Customer list (within the customer scope) |
+| `GET /customers/{id}` | `customers:read` | 200 | 401, 403, 404, 429, 500 | One customer |
 | `GET /materials/{id}/usage` | `materials:read` | 200 | 401, 403, 404, 429, 500 | Usage records of one material (reuse statistics) |
 | `POST /materials/match` | `materials:read` | 200 | 401, 403, 413, 422, 429, 500 | Batch matching |
 | `GET /deliveries` | `deliveries:read` | 200 | 401, 403, 429, 500 | Delivery ledger |
@@ -541,6 +552,8 @@ Embedders should also know: the highlight messages between the parent page and t
 
 Query parameters: `q` (contains, on material code, normalized name, manufacturer PN and brand), `category` (exact), `page` (default 1), `limit` (default 20, at most 100), sorted by material code. Each item: `id`, `materialCode`, `normalizedName`, `category`, `manufacturer`, `manufacturerPN`, `defaultPackage`, `lifecycleStatus`, `isActive`.
 
+Since 2026-12-24 (v2.33.0) the query also accepts `libraryId` (list only the materials of that library; 403 when you cannot use it, 422 when it does not exist), and each item carries `libraryId` (the library the material belongs to).
+
 The `materialCode` here and in the candidates of [batch matching](#match-materials) is the AB code of the material library (`AB` followed by digits, since 2026-12-19); the code from before the conversion is the internal field of the material record (`legacyCode`) and does not appear in the responses of the open API.
 
 ### `POST /materials/match`: batch matching {#match-materials}
@@ -558,6 +571,54 @@ For part-request forms in EDA / PLM tools: real-time candidates by part number, 
 The data source of the reuse statistics (checklist section 196): once a row's manual review confirms a material, "this BOM used this material". Query parameters: `page` (default 1), `limit` (default 20, at most 100), newest first.
 
 The response `data` is the usage summary: `bomCount` (how many BOMs used it — the reuse count), `projectCount` (distinct customer + project name), `firstUsedAt`, `lastUsedAt`; each entry of `items[]` is one use or undo: `kind` (`add` records a use, `remove` the row was reopened or rebound), `source` (`sync` periodic derivation, `backfill` first full pass, `mock` demo data), `projectName`, `customerName`, `bomFileId`, `bomLabel`, `quantity`, `refdesCount`, `occurredAt` (when the decision was written or undone). Returns 404 when the material does not exist.
+
+## Material libraries and customers {#libraries-endpoints}
+
+The screen, concepts and permissions of material libraries are described in [Materials and material governance APIs](/api/materials#libraries). The five endpoints here let external systems keep their own material libraries, and two read the customer list; each needs its scope (see [Scopes](#scopes)), the account bound to the key needs the matching permission point, and library ownership and customer scope are checked too. A private library belongs to the account that created it: others can neither read nor change it — a `GET` that cannot see it returns 404, while `PATCH` and `DELETE` return 422 or 403. Reading libraries (list and detail) uses the `libraries:read` scope (mapped to "Materials: view"); maintaining your own libraries uses `libraries:write` (mapped to "Material libraries: manage own").
+
+### `GET /material-libraries`: usable material libraries {#list-material-libraries}
+
+Returns the system library plus your own private libraries (all libraries for accounts whose data scope is "all"), the system library first and private libraries ordered by latest change. Each item of `data`:
+
+```json
+{ "id": "…", "name": "系统物料库", "description": "", "kind": "system", "revision": 1, "materialCount": 837, "updatedAt": "2026-12-24T03:00:00.000Z" }
+```
+
+`kind` is `system` or `private`; `revision` increases by one after each successful import; `materialCount` is the number of materials in the library.
+
+### `POST /material-libraries`: create your own private library {#create-material-library}
+
+Body: `name` (required, 1–60 characters, unique within the account) and `description` (optional, at most 500 characters). Returns 201 with the created library (`revision` is 1, `materialCount` is 0). Each account can have at most 20 libraries; beyond that is 422.
+
+### `GET /material-libraries/{id}`: one material library {#get-material-library}
+
+Returns the current information of one library; a missing library or one outside your read scope returns 404 (it does not reveal whether it exists).
+
+### `PATCH /material-libraries/{id}`: rename or change the description {#update-material-library}
+
+The body may carry `name` and `description` (fields you leave out stay unchanged). A missing library returns 422, no permission is 403, a duplicate name or an overlong name is 422; the system library can only be changed by accounts with data scope "all" and "Materials: edit".
+
+### `DELETE /material-libraries/{id}`: delete your own private library {#delete-material-library}
+
+Deletes the library together with its materials, parameters and aliases and returns `{ id, name, materials }` (the number of deleted materials). The system library cannot be deleted (422); a library whose materials are still referenced by matching candidates, review decisions, material usage, prices, quotations, truth records or change requests cannot be deleted (422) — rename it or create another library and import there.
+
+### `POST /material-libraries/{id}/import`: import a material sheet into a library {#import-material-library}
+
+`multipart/form-data` with the field `file` (`.xlsx` / `.xlsm`, with at least a material code and a material name column). It runs the same import job as the app (queue and worker): materials are updated by material code within that library and the revision increases by one; a private library keeps the workbook's own material codes, the system library converts them to AB codes. Returns 202 with `{ jobId, storedFileId, status, duplicate }`; poll `GET /jobs/{jobId}` for progress and results. Submitting the same file again while the job is still in the queue returns 200 (`duplicate: true`) with the previous job. Accounts with only "Material libraries: manage own" may import into their own private libraries only; accounts with "Data import" (administrators, material engineers) may import into any library. Files above the size limit return 413.
+
+### `GET /customers`: customer list {#list-customers}
+
+Lists customers within the customer scope of the key's (account's) customer scope, sorted by name. Query parameters: `q` (contains match on name, code or alias), `page`, `limit`. Each item of `data`:
+
+```json
+{ "id": "…", "name": "ExampleWorks", "code": "DEMO-EXAMPLEWORKS", "status": "active", "aliases": [], "updatedAt": "2026-12-24T03:00:00.000Z" }
+```
+
+Customers are still created and edited in the admin panel or the app with the "Customers: edit" permission point; this open API endpoint is read-only.
+
+### `GET /customers/{id}`: one customer {#get-customer}
+
+Returns one customer (`id`, name, code, status, aliases, updated time); customers outside the scope and missing ones both return 404.
 
 ## Deliveries and reports {#deliveries}
 

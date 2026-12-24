@@ -1,3 +1,25 @@
+# [2.33.0](https://github.com/liguiqi3/AutoBOM/compare/v2.32.0...v2.33.0) (2026-12-24)
+
+
+### 缺陷修复
+
+* 认证表单改用 POST，脚本加载完成前也不把凭据放进地址栏
+
+- 登录、注册（两步）与找回密码（两步）的五个表单加 method="post"：脚本加载完成前或禁用脚本时原生提交也不把账号与口令写进 URL、访问日志与浏览器历史
+- 新增 AuthFormGuard 挂在 (auth) 布局：首屏内联脚本在捕获阶段拦下 method="post" 表单的原生提交默认动作，React 接管后 onSubmit 照常执行
+- 单元 authForms.test.ts 2 条；端到端加一条（拦掉前端 bundle 后提交，地址仍是 /login 无查询串，页面还在）
+
+
+
+### 新功能
+
+* 演示自建物料库、主站「越用越顺手」特色与物料库 / 客户列表开放接口
+
+- seed:demo 给试用账号建两个演示自建物料库（常用阻容 12 只、器件与接口 9 只，自有编码、修订 2、按文件哈希幂等），物料取自虚构示例数据包、工作簿运行时生成
+- 公网主站：能力项 material-libraries 与详情页、首页「专属数据 · 越用越顺手」专节与 LibraryMock、能力通栏卡、在线演示页四步、部署页 FAQ；六种语言加 34 键、改 7 键
+- 开放接口：物料库六个操作与客户列表两个只读操作、三个作用域（libraries:read / libraries:write / customers:read）与一条迁移（73 → 74），GET /api/v1/materials 支持 libraryId；OpenAPI 规范、用量接口名表、接口报错六语与契约用例同步
+- 文档站中英、帮助中心六份用户指南同步
+
 # [2.32.0](https://github.com/liguiqi3/AutoBOM/compare/v2.31.1...v2.32.0) (2026-12-23)
 
 

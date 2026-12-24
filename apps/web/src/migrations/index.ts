@@ -71,6 +71,7 @@ import * as migration_registrationTerms from './20261225_010600_registration_ter
 import * as migration_materialLibraries from './20261226_010000_material_libraries';
 import * as migration_librariesOwnPermissionEnum from './20261226_010100_libraries_own_permission_enum';
 import * as migration_librariesOwnRoles from './20261226_010200_libraries_own_roles';
+import * as migration_apiKeyLibraryCustomerScopes from './20261227_010000_api_key_library_customer_scopes';
 
 // 注意：payload.config.ts 只给适配器传了 migrationDir、没有传 migrations 数组，
 // 所以 `payload migrate` 并不读取本文件，而是按 migrationDir 下文件名的字母序自动发现并执行迁移
@@ -443,5 +444,11 @@ export const migrations = [
     up: migration_librariesOwnRoles.up,
     down: migration_librariesOwnRoles.down,
     name: '20261226_010200_libraries_own_roles',
+  },
+  // 物料库与客户列表的开放接口（清单第 206 节）：API 密钥作用域加三个值
+  {
+    up: migration_apiKeyLibraryCustomerScopes.up,
+    down: migration_apiKeyLibraryCustomerScopes.down,
+    name: '20261227_010000_api_key_library_customer_scopes',
   },
 ];

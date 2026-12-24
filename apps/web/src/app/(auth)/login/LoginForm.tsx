@@ -139,6 +139,7 @@ export const LoginForm = ({
   return (
     <form
       className="form-grid"
+      method="post"
       onSubmit={async (event) => {
         event.preventDefault()
         setLoading(true)

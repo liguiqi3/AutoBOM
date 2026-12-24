@@ -5,7 +5,7 @@
 import { ADMIN_ROUTES } from '@/lib/adminRoutes'
 import { docsHref } from '@/lib/site'
 
-export type FeatureIcon = 'upload' | 'match' | 'review' | 'download' | 'layers' | 'table' | 'regex' | 'shield' | 'globe' | 'compare' | 'api'
+export type FeatureIcon = 'upload' | 'match' | 'review' | 'download' | 'layers' | 'table' | 'regex' | 'shield' | 'globe' | 'compare' | 'api' | 'database'
 
 export type FeatureCategory = 'workflow' | 'rules' | 'platform'
 
@@ -65,6 +65,14 @@ export const features: readonly Feature[] = [
     category: 'workflow',
     sections: ['inputs', 'workbench', 'progress'],
     entry: { labelKey: 'page.solder.title', href: '/solder' },
+  },
+  {
+    // 物料库（清单第 206 节）：每个账号或团队维护自己的物料库与客户列表
+    slug: 'material-libraries',
+    icon: 'database',
+    category: 'workflow',
+    sections: ['own', 'match', 'grow'],
+    entry: { labelKey: 'page.libraries.title', href: '/libraries' },
   },
   {
     slug: 'rule-versions',

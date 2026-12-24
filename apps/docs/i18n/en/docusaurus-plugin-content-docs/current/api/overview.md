@@ -12,7 +12,7 @@ The HTTP APIs that AutoBOM exposes consist of four parts:
 
 | Source | Path | Provided by | Used for |
 | --- | --- | --- | --- |
-| **Business APIs** | `/api/auth/*`, `/api/bom/*`, `/api/bom-rows/*`, `/api/matching-runs/*`, `/api/rule-versions/*`, `/api/materials/*`, `/api/deliveries`, `/api/reports/*`, `/api/quotations/*`, etc. | Next.js route handlers that we write ourselves (`apps/web/src/app/api`) | Operations that involve a business workflow: login, upload, confirm, re-run, approve, deliver |
+| **Business APIs** | `/api/auth/*`, `/api/bom/*`, `/api/bom-rows/*`, `/api/matching-runs/*`, `/api/rule-versions/*`, `/api/materials/*`, `/api/material-libraries/*`, `/api/deliveries`, `/api/reports/*`, `/api/quotations/*`, etc. | Next.js route handlers that we write ourselves (`apps/web/src/app/api`) | Operations that involve a business workflow: login, upload, confirm, re-run, approve, deliver |
 | **Payload REST** | `/api/<collection name>`, for example `/api/materials`, `/api/customers`, `/api/regex-patterns` and `/api/truth-records` | Generated automatically by Payload CMS; business rules live in the hooks of each collection and are shared by the admin form and the API | Create, read, update and delete on data, paginated queries, and authentication endpoints such as `/api/users/me` and `/api/users/logout` (signing in goes through the app's own `/api/auth/login`) |
 | **Same paths, taken over** | `/api/rule-versions`, `/api/user-regex-rules` | Our write methods + Payload's read methods | Writes that need a dedicated workflow: copying / merging a draft, personal rules |
 | **Open API** | `/api/v1/*` | Our own routes behind the API key gateway (authentication, scopes, rate limit, quota, usage) | Calls from external systems and from server to server: convert, import, fetch results, sync with Odoo / Jira / Confluence, inbound webhooks |
@@ -362,8 +362,12 @@ The parameters, responses and status codes of every endpoint are in the [Open AP
 | `GET` / `POST` | `/api/v1/boms/compare/sessions` | List compare records / create a record | `boms:read` / `reviews:write` |
 | `GET` | `/api/v1/boms/compare/sessions/{id}` | One compare record | `boms:read` |
 | `POST` / `DELETE` | `/api/v1/boms/compare/sessions/{id}/decisions`, `…/decisions/{decisionId}`, `…/finalize` | Decide one row, revert, finalize | `reviews:write` |
-| `GET` | `/api/v1/materials` | Page through materials | `materials:read` |
+| `GET` | `/api/v1/materials` | Page through materials (optional `libraryId` for one library); each item carries `libraryId` | `materials:read` |
 | `POST` | `/api/v1/materials/match` | Batch material match suggestions (optional `materialLibraryId` to look materials up in a given library) | `materials:read` |
+| `GET` / `POST` | `/api/v1/material-libraries` | Usable material libraries / create your own private library | `libraries:read` / `libraries:write` |
+| `GET` / `PATCH` / `DELETE` | `/api/v1/material-libraries/{id}` | One library / rename or change the description / delete a private library | `libraries:read` / `libraries:write` |
+| `POST` | `/api/v1/material-libraries/{id}/import` | Import a material sheet into a library (Excel, async via queue and worker) | `libraries:write` |
+| `GET` | `/api/v1/customers`, `/api/v1/customers/{id}` | Customer list and customer details (within the customer scope) | `customers:read` |
 | `GET` / `POST` | `/api/v1/deliveries` | Delivery ledger / create a delivery package | `deliveries:read` / `deliveries:write` |
 | `GET` | `/api/v1/reports/analytics` | Operations statistics report | `reports:read` |
 | `GET` | `/api/v1/usage`, `/api/v1/usage/export` | Usage of this key (JSON / CSV) | Any scope |

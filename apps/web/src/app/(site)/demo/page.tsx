@@ -24,6 +24,8 @@ const stepIcons: AppIconName[] = ['dashboard', 'upload', 'table', 'check', 'down
 const compareIcons: AppIconName[] = ['compare', 'target', 'check', 'table']
 // 「试一次 BOM焊接」的三步：打开列表里的演示板、点行看高亮、空格勾已焊
 const solderIcons: AppIconName[] = ['table', 'target', 'check']
+// 「看一看自己的物料库」的四步：打开我的物料库、看两个自建库、上传页选库、匹配记录看修订号
+const libraryIcons: AppIconName[] = ['layers', 'upload', 'target', 'check']
 // 登录页支持 ?email= 预填账号（只预填，不自动提交）：从这一页过去少敲一次
 const loginHref = (email: string) => `/login?email=${encodeURIComponent(email)}`
 
@@ -134,7 +136,27 @@ export default async function DemoPage() {
         </div>
       </section>
 
-      <section className="section" id="samples">
+      {/* 自己的物料库（清单第 206 节）：演示账号里由 seed:demo 建了两个自建物料库，这一节写明从哪里进、试什么 */}
+      <section className="section" id="libraries">
+        <div className="wrap">
+          <SectionHead eyebrow={t('site.demo.lib.eyebrow')} title={t('site.demo.lib.title')} />
+          <ol className="demo-steps">
+            {libraryIcons.map((icon, index) => (
+              <li className="demo-step" key={icon}>
+                <span className="step-top">
+                  <span className="icon-tile">
+                    <AppIcon name={icon} />
+                  </span>
+                  <span className="step-no mono-num">{String(index + 1).padStart(2, '0')}</span>
+                </span>
+                <p>{t(`site.demo.lib.${index + 1}`)}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      <section className="section alt" id="samples">
         <div className="wrap">
           <SectionHead desc={t('site.demo.samples.desc')} eyebrow={t('site.demo.samples.eyebrow')} title={t('site.demo.samples.title')} />
           {recommended.length === 0 ? (
@@ -155,7 +177,7 @@ export default async function DemoPage() {
         </div>
       </section>
 
-      <section className="section alt" id="good-to-know">
+      <section className="section" id="good-to-know">
         <div className="wrap split">
           <div className="demo-notice">
             <span className="eyebrow">{t('site.demo.notice.title')}</span>

@@ -1,5 +1,5 @@
 // 特色说明用的线性图标：内联 SVG，随文字颜色取色，不引入额外图片资源
-export type FeatureIconName = 'upload' | 'match' | 'review' | 'download' | 'layers' | 'table' | 'regex' | 'shield' | 'globe' | 'compare' | 'api'
+export type FeatureIconName = 'upload' | 'match' | 'review' | 'download' | 'layers' | 'table' | 'regex' | 'shield' | 'globe' | 'compare' | 'api' | 'database'
 
 const paths: Record<FeatureIconName, React.ReactNode> = {
   upload: (
@@ -70,6 +70,13 @@ const paths: Record<FeatureIconName, React.ReactNode> = {
       <path d="M8 4.5c-2 0-2.5 1-2.5 2.5v2c0 1.5-.7 2.5-2 3 1.3.5 2 1.5 2 3v2c0 1.5.5 2.5 2.5 2.5" />
       <path d="M16 4.5c2 0 2.5 1 2.5 2.5v2c0 1.5.7 2.5 2 3-1.3.5-2 1.5-2 3v2c0 1.5-.5 2.5-2.5 2.5" />
       <path d="M10 12h4" />
+    </>
+  ),
+  database: (
+    <>
+      <ellipse cx="12" cy="5.5" rx="8" ry="3" />
+      <path d="M4 5.5v6.5c0 1.7 3.6 3 8 3s8-1.3 8-3V5.5" />
+      <path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" />
     </>
   ),
 }

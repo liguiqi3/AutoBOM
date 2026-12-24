@@ -948,12 +948,31 @@ html:not([lang='zh']) .hero-copy h1 {
 /* 两个专节里的示意图沿用首屏的窗口，带着溢出的光晕（hero-visual::before）：节自己裁掉，手机宽度下不把页面撑宽 */
 #compare,
 #solder,
-#api {
+#api,
+#libraries {
   overflow: hidden;
 }
 
 .diffmock {
   max-width: 600px;
+}
+
+/* 物料库专节的示意图：与对比示意同宽，窄屏下表格紧跟窗口 */
+.libmock {
+  max-width: 600px;
+}
+
+.libmock .mock-table {
+  table-layout: fixed;
+}
+
+.libmock .mock-table th:first-child,
+.libmock .mock-table td:first-child {
+  width: 42%;
+}
+
+.libmock .mock-table th {
+  white-space: normal;
 }
 
 .diffmock-table {
