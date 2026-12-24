@@ -8,7 +8,7 @@ Day-to-day maintenance of material master data happens in the collection forms o
 
 ## My material libraries {#libraries}
 
-Material master data belongs to libraries: the system library that ships with the platform, plus the private libraries accounts create for themselves (materials, parameters and aliases all carry their library, and one match searches a single library only). The workbench sidebar's "My material libraries" page uses the endpoints below.
+Material master data belongs to libraries: the system library that ships with the platform, plus the private libraries accounts create for themselves (materials, parameters and aliases all carry their library, and one match searches a single library only). A private library can be shared with members (viewer is read-only, importer can import and restore, manager can also rename and manage members), and every import and restore records a revision. The workbench sidebar's "My material libraries" page uses the endpoints below.
 
 ### List the libraries the account can use {#list-libraries}
 
@@ -20,7 +20,7 @@ Lists the material libraries the current account can use: the system library plu
 { "success": true, "docs": [{ "id": "…", "name": "System material library", "kind": "system", "description": "", "revision": 1, "materialCount": 837, "canImport": false, "canManage": false, "updatedAt": "…", "lastImport": null }] }
 ```
 
-Each row carries `id`, `name`, `kind` (`system` / `private`), `description`, `revision` (plus one per successful import), `materialCount`, `canImport` (whether materials can be imported into it), `canManage` (whether it can be renamed and deleted), `updatedAt`, and `lastImport` — the `id`, `status` and `createdAt` of the most recent material import job, or `null` when there is none.
+Each row carries `id`, `name`, `kind` (`system` / `private`), `description`, `revision` (plus one per successful import or restore), `materialCount`, `role` (`system` / `owner` / `maintainer` / a member role), `sharedWithMe`, `ownerLabel` (the owner's email or username), `canImport` (whether materials can be imported into it or it can be restored), `canManage` (whether it can be renamed or its description changed), `canDelete` (whether it can be deleted), `canManageMembers` (whether members can be managed), `canRestore` (whether revisions can be restored), `updatedAt`, and `lastImport` — the `id`, `status` and `createdAt` of the most recent material import job, or `null` when there is none.
 
 ### Create a private library {#create-library}
 
@@ -38,7 +38,29 @@ Each row carries `id`, `name`, `kind` (`system` / `private`), `description`, `re
 
 `GET /api/material-libraries/template`, needs "Material libraries: manage own" or "Data import". Returns a `.xlsx` attachment: the fictional sample data `samples/materials.xlsx` that ships with the repository, for an account to fill in its own material table and import it. `404` when the deployment does not carry the sample data pack.
 
-The endpoints above are for the workbench (signed-in session). To let external systems maintain material libraries with an API key, import a material sheet into a library or read the customer list, use `/api/v1/material-libraries` and `/api/v1/customers` of the [open API](/api/open-api#libraries-endpoints) (with the `libraries:read`, `libraries:write` and `customers:read` scopes); uploading a BOM can also pass `materialLibraryId` to choose the library to match against.
+### Preview an import {#preview-library}
+
+`POST /api/material-libraries/{id}/preview`, `multipart/form-data`, field `file` (`.xlsx` / `.xlsm`). Parses and compares only, writing nothing: the uploaded material sheet is compared with the current data of the library by material code (a private library recognizes the workbook's own codes and the legacy code too), returning `total` (rows recognized), `valid`, `invalid`, `skipped` (rows skipped for lacking both code and name), `added`, `changed`, `unchanged`, and sample `changes` (added codes, changed codes with the fields that differ, and the first few invalid rows with reasons; `truncated: true` when cut). The permission is the same as for importing: the system library needs "Data import"; a private library is the owner (needs "Material libraries: manage own"), importer / manager members, or a role with "Materials: edit" and scope "all"; others need "Data import". An empty file or wrong extension is `422`, exceeding the size limit is `413`.
+
+### Export a library {#export-library}
+
+`GET /api/material-libraries/{id}/export`, available to anyone who can read the library. Returns an `.xlsx` attachment whose columns match the material sheet import format and can be imported back into the same library after editing.
+
+### Sharing with members {#library-members}
+
+`GET /api/material-libraries/{id}/members` lists the members (`userId`, `email`, `username`, `role`, `addedAt`), visible to anyone who can read the library.
+
+`POST /api/material-libraries/{id}/members` adds a member or changes a role, needing the right to manage the library (the owner, a manager member, or an account with "Materials: edit" and scope "all"). Body `{ "email": "…", "role": "viewer" }` (matched by email or username; `userId` also works to match by account ID; `role` is `viewer` / `importer` / `manager`). A person has one role; an existing member's role is updated. The system library is not shared (`422`); the owner, deactivated or missing accounts cannot be added, and a library holds at most 50 members (all `422`). Returns the saved member.
+
+`DELETE /api/material-libraries/{id}/members`, body `{ "userId": "…" }`, removes the member from the library; the account immediately loses read and match access to it. An account that is not a member returns `422`.
+
+### Revision history and restore {#library-revisions}
+
+`GET /api/material-libraries/{id}/revisions` lists every import and restore from newest to oldest: `revision`, `kind` (`import` / `restore`), `restoredFrom`, `sourceHash`, `sourceFilename`, `summary` (`total`, `added`, `changed`, `unchanged`, `removed`, the `deactivated` count, sample codes in `changes`, `baseline`, `truncated`), `createdByLabel` and `createdAt`. Snapshot bodies are not included.
+
+`POST /api/material-libraries/{id}/revisions`, body `{ "revision": 2 }`: restores the materials, parameters and aliases of that revision and records it as a new revision (number plus one, `kind` is `restore`, `restoredFrom` is the target), keeping history; returns `{ revision, restoredFrom, summary }`. Materials that exist only in the latest revision are deleted when no matching candidate, review decision, usage record, price, quotation, truth record or change request references them; referenced ones are deactivated (inactive, lifecycle `eol`, counted in `summary.deactivated`). Only the owner, an importer / manager member, or an account with scope "all" (the system library needs "Materials: edit") can restore; restoring the current revision or an unknown revision returns `422`.
+
+The endpoints above are for the workbench (signed-in session). To let external systems maintain material libraries with an API key, import material sheets into a library, manage members, view revisions, export, or read and write customers and projects, use `/api/v1/material-libraries`, `/api/v1/customers` and `/api/v1/projects` of the [open API](/api/open-api#libraries-endpoints) (with the `libraries:read`, `libraries:write`, `customers:read`, `customers:write`, `projects:read` and `projects:write` scopes); uploading a BOM can also pass `materialLibraryId` to choose the library to match against.
 
 ## Search suggestions {#search}
 

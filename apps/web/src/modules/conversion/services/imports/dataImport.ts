@@ -12,7 +12,7 @@ import { putObject } from '@/lib/storage/objectStorage'
 import type { StoredFile, User } from '@/payload-types'
 
 import { ensureStoredFileRecord } from '@/lib/storage/storedFiles'
-import { SYSTEM_MATERIAL_LIBRARY_ID, resolveMaterialLibrary } from '@/modules/materials'
+import { SYSTEM_MATERIAL_LIBRARY_ID, canImportIntoLibrary, resolveMaterialLibrary } from '@/modules/materials'
 import type { MaterialLibrary } from '@/payload-types'
 
 // 后台数据导入（PRD §6.2.12）：规则库 JSON、真值表、物料库与价格数据 Excel 上传后入队，由 Worker 导入。
@@ -54,13 +54,13 @@ export type DataImportResult = {
 
 export const requestDataImport = async (payload: Payload, { jobType, file, user, materialLibraryId }: DataImportInput): Promise<DataImportResult> => {
   const type = jobType as DataImportType
-  // 只有「物料库：自建维护」的账号也能发起物料导入——目标必须是他自己的私有库（下面核对），系统库照旧要「数据导入」
-  const ownLibraryImport = type === 'material_import' && !can(user, 'jobs.import') && can(user, 'libraries.own')
-  if (!can(user, 'jobs.import') && !ownLibraryImport) throw new APIError(deniedMessage('jobs.import'), 403)
   const config = DATA_IMPORTS[type]
   if (!config) throw new APIError('不支持的导入类型。', 422)
   const permission = dataImportPermission(type)
   if (permission && !can(user, permission)) throw new APIError(deniedMessage(permission), 403)
+  // 物料导入的权限还可能是共享来的角色（没有「数据导入」、也没有「物料库：自建维护」但被共享为 importer / manager），
+  // 留到目标库核对时一起判；别的导入类型一律要「数据导入」
+  if (type !== 'material_import' && !can(user, 'jobs.import')) throw new APIError(deniedMessage('jobs.import'), 403)
   if (!file) throw new APIError('请选择导入文件。', 422)
   if (file.size <= 0) throw new APIError('上传文件为空。', 422)
   const max = maxUploadBytes()
@@ -71,14 +71,13 @@ export const requestDataImport = async (payload: Payload, { jobType, file, user,
     throw new APIError('仅支持 .xlsx / .xlsm 文件。', 422)
   }
 
-  // 物料导入的目标库：给了就核对用得了（系统库或自己的私有库），没给是系统库。落文件之前核对
+  // 物料导入的目标库与权限：给了就核对用得了（系统库、自己的私有库或共享给自己的库），没给是系统库。
+  // 能不能往这个库里导由 canImportIntoLibrary 判定（系统库要「数据导入」；私有库还认建立人、importer / manager 成员）。
+  // 别的导入类型要「数据导入」
   let library: MaterialLibrary | null = null
   if (type === 'material_import') {
     library = await resolveMaterialLibrary(payload, { user, libraryId: materialLibraryId })
-    const ownerId = library.owner && typeof library.owner === 'object' ? String(library.owner.id) : String(library.owner ?? '')
-    if (ownLibraryImport && (library.kind === 'system' || ownerId !== String(user.id))) {
-      throw new APIError(deniedMessage('jobs.import'), 403)
-    }
+    if (!(await canImportIntoLibrary(payload, user, library))) throw new APIError(deniedMessage('jobs.import'), 403)
   }
 
   const buffer = Buffer.from(await file.arrayBuffer())

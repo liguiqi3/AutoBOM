@@ -42,6 +42,9 @@ export const SCOPE_TO_PERMISSION: Record<ApiKeyScope, Permission> = {
   'libraries:read': 'materials.read',
   'libraries:write': 'libraries.own',
   'customers:read': 'customers.read',
+  'customers:write': 'customers.write',
+  'projects:read': 'customers.read',
+  'projects:write': 'customers.write',
 }
 
 export const hashApiKey = (rawKey: string): string => createHash('sha256').update(rawKey, 'utf8').digest('hex')

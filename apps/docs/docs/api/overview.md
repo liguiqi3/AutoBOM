@@ -273,8 +273,12 @@ curl -s -H "X-API-Key: $AUTOBOM_API_KEY" "$BASE/api/v1/boms?limit=5"
 | `GET` / `POST` | `/api/materials/change-requests` | 物料变更申请：列表、提交 | `materials.read` |
 | `POST` | `/api/materials/change-requests/{id}/decide` | 审批变更申请 | `materials.write`；不能审批自己提交的 |
 | `POST` | `/api/materials/merge` | 合并重复物料 | `materials.write` |
-| `GET` / `POST` | `/api/material-libraries` | 列出用得了的物料库（系统库 + 自己的私有库）；新建自己的私有库 | 读 `materials.read` 或 `libraries.own`；建 `libraries.own` |
-| `PATCH` / `DELETE` | `/api/material-libraries/{id}` | 改名与说明；删除私有库（库里的物料、参数、别名与收藏一起删） | 建立人要 `libraries.own`；或有 `materials.write` 且数据范围「全部」 |
+| `GET` / `POST` | `/api/material-libraries` | 列出用得了的物料库（系统库、自己的私有库与共享给自己的库）；新建自己的私有库 | 读 `materials.read` 或 `libraries.own`；建 `libraries.own` |
+| `PATCH` / `DELETE` | `/api/material-libraries/{id}` | 改名与说明；删除私有库（库里的物料、参数、别名与收藏一起删） | 建立人、共享为 manager 的成员，或有 `materials.write` 且数据范围「全部」；删除只有建立人或范围「全部」 |
+| `GET` / `POST` / `DELETE` | `/api/material-libraries/{id}/members` | 成员清单；添加成员或改角色（viewer / importer / manager）；移除成员 | 能读这个库；管理要建立人、manager 成员或范围「全部」的 `materials.write` |
+| `POST` | `/api/material-libraries/{id}/preview` | 导入前预览（与库里的物料比对，不写库） | 与导入相同（建立人、importer / manager 成员、`jobs.import` 等） |
+| `GET` / `POST` | `/api/material-libraries/{id}/revisions` | 修订历史（含差异摘要）；回滚到某一版（写成新修订） | 读；回滚要建立人、importer / manager 成员或范围「全部」 |
+| `GET` | `/api/material-libraries/{id}/export` | 导出物料库为 Excel 工作簿（列与导入一致） | 能读这个库 |
 | `GET` | `/api/material-libraries/template` | 下载示例物料工作簿（`samples/materials.xlsx`） | `libraries.own` 或 `jobs.import` |
 | Payload REST | `/api/materials`、`/api/material-aliases`、`/api/material-parameters` 等 | 物料主数据 | 集合访问控制 |
 
@@ -367,7 +371,12 @@ curl -s -H "X-API-Key: $AUTOBOM_API_KEY" "$BASE/api/v1/boms?limit=5"
 | `GET` / `POST` | `/api/v1/material-libraries` | 可用的物料库 / 新建自己的私有物料库 | `libraries:read` / `libraries:write` |
 | `GET` / `PATCH` / `DELETE` | `/api/v1/material-libraries/{id}` | 一个物料库 / 改名或改说明 / 删除私有库 | `libraries:read` / `libraries:write` |
 | `POST` | `/api/v1/material-libraries/{id}/import` | 往物料库导入物料表（Excel 异步，经队列与 Worker） | `libraries:write` |
-| `GET` | `/api/v1/customers`、`/api/v1/customers/{id}` | 客户列表与客户详情（按客户范围） | `customers:read` |
+| `GET` / `POST` / `DELETE` | `/api/v1/material-libraries/{id}/members` | 成员清单 / 添加成员或改角色 / 移除成员 | `libraries:read` / `libraries:write` |
+| `GET` / `POST` | `/api/v1/material-libraries/{id}/revisions` | 修订历史 / 回滚到某一版（写成新修订） | `libraries:read` / `libraries:write` |
+| `GET` | `/api/v1/material-libraries/{id}/export` | 导出物料库为 Excel 工作簿 | `libraries:read` |
+| `GET` / `POST` | `/api/v1/customers` | 客户列表（按客户范围）/ 新建客户 | `customers:read` / `customers:write` |
+| `GET` / `PATCH` | `/api/v1/customers/{id}` | 一个客户 / 修改客户 | `customers:read` / `customers:write` |
+| `GET` / `POST` | `/api/v1/projects` | 客户范围内的项目清单 / 新建项目 | `projects:read` / `projects:write` |
 | `GET` / `POST` | `/api/v1/deliveries` | 交付台账 / 生成交付包 | `deliveries:read` / `deliveries:write` |
 | `GET` | `/api/v1/reports/analytics` | 运营统计报表 | `reports:read` |
 | `GET` | `/api/v1/usage`、`/api/v1/usage/export` | 这把密钥的用量（JSON / CSV） | 任意作用域 |

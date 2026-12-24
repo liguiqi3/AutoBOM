@@ -28,7 +28,11 @@ export const writableLibraries = async (req: PayloadRequest): Promise<Writable> 
   if (!maintain && !own) return false
   if (maintain && user.dataScope === 'all') return 'all'
   const scope = await libraryScopeOf(req.payload, user, req.context)
-  return [...(maintain ? [SYSTEM_MATERIAL_LIBRARY_ID] : []), ...(own ? scope.ownIds : [])]
+  // 共享为 importer / manager 的私有库也能写（与导入、回滚的口径一致）；只读成员不在内
+  const shared = Object.entries(scope.sharedRoles)
+    .filter(([, role]) => role === 'importer' || role === 'manager')
+    .map(([libraryId]) => libraryId)
+  return [...new Set([...(maintain ? [SYSTEM_MATERIAL_LIBRARY_ID] : []), ...(own ? scope.ownIds : []), ...shared])]
 }
 
 export const libraryRead: Access = async ({ req }) => {

@@ -487,6 +487,26 @@ export const API_MESSAGES_FOUR: Record<string, { ja: string; fr: string; de: str
     "文件不存在或无权访问。": { ja: "ファイルが見つからないか、アクセス権がありません。", fr: "Le fichier n'existe pas ou n'est pas accessible.", de: "Die Datei existiert nicht oder ist nicht zugänglich.", ko: "파일이 존재하지 않거나 접근할 수 없습니다." },
 }
 
+// 物料库成员共享、修订历史与项目、客户写入的四种语言译文（清单第 207 节）
+Object.assign(API_MESSAGES_FOUR, {
+  '系统物料库对所有账号可用，不需要添加成员。': { ja: 'システムライブラリはすべてのアカウントで利用できるため、メンバーを追加する必要はありません。', fr: 'La bibliothèque système est disponible pour tous les comptes ; aucun membre ne peut y être ajouté.', de: 'Die Systembibliothek steht allen Konten zur Verfügung; Mitglieder können nicht hinzugefügt werden.', ko: '시스템 라이브러리는 모든 계정에서 사용할 수 있으므로 구성원을 추가할 필요가 없습니다.' },
+  '成员角色只能是 viewer、importer 或 manager。': { ja: 'メンバーの役割は viewer、importer、manager のいずれかです。', fr: 'Le rôle du membre doit être viewer, importer ou manager.', de: 'Die Mitgliedsrolle muss viewer, importer oder manager sein.', ko: '구성원 역할은 viewer, importer, manager 중 하나여야 합니다.' },
+  '找不到这个账号，请确认邮箱是否正确。': { ja: 'このアカウントが見つかりません。メールアドレスが正しいか確認してください。', fr: 'Compte introuvable. Vérifiez que l’adresse e-mail est correcte.', de: 'Dieses Konto wurde nicht gefunden. Prüfen Sie, ob die E-Mail-Adresse stimmt.', ko: '이 계정을 찾을 수 없습니다. 이메일 주소가 올바른지 확인하세요.' },
+  '建立人不需要加为成员。': { ja: '作成者はすでに管理者のため、メンバーとして追加する必要はありません。', fr: 'Le propriétaire n’a pas besoin d’être ajouté comme membre.', de: 'Der Eigentümer muss nicht als Mitglied hinzugefügt werden.', ko: '만든 사람은 구성원으로 추가할 필요가 없습니다.' },
+  '这个账号已停用，不能加为成员。': { ja: 'このアカウントは無効化されているため、メンバーに追加できません。', fr: 'Ce compte est désactivé et ne peut pas être ajouté comme membre.', de: 'Dieses Konto ist deaktiviert und kann nicht als Mitglied hinzugefügt werden.', ko: '이 계정은 비활성화되어 구성원으로 추가할 수 없습니다.' },
+  '每个物料库最多共享给 50 个成员。': { ja: '1 つのライブラリを共有できるメンバーは最大 50 人です。', fr: 'Une bibliothèque peut être partagée avec 50 membres au maximum.', de: 'Eine Bibliothek kann mit höchstens 50 Mitgliedern geteilt werden.', ko: '라이브러리 하나는 최대 50명의 구성원과 공유할 수 있습니다.' },
+  '这个账号不是该物料库的成员。': { ja: 'このアカウントはこのライブラリのメンバーではありません。', fr: 'Ce compte n’est pas membre de cette bibliothèque.', de: 'Dieses Konto ist kein Mitglied dieser Bibliothek.', ko: '이 계정은 해당 라이브러리의 구성원이 아닙니다.' },
+  '没有这个修订版本。': { ja: 'そのリビジョンは存在しません。', fr: 'Cette révision n’existe pas.', de: 'Diese Revision existiert nicht.', ko: '해당 리비전이 없습니다.' },
+  '已经是当前修订，不需要回滚。': { ja: 'すでに現在のリビジョンのため、復元する必要はありません。', fr: 'C’est déjà la révision actuelle ; aucune restauration n’est nécessaire.', de: 'Dies ist bereits die aktuelle Revision; eine Wiederherstellung ist nicht nötig.', ko: '이미 현재 리비전이므로 복원할 필요가 없습니다.' },
+  '请填写成员的邮箱。': { ja: 'メンバーのメールアドレスを入力してください。', fr: 'Saisissez l’adresse e-mail du membre.', de: 'Geben Sie die E-Mail-Adresse des Mitglieds ein.', ko: '구성원의 이메일을 입력하세요.' },
+  '请提供成员的 email 或 userId。': { ja: 'メンバーの email または userId を指定してください。', fr: 'Indiquez l’email ou le userId du membre.', de: 'Geben Sie die E-Mail-Adresse oder die userId des Mitglieds an.', ko: '구성원의 email 또는 userId를 제공하세요.' },
+  '当前账号没有「客户：查看」权限。': { ja: 'このアカウントには「顧客：閲覧」権限がありません。', fr: 'Ce compte ne dispose pas de l’autorisation « Clients : consultation ».', de: 'Diesem Konto fehlt die Berechtigung „Kunden: Anzeigen“.', ko: '이 계정에는 "고객: 보기" 권한이 없습니다.' },
+  '当前账号没有「客户：编辑」权限。': { ja: 'このアカウントには「顧客：編集」権限がありません。', fr: 'Ce compte ne dispose pas de l’autorisation « Clients : modification ».', de: 'Diesem Konto fehlt die Berechtigung „Kunden: Bearbeiten“.', ko: '이 계정에는 "고객: 편집" 권한이 없습니다.' },
+  '当前账号无权维护该客户的项目或偏好。': { ja: 'このアカウントはこの顧客のプロジェクトや設定を保守できません。', fr: 'Ce compte ne peut pas gérer les projets ni les préférences de ce client.', de: 'Dieses Konto darf Projekte oder Einstellungen dieses Kunden nicht pflegen.', ko: '이 계정은 해당 고객의 프로젝트나 설정을 관리할 권한이 없습니다.' },
+  '项目不存在。': { ja: 'プロジェクトが見つかりません。', fr: 'Projet introuvable.', de: 'Projekt nicht gefunden.', ko: '프로젝트를 찾을 수 없습니다.' },
+  '请先登录后再操作项目与客户偏好。': { ja: 'プロジェクトと顧客設定を操作する前にサインインしてください。', fr: 'Veuillez vous connecter avant de gérer les projets et les préférences client.', de: 'Melden Sie sich an, bevor Sie Projekte und Kundeneinstellungen bearbeiten.', ko: '프로젝트 및 고객 설정을 다루기 전에 로그인하세요.' },
+})
+
 export const API_PATTERN_FOUR: Record<string, { ja: string; fr: string; de: string; ko: string }> = {
   '^Confluence 创建页面失败（HTTP (\\d+)）。$': { ja: 'Confluence ページの作成に失敗しました（HTTP {0}）。', fr: 'La création de la page Confluence a échoué (HTTP {0}).', de: 'Das Anlegen der Confluence-Seite ist fehlgeschlagen (HTTP {0}).', ko: 'Confluence 페이지 생성에 실패했습니다(HTTP {0}).' },
   '^Confluence 更新页面失败（HTTP (\\d+)）。$': { ja: 'Confluence ページの更新に失敗しました（HTTP {0}）。', fr: 'La mise à jour de la page Confluence a échoué (HTTP {0}).', de: 'Das Aktualisieren der Confluence-Seite ist fehlgeschlagen (HTTP {0}).', ko: 'Confluence 페이지 업데이트에 실패했습니다(HTTP {0}).' },

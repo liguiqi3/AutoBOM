@@ -30,6 +30,22 @@ export const LIBRARY_LIMIT_REACHED = '每个账号最多建立 20 个物料库�
 export const LIBRARY_SYSTEM_DELETE = '系统物料库不能删除。'
 export const LIBRARY_IN_USE = '这个物料库里的物料已经被匹配候选、复核结论、价格或真值记录引用，不能删除；可以改名，或者另建一个库导入。'
 export const LIBRARY_OWNER_IMMUTABLE = '物料库的建立人与类型不能修改。'
+export const LIBRARY_MEMBER_OWNER = '建立人不需要加为成员。'
+export const LIBRARY_MEMBER_LIMIT = '每个物料库最多共享给 50 个成员。'
+export const LIBRARY_MEMBER_MISSING = '这个账号不是该物料库的成员。'
+export const LIBRARY_MEMBER_ROLE_INVALID = '成员角色只能是 viewer、importer 或 manager。'
+export const LIBRARY_SYSTEM_SHARE = '系统物料库对所有账号可用，不需要添加成员。'
+export const LIBRARY_MEMBER_USER_MISSING = '找不到这个账号，请确认邮箱是否正确。'
+export const LIBRARY_MEMBER_USER_INACTIVE = '这个账号已停用，不能加为成员。'
+
+// 私有库按成员共享的三种角色（清单第 207 节）
+export type LibraryMemberRole = 'viewer' | 'importer' | 'manager'
+export const LIBRARY_MEMBER_ROLES: ReadonlyArray<{ value: LibraryMemberRole; labelZh: string; labelEn: string }> = [
+  { value: 'viewer', labelZh: '只读', labelEn: 'Viewer' },
+  { value: 'importer', labelZh: '可导入', labelEn: 'Importer' },
+  { value: 'manager', labelZh: '可管理', labelEn: 'Manager' },
+]
+export const MAX_LIBRARY_MEMBERS = 50
 
 const relationId = (value: unknown): string => {
   if (value === null || value === undefined || value === '') return ''
@@ -43,11 +59,13 @@ export type LibraryScope = {
   seesAll: boolean
   // 自己建立的私有库（不含系统库）；seesAll 时也照常填上
   ownIds: string[]
-  // 读得到、匹配时选得了的库：系统库加上自己的私有库。seesAll 时为空（不受限制）
+  // 别人共享给自己的私有库：库的 ID → 角色（viewer / importer / manager）；seesAll 时也照常填上
+  sharedRoles: Record<string, LibraryMemberRole>
+  // 读得到、匹配时选得了的库：系统库加上自己的私有库加上共享给自己的私有库。seesAll 时为空（不受限制）
   readableIds: string[]
 }
 
-const noScope: LibraryScope = { seesAll: false, ownIds: [], readableIds: [] }
+const noScope: LibraryScope = { seesAll: false, ownIds: [], sharedRoles: {}, readableIds: [] }
 
 // 同一个请求里反复判定时共用一次查询（挂在请求上下文里，与角色的解析同一做法）
 const SCOPE_CACHE_KEY = 'materialLibraryScope'
@@ -77,8 +95,23 @@ const computeLibraryScope = async (payload: Payload, user: Actor): Promise<Libra
       })
     : { docs: [] }
   const ownIds = docs.map((doc) => String(doc.id))
-  if (user.dataScope === 'all') return { seesAll: true, ownIds, readableIds: [] }
-  return { seesAll: false, ownIds, readableIds: [SYSTEM_MATERIAL_LIBRARY_ID, ...ownIds] }
+  // 共享给自己的库（成员表按账号查）：数据范围是「全部」的账号也查出来，页面要显示「共享给我的」标注与角色
+  const memberships = await payload.find({
+    collection: 'material-library-members',
+    where: { user: { equals: user.id } },
+    depth: 0,
+    pagination: false,
+    overrideAccess: true,
+  })
+  const sharedRoles: Record<string, LibraryMemberRole> = {}
+  for (const row of memberships.docs) {
+    const libraryId = relationId((row as { library?: unknown }).library)
+    const role = String((row as { role?: unknown }).role ?? 'viewer')
+    if (libraryId && (role === 'viewer' || role === 'importer' || role === 'manager')) sharedRoles[libraryId] = role
+  }
+  const sharedIds = Object.keys(sharedRoles)
+  if (user.dataScope === 'all') return { seesAll: true, ownIds, sharedRoles, readableIds: [] }
+  return { seesAll: false, ownIds, sharedRoles, readableIds: [SYSTEM_MATERIAL_LIBRARY_ID, ...ownIds, ...sharedIds] }
 }
 
 // 系统库：取出来；库里还没有这一行时建出来（按配置推送出来的库走这里兜底）。
@@ -109,6 +142,59 @@ export const canUseLibrary = (scope: LibraryScope, libraryId: string): boolean =
 // 「用得了的库」的查询条件，给服务里越过访问控制的查询并上去；数据范围是「全部」时不受限，回 undefined
 export const usableLibraryClause = (scope: LibraryScope): Where | undefined =>
   scope.seesAll ? undefined : { library: { in: scope.readableIds } }
+
+// 能不能改这个库（改名、改说明）：有「物料：维护」且数据范围是「全部」的角色，或建立人（要「物料库：自建维护」），
+// 或被共享为 manager 的成员
+export const canManageLibrary = (user: Actor, scope: LibraryScope, library: { id: unknown; kind?: unknown; owner?: unknown }): boolean => {
+  if (!user) return false
+  if (can(user, 'materials.write') && scope.seesAll) return true
+  if (library.kind === 'system') return false
+  if (can(user, 'libraries.own') && relationId(library.owner) === String(user.id ?? '')) return true
+  return scope.sharedRoles[String(library.id)] === 'manager'
+}
+
+// 能不能删这个库：只有建立人（要「物料库：自建维护」）或有「物料：维护」且范围是「全部」的角色；manager 成员不能删
+export const canDeleteLibrary = (user: Actor, scope: LibraryScope, library: { id: unknown; kind?: unknown; owner?: unknown }): boolean => {
+  if (!user) return false
+  if (can(user, 'materials.write') && scope.seesAll) return true
+  if (library.kind === 'system') return false
+  return can(user, 'libraries.own') && relationId(library.owner) === String(user.id ?? '')
+}
+
+// 能不能管理成员（添加、改角色、移除）：建立人、manager 成员、或有「物料：维护」且范围是「全部」的角色；系统库不共享
+export const canManageLibraryMembers = (user: Actor, scope: LibraryScope, library: { id: unknown; kind?: unknown; owner?: unknown }): boolean => {
+  if (!user || library.kind === 'system') return false
+  return canManageLibrary(user, scope, library)
+}
+
+// 能不能往这个库里导入物料表：系统库要「导入任务：导入」；私有库是建立人（要「物料库：自建维护」）、
+// 共享为 importer / manager 的成员、或有「物料：维护」且范围是「全部」的角色；其余要「导入任务：导入」且能读这个库
+export const canImportIntoLibrary = async (
+  payload: Payload,
+  user: Actor,
+  library: { id: unknown; kind?: unknown; owner?: unknown; library?: unknown },
+): Promise<boolean> => {
+  if (!user) return false
+  const target = { id: library.id ?? library.library, kind: library.kind, owner: library.owner }
+  const scope = await libraryScopeOf(payload, user)
+  if (target.kind === 'system') return can(user, 'jobs.import')
+  if (can(user, 'materials.write') && scope.seesAll) return true
+  if (can(user, 'jobs.import')) return true
+  if (can(user, 'libraries.own') && relationId(target.owner) === String(user.id ?? '')) return true
+  const role = scope.sharedRoles[String(target.id)]
+  return role === 'importer' || role === 'manager'
+}
+
+// 能不能回滚这个库到某个修订：系统库要有「物料：维护」且范围是「全部」；私有库与导入同一批人
+export const canRestoreLibrary = async (payload: Payload, user: Actor, library: { id: unknown; kind?: unknown; owner?: unknown }): Promise<boolean> => {
+  if (!user) return false
+  const scope = await libraryScopeOf(payload, user)
+  if (library.kind === 'system') return can(user, 'materials.write') && scope.seesAll
+  if (can(user, 'materials.write') && scope.seesAll) return true
+  if (can(user, 'libraries.own') && relationId(library.owner) === String(user.id ?? '')) return true
+  const role = scope.sharedRoles[String(library.id)]
+  return role === 'importer' || role === 'manager'
+}
 
 // 这个人用不用得了这只物料所在的库。调用方指名一只物料的入口（手工绑定、收藏、使用记录这类）先过这一道：
 // 服务里取物料多半越过访问控制，不在业务里按库判，知道编号或 ID 就能把别人私有库里的料指名出来。
@@ -166,7 +252,11 @@ export const listUsableLibraries = async (payload: Payload, user: Actor): Promis
   })
   const byId = new Map(docs.map((doc) => [String(doc.id), doc as MaterialLibrary]))
   const own = scope.ownIds.flatMap((id) => (byId.get(id) ? [byId.get(id) as MaterialLibrary] : []))
-  return [byId.get(SYSTEM_MATERIAL_LIBRARY_ID), ...own].filter((library): library is MaterialLibrary => Boolean(library))
+  // 别人共享给自己的库（不含自己的）：按最近改动在前
+  const shared = Object.keys(scope.sharedRoles)
+    .filter((id) => !scope.ownIds.includes(id) && id !== SYSTEM_MATERIAL_LIBRARY_ID)
+    .flatMap((id) => (byId.get(id) ? [byId.get(id) as MaterialLibrary] : []))
+  return [byId.get(SYSTEM_MATERIAL_LIBRARY_ID), ...own, ...shared].filter((library): library is MaterialLibrary => Boolean(library))
 }
 
 // 上传 BOM 时默认用哪个库：有自己的私有库时用最近改动的那个（他导入自己的物料数据就是为了拿它匹配），
@@ -212,14 +302,16 @@ export const createLibrary = async (
   })) as MaterialLibrary
 }
 
-// 取要改、要删的库并核对归属：不存在一律按不存在回（不告诉别人这个库在不在）
-const loadLibraryForChange = async (payload: Payload, user: Actor, id: string): Promise<MaterialLibrary> => {
+// 取要改、要删的库并核对归属：不存在一律按不存在回（不告诉别人这个库在不在）。
+// mode=manage（改名、改说明）：建立人、共享为 manager 的成员、或范围是「全部」的「物料：维护」；
+// mode=delete：只有建立人或范围是「全部」的「物料：维护」（manager 成员不能删库）
+const loadLibraryForChange = async (payload: Payload, user: Actor, id: string, mode: 'manage' | 'delete' = 'manage'): Promise<MaterialLibrary> => {
   if (!user) throw new APIError('请先登录。', 401)
   const library = (await payload.findByID({ collection: 'material-libraries', id, depth: 0, overrideAccess: true, disableErrors: true }).catch(() => null)) as MaterialLibrary | null
   if (!library) throw new APIError(LIBRARY_NOT_FOUND, 422)
-  if (can(user, 'materials.write') && user.dataScope === 'all') return library
-  if (!can(user, 'libraries.own') || relationId(library.owner) !== String(user.id)) throw new APIError(LIBRARY_NOT_ACCESSIBLE, 403)
-  return library
+  const scope = await libraryScopeOf(payload, user)
+  if (mode === 'delete' ? canDeleteLibrary(user, scope, library) : canManageLibrary(user, scope, library)) return library
+  throw new APIError(LIBRARY_NOT_ACCESSIBLE, 403)
 }
 
 // 改名与说明：建立人自己，或数据范围是「全部」的「物料：维护」（与集合的 update 同一个口径）。
@@ -242,7 +334,7 @@ export const renameLibrary = async (
 // 报价单明细、真值记录或变更申请引用时拒绝：这些是要保留的历史，删了料就对不回去。
 // 核对与删除之间不设锁：引用只会由匹配与复核写入，而匹配只对着还存在的库跑，这里删掉之后不会再有新的引用
 export const deleteLibrary = async (payload: Payload, input: { user: Actor; id: string; req?: PayloadRequest }): Promise<{ id: string; name: string; materials: number }> => {
-  const library = await loadLibraryForChange(payload, input.user, input.id)
+  const library = await loadLibraryForChange(payload, input.user, input.id, 'delete')
   if (library.kind === 'system') throw new APIError(LIBRARY_SYSTEM_DELETE, 422)
 
   const usage = await libraryUsageCounts(library.id)
@@ -288,15 +380,17 @@ export const libraryUsageCounts = async (libraryId: string): Promise<Record<stri
 }
 
 // 导入成功之后更新库：修订号加一，记下物料数、文件哈希与这次的任务
-export const markLibraryImported = async (payload: Payload, input: { libraryId: string; importJobId: string; contentHash: string }): Promise<void> => {
+// 返回值是这次导入之后的新修订号（库不在时回 0）；导入任务用它记改版记录（services/libraryRevisions.ts）
+export const markLibraryImported = async (payload: Payload, input: { libraryId: string; importJobId: string; contentHash: string }): Promise<number> => {
   const library = (await payload.findByID({ collection: 'material-libraries', id: input.libraryId, depth: 0, overrideAccess: true, disableErrors: true }).catch(() => null)) as MaterialLibrary | null
-  if (!library) return
+  if (!library) return 0
+  const revision = (typeof library.revision === 'number' ? library.revision : 1) + 1
   const count = await payload.count({ collection: 'materials', where: { library: { equals: input.libraryId } }, overrideAccess: true })
   await payload.update({
     collection: 'material-libraries',
     id: input.libraryId,
     data: {
-      revision: (typeof library.revision === 'number' ? library.revision : 1) + 1,
+      revision,
       materialCount: count.totalDocs,
       contentHash: input.contentHash,
       lastImportJob: input.importJobId,
@@ -304,6 +398,7 @@ export const markLibraryImported = async (payload: Payload, input: { libraryId: 
     overrideAccess: true,
     context: { libraryService: true },
   })
+  return revision
 }
 
 // 「我的物料库」页面与上传页选单用的一份清单：这个人用得了的库，带上最近一次导入的状态。
@@ -316,10 +411,22 @@ export type MaterialLibraryView = {
   description: string
   revision: number
   materialCount: number
-  // 这个人能不能往这个库里导料、改它里面的物料
+  // 这个库对当前账号的关系：system（系统库）/ owner（自己建的）/ 成员角色（共享来的）/ maintainer（范围是全部的物料维护）
+  role: 'system' | 'owner' | 'maintainer' | LibraryMemberRole
+  // 是不是别人共享给自己的库
+  sharedWithMe: boolean
+  // 私有库建立人的显示名（账号邮箱或用户名）；系统库为空
+  ownerLabel: string
+  // 这个人能不能往这个库里导料、恢复修订
   canImport: boolean
-  // 这个人能不能改名、删除
+  // 这个人能不能改名、改说明（系统库不显示）
   canManage: boolean
+  // 这个人能不能删除（只有建立人或范围是全部的物料维护）
+  canDelete: boolean
+  // 这个人能不能管理成员（建立人、manager 成员、范围是全部的物料维护；系统库不能加成员）
+  canManageMembers: boolean
+  // 这个人能不能回滚修订
+  canRestore: boolean
   updatedAt: string
   lastImport: { id: string; status: string; createdAt: string } | null
 }
@@ -327,8 +434,17 @@ export type MaterialLibraryView = {
 export const listLibraryViews = async (payload: Payload, user: Actor): Promise<MaterialLibraryView[]> => {
   const libraries = await listUsableLibraries(payload, user)
   if (libraries.length === 0) return []
+  const scope = await libraryScopeOf(payload, user)
   const mine = new Set(user?.id !== undefined && user?.id !== null ? [String(user.id)] : [])
-  const seesAll = user?.dataScope === 'all'
+  const seesAll = scope.seesAll
+  // 私有库建立人的显示名（邮箱或用户名）
+  const ownerIds = [...new Set(libraries.map((library) => relationId(library.owner)).filter(Boolean))]
+  const owners = ownerIds.length
+    ? await payload.find({ collection: 'users', where: { id: { in: ownerIds } }, depth: 0, pagination: false, overrideAccess: true })
+    : { docs: [] }
+  const ownerLabelOf = new Map(
+    owners.docs.map((owner) => [String(owner.id), String((owner as { email?: unknown; username?: unknown }).email ?? '').trim() || String((owner as { username?: unknown }).username ?? '')]),
+  )
   const importJobs = await payload.find({
     collection: 'import-jobs',
     where: { and: [{ jobType: { equals: 'material_import' } }, { library: { in: libraries.map((library) => String(library.id)) } }] },
@@ -343,23 +459,42 @@ export const listLibraryViews = async (payload: Payload, user: Actor): Promise<M
     if (libraryId && !latestJobOf.has(libraryId)) latestJobOf.set(libraryId, { id: String(job.id), status: String(job.status), createdAt: String(job.createdAt) })
   }
   return libraries.map((library) => {
+    const libraryId = String(library.id)
     const ownerId = relationId(library.owner)
     const own = ownerId !== '' && mine.has(ownerId)
     const maintainAll = can(user, 'materials.write') && seesAll
-    // 自己建的私有库（要「物料库：自建维护」）能导料、能改；系统库照「数据导入」的口径（要有「导入任务：导入」），
-    // 别人的私有库只有「物料：维护」且范围是全部的才导得进（与 requestDataImport 的核对是同一个结论）
+    const system = library.kind === 'system'
+    const memberRole = scope.sharedRoles[libraryId]
+    const sharedWithMe = !own && !system && memberRole !== undefined
+    const ownerLabel = system ? '' : ownerLabelOf.get(ownerId) ?? ownerId
+    const role: MaterialLibraryView['role'] = system ? 'system' : own ? 'owner' : memberRole ?? (maintainAll ? 'maintainer' : 'viewer')
     const ownImport = own && can(user, 'libraries.own')
+    const memberImport = memberRole === 'importer' || memberRole === 'manager'
+    // 与 requestDataImport、canImportIntoLibrary 的核对是同一个结论
+    const canImport = system
+      ? can(user, 'jobs.import')
+      : can(user, 'jobs.import') || maintainAll || ownImport || memberImport
+    const canManage = system ? maintainAll : maintainAll || ownImport || memberRole === 'manager'
+    const canDelete = !system && (maintainAll || ownImport)
+    const canManageMembers = !system && (maintainAll || ownImport || memberRole === 'manager')
+    const canRestore = system ? maintainAll : maintainAll || ownImport || memberImport
     return {
-      id: String(library.id),
+      id: libraryId,
       name: library.name || '',
-      kind: library.kind === 'system' ? 'system' : 'private',
+      kind: system ? 'system' : 'private',
       description: library.description || '',
       revision: typeof library.revision === 'number' ? library.revision : 1,
       materialCount: typeof library.materialCount === 'number' ? library.materialCount : 0,
-      canImport: ownImport || (can(user, 'jobs.import') && (library.kind === 'system' || maintainAll)),
-      canManage: ownImport || maintainAll,
+      role,
+      sharedWithMe,
+      ownerLabel,
+      canImport,
+      canManage,
+      canDelete,
+      canManageMembers,
+      canRestore,
       updatedAt: String(library.updatedAt || library.createdAt || ''),
-      lastImport: latestJobOf.get(String(library.id)) ?? null,
+      lastImport: latestJobOf.get(libraryId) ?? null,
     }
   })
 }

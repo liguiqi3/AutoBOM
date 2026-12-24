@@ -1,10 +1,10 @@
 ---
 title: 数据模型与追溯链
-description: 70 个业务集合与 1 个全局配置按域分组、从原始文件到审计日志的追溯链、各实体的状态机、数据不变量、索引与迁移
+description: 72 个业务集合与 1 个全局配置按域分组、从原始文件到审计日志的追溯链、各实体的状态机、数据不变量、索引与迁移
 sidebar_position: 2
 ---
 
-AutoBOM 的数据都在 PostgreSQL 里，由 Payload CMS 的集合（collection）定义表结构与访问控制。截至 2026-12-23，业务代码里共定义 **70 个业务集合**：65 个直接写明 slug 的集合，加 5 个由工厂函数生成的 `staging-*` 暂存集合；它们全部定义在 `apps/web/src/modules/<业务域>/collections/` 下，`src/payload.config.ts` 只做汇总。此外还有 Payload 自带的 4 个内部集合与 1 个全局配置 `system-settings`。
+AutoBOM 的数据都在 PostgreSQL 里，由 Payload CMS 的集合（collection）定义表结构与访问控制。截至 2026-12-23，业务代码里共定义 **72 个业务集合**：67 个直接写明 slug 的集合，加 5 个由工厂函数生成的 `staging-*` 暂存集合；它们全部定义在 `apps/web/src/modules/<业务域>/collections/` 下，`src/payload.config.ts` 只做汇总。此外还有 Payload 自带的 4 个内部集合与 1 个全局配置 `system-settings`。
 
 设计上的核心要求是**可追溯**：任何一行匹配结果都能回答「来自哪份文件、哪次导入、用的哪个规则版本、谁确认的」；任何一份报价单都能回答「按哪天的价格与汇率算的、每一次计价时每一行是多少、谁在什么时候发布、导出过哪几份文件」。本页讲集合、关系、状态与不变量；模块怎么组织见[后端架构](/dev/backend)，队列怎么消化这些表见[队列与 Worker](/dev/queues)。
 
@@ -12,7 +12,7 @@ AutoBOM 的数据都在 PostgreSQL 里，由 Payload CMS 的集合（collection�
 
 三种口径不要混：
 
-- **业务集合 70 个**：65 个直接写名的 + 5 个 `staging-*`（`modules/conversion/collections/StagingRecords.ts` 的 `makeStagingCollection` 工厂生成，后台导航里隐藏）。
+- **业务集合 72 个**：67 个直接写名的 + 5 个 `staging-*`（`modules/conversion/collections/StagingRecords.ts` 的 `makeStagingCollection` 工厂生成，后台导航里隐藏）。
 - **Payload 内部集合 4 个**：`payload-kv`、`payload-locked-documents`、`payload-preferences`、`payload-migrations`，由 Payload 自建自管，业务代码不直接读写。
 - **全局配置 1 个**：`system-settings`（`modules/platform/globals/SystemSettings.ts`），站点名、复核时限默认值、保留期等系统级设置。
 
@@ -49,7 +49,9 @@ AutoBOM 的数据都在 PostgreSQL 里，由 Payload CMS 的集合（collection�
 | 物料 | `material-parameters` | 标准化参数 | `material`→materials | `materials/collections/MaterialParameters.ts` |
 | 物料 | `material-aliases` | PN 别名 | `material`→materials | `materials/collections/MaterialAliases.ts` |
 | 物料 | `material-change-requests` | 物料变更申请与审批：新建、修改、停用、合并。`proposedChanges` 存拟变更内容；`previousChanges` 存审批通过那一刻各拟变更字段改之前的值（与拟变更内容同一口径；新建、合并、驳回的申请与升级前通过的申请为空） | `targetMaterial`、`duplicateMaterial`、`requestedBy`、`decidedBy` | `materials/collections/MaterialChangeRequests.ts` |
-| 物料 | `material-libraries` | 物料库：物料、参数与别名挂在哪个库上，一次匹配只在一个库里找候选。系统库 `kind=system`（平台自带，升级时存量物料全部挂到它上面）与账号自建的私有库 `kind=private`（`owner` 是建立人，同一个人的库不同名）；`revision`（每成功导入一次加一）、`materialCount`、`contentHash` 与 `lastImportJob` 由导入服务写入 | `owner`→users、`lastImportJob`→import-jobs | `materials/collections/MaterialLibraries.ts` |
+| 物料 | `material-libraries` | 物料库：物料、参数与别名挂在哪个库上，一次匹配只在一个库里找候选。系统库 `kind=system`（平台自带，升级时存量物料全部挂到它上面）与账号自建的私有库 `kind=private`（`owner` 是建立人，同一个人的库不同名）；`revision`（每成功导入或回滚一次加一）、`materialCount`、`contentHash` 与 `lastImportJob` 由导入与回滚服务写入 | `owner`→users、`lastImportJob`→import-jobs | `materials/collections/MaterialLibraries.ts` |
+| 物料 | `material-library-members` | 私有物料库共享给哪些账号、各是什么角色（`viewer` / `importer` / `manager`）；同一库同一人一条，最多 50 个成员；只由成员服务写并留审计 | `library`→material-libraries、`user`→users、`addedBy`→users | `materials/collections/MaterialLibraryMembers.ts` |
+| 物料 | `material-library-revisions` | 物料库的修订历史：每次导入与回滚一条，带来源文件与哈希、差异摘要与那一版的完整快照（快照只供回滚读，不下发）；同一库的修订号唯一，只追加 | `library`→material-libraries、`importJob`→import-jobs、`createdBy`→users | `materials/collections/MaterialLibraryRevisions.ts` |
 | 客户 | `customers` | 客户主档：复核时限、四眼审批开关、品牌与报价偏好 | `preferredExportTemplate`、`preferredMatchingProfile` | `customers/collections/Customers.ts` |
 | 客户 | `projects` | 项目 / 机型：把同一机型的多份 BOM 串成一条主线 | `customer` | `customers/collections/Projects.ts` |
 | 身份 | `users` | 账号：角色、客户范围、两步验证、会话 | `role`→roles、`accessibleCustomers`→customers | `identity/collections/Users.ts` |
@@ -254,7 +256,7 @@ draft → issued → accepted | rejected
 
 ## 迁移 {#migrations}
 
-- **位置与命名**：`apps/web/src/migrations/`，`index.ts` 里登记了 74 条迁移（2026-12-24），目录里是 74 个迁移文件与 3 份 Payload 生成的结构快照（`.json`）。Payload 生成的结构迁移形如 `20260915_171949.ts` 并带同名 `.json` 逻辑快照；数据迁移（`*_data.ts`、`20261125_013500_backfill_import_job_params.ts`）与手写的特殊迁移（`add-trgm-indexes.ts`、`sanitize-audit-secrets.ts`、`20261210_110000_rule_simulation_truth_rows.ts`、`20261211_010000_request_errors.ts`、`20261211_020000_material_change_request_previous.ts`、`20261213_020000_bom_sub_bom_and_quotation_levels.ts`、`20261217_010000_compare_sessions_and_decisions.ts`、`20261226_010000_material_libraries.ts`、`20261226_010100_libraries_own_permission_enum.ts`、`20261226_010200_libraries_own_roles.ts`）用语义名。物料库这一轮的三个迁移（`20261226_010000_material_libraries.ts`、`20261226_010100_libraries_own_permission_enum.ts`、`20261226_010200_libraries_own_roles.ts`）是目录里最新的三个文件。
+- **位置与命名**：`apps/web/src/migrations/`，`index.ts` 里登记了 75 条迁移（2026-12-24），目录里是 75 个迁移文件与 3 份 Payload 生成的结构快照（`.json`）。Payload 生成的结构迁移形如 `20260915_171949.ts` 并带同名 `.json` 逻辑快照；数据迁移（`*_data.ts`、`20261125_013500_backfill_import_job_params.ts`）与手写的特殊迁移（`add-trgm-indexes.ts`、`sanitize-audit-secrets.ts`、`20261210_110000_rule_simulation_truth_rows.ts`、`20261211_010000_request_errors.ts`、`20261211_020000_material_change_request_previous.ts`、`20261213_020000_bom_sub_bom_and_quotation_levels.ts`、`20261217_010000_compare_sessions_and_decisions.ts`、`20261226_010000_material_libraries.ts`、`20261226_010100_libraries_own_permission_enum.ts`、`20261226_010200_libraries_own_roles.ts`）用语义名。物料库这一轮的三个迁移（`20261226_010000_material_libraries.ts`、`20261226_010100_libraries_own_permission_enum.ts`、`20261226_010200_libraries_own_roles.ts`）是目录里最新的三个文件。
 - **执行**：`pnpm migrate`（根 `package.json` 转到 apps/web 的 `scripts/migrate.ts`）。人在交互终端里跑会先弹确认；非交互终端（CI、脚本）自动带 `--force`。执行完成后脚本会整理迁移批次号（`lib/db/migrationBatches.ts`），否则 `migrate:down` 会一次退掉此后的全部迁移。生成新迁移用 `pnpm migrate:create`。
 - **结构推送的口子收得很窄**：`PAYLOAD_DB_PUSH=true` 只在连接串指向名字以 `_push` 结尾的一次性库时生效（`lib/env.ts` 的 `schemaPushEnabled`），其余情况启动时告警并忽略。生产环境一律走迁移。
 - **数据库要事先建好**：适配器配了 `disableCreateDatabase: true`——Payload 默认「连不上就自己建空库」被关掉，连接串里库名写错时启动直接失败，不会静默把表结构推进一个空库。
@@ -262,6 +264,8 @@ draft → issued → accepted | rejected
 ### 物料库 {#material-libraries}
 
 物料主数据按库归属（v2.32.0 起）。`material-libraries` 是归属单位：系统库一行（固定的 ID，迁移写入；`kind = system`，没有归属人），其余是账号建的私有库（`kind = private`，`owner` 是建立人；同一个人的库不同名，每个账号最多 20 个）。物料、参数、别名各带 `library_id`（非空，默认系统库），物料的唯一性从「全库编码唯一」变成「库里编码唯一」：`(library_id, material_code)`。类别与制造商仍是全局的。导入任务与暂存记录带 `library_id`，BOM 与匹配运行带 `material_library_id`，都是库被删时置空的关系。
+
+v2.34.0 起加了两张表：`material_library_members` 让建立人把私有库按 viewer / importer / manager 共享给其他账号（同一库同一人一条，唯一索引兜底）；`material_library_revisions` 每次导入与每次回滚各记一条修订（修订号、来源文件与哈希、差异摘要与完整快照，同一库的修订号唯一）。迁移 `20261228_010000_library_members_and_revisions.ts` 还给已有的每个库补了一条基线修订（当前修订号、当前快照），并在 API 密钥作用域枚举里追加了 `customers:write`、`projects:read`、`projects:write`。
 
 | 字段 | 谁写 | 说明 |
 | --- | --- | --- |
@@ -294,7 +298,7 @@ draft → issued → accepted | rejected
 
 照实写，改动前先知道：
 
-- **物料库的修订号只是计数**（v2.32.0 起）：每成功导入一次加一，不保存每一版的物料明细；匹配运行记下的「第几版」只说明对着哪一次导入之后的数据，不能回退到某一版。私有库只属于建立它的账号，客户范围相同的同事读不到库里的物料。库被删后 BOM 与匹配运行上的关系置空，重跑退回系统库（运行统计里的快照还在）。
+- **物料库的修订历史与共享**（v2.34.0 起）：每次导入与回滚各记一条修订（差异摘要与完整快照；已有库由迁移补一条当前状态的基线修订，升级之前的历史没有快照），回滚写成新的修订并把物料、参数与别名恢复成目标版（多余物料未引用则删除、被引用则停用；收藏不随快照回滚）。私有库可按成员共享（viewer / importer / manager，每个库最多 50 人，系统库不共享）；没有共享时，客户范围相同的同事读不到库里的物料。库被删后 BOM 与匹配运行上的关系置空，重跑退回系统库（运行统计里的快照还在）。
 - **`matching-runs` 的 `cancelled` 只是枚举值**：目前没有代码路径把运行置为已取消；运行以失败或完成收尾，重跑永远新建运行。
 - **`external-links` 对站内实体不是外键**：`localCollection` + `localId` 是字符串，站内记录改名或删除时台账不会级联，核对要靠 `lastSyncedAt` 与同步摘要。
 - **Payload 内部集合的行为以 Payload 文档为准**：本项目只确认了它们由 Payload 自建自管、业务代码不直接使用，更深的行为（编辑锁的持有与释放等）未在本仓库核实。

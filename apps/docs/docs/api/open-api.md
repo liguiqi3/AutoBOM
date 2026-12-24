@@ -72,9 +72,12 @@ X-API-Key: abk_live_0123456789abcdef…
 | `boms:read` | BOM：查看 | 读 BOM 列表与详情、导出结果、查任务、查用量；`persist: false` 的同步转化；Odoo 的 ECO 差异；换版对比与对比记录的列表、详情 |
 | `boms:write` | BOM：上传转化 | 异步转化（JSON 与 Odoo 清单）、Excel 导入；`persist: true` 的同步转化 |
 | `materials:read` | 物料：查看 | 检索物料、批量匹配推荐 |
-| `libraries:read` | 物料：查看 | 列出与查看物料库（`GET /material-libraries`、`GET /material-libraries/{id}`）（v2.33.0 起） |
-| `libraries:write` | 物料库：自建维护 | 新建、改名与删除自己的物料库，往物料库导入物料表（v2.33.0 起） |
+| `libraries:read` | 物料：查看 | 列出与查看物料库（`GET /material-libraries`、`GET /material-libraries/{id}`）（v2.33.0 起）；成员清单、修订历史与导出（v2.34.0 起） |
+| `libraries:write` | 物料库：自建维护 | 新建、改名与删除自己的物料库，往物料库导入物料表，管理成员与回滚修订（v2.33.0 起，成员与回滚 v2.34.0 起） |
 | `customers:read` | 客户：查看 | 客户列表与客户详情（v2.33.0 起） |
+| `customers:write` | 客户：维护 | 新建客户与修改客户（v2.34.0 起） |
+| `projects:read` | 客户：查看 | 列出客户范围内的项目（v2.34.0 起） |
+| `projects:write` | 客户：维护 | 新建项目（v2.34.0 起） |
 | `materials:write` | 物料：维护 | （保留）目前没有只凭它的接口 |
 | `deliveries:read` | BOM：查看 | 读交付台账 |
 | `deliveries:write` | BOM：导出 | 生成交付包；一切把 BOM 内容写出 AutoBOM 的调用：一键同步、Odoo 推送、`pushBack`、Jira 建单、Confluence 发布、重试自动联动 |
@@ -242,8 +245,18 @@ Excel 导入与两条异步转化接口都是「受理 → 后台跑 → 取结�
 | `PATCH /material-libraries/{id}` | `libraries:write` | 200 | 401、403、422、429、500 | 改名或改说明 |
 | `DELETE /material-libraries/{id}` | `libraries:write` | 200 | 401、403、422、429、500 | 删除自己的私有库（被引用的拒绝） |
 | `POST /material-libraries/{id}/import` | `libraries:write` | 202；重复 200 | 401、403、413、422、429、500 | 往物料库导入物料表（Excel 异步，经队列与 Worker） |
+| `GET /material-libraries/{id}/members` | `libraries:read` | 200 | 401、403、422、429、500 | 物料库的成员清单；v2.34.0 起 |
+| `POST /material-libraries/{id}/members` | `libraries:write` | 200 | 401、403、422、429、500 | 添加成员或修改成员角色 |
+| `DELETE /material-libraries/{id}/members` | `libraries:write` | 200 | 401、403、422、429、500 | 移除物料库成员 |
+| `GET /material-libraries/{id}/revisions` | `libraries:read` | 200 | 401、403、422、429、500 | 物料库的修订历史（含差异摘要） |
+| `POST /material-libraries/{id}/revisions` | `libraries:write` | 200 | 401、403、422、429、500 | 把物料库回滚到某个修订（写成新修订） |
+| `GET /material-libraries/{id}/export` | `libraries:read` | 200 | 401、403、422、429、500 | 导出物料库为 Excel 工作簿 |
 | `GET /customers` | `customers:read` | 200 | 401、403、422、429、500 | 客户列表（按客户范围） |
+| `POST /customers` | `customers:write` | 201 | 401、403、422、429、500 | 新建客户 |
 | `GET /customers/{id}` | `customers:read` | 200 | 401、403、404、429、500 | 一个客户 |
+| `PATCH /customers/{id}` | `customers:write` | 200 | 401、403、404、422、429、500 | 修改客户 |
+| `GET /projects` | `projects:read` | 200 | 401、403、429、500 | 客户范围内的项目清单 |
+| `POST /projects` | `projects:write` | 201 | 401、403、422、429、500 | 新建项目 |
 | `POST /materials/match` | `materials:read` | 200 | 401、403、413、422、429、500 | 批量匹配推荐 |
 | `GET /materials/{id}/usage` | `materials:read` | 200 | 401、403、404、429、500 | 一只物料的使用记录（复用统计） |
 | `GET /deliveries` | `deliveries:read` | 200 | 401、403、429、500 | 交付台账 |
@@ -574,7 +587,7 @@ Excel 导入与两条异步转化接口都是「受理 → 后台跑 → 取结�
 
 ## 物料库与客户 {#libraries-endpoints}
 
-物料库的界面、概念与权限见[物料与物料治理接口](/api/materials#libraries)。这里的五个接口让外部系统维护自己的物料库，两个接口读客户列表；都要先有对应的作用域（见[作用域](#scopes)），密钥绑定账号也要有对应的权限点，再按库与客户范围的归属核对。每个私有库属于建它的账号：别人读不到、改不了，读不到时 `GET` 回 404、`PATCH` / `DELETE` 回 422 或 403。物料库的读接口（列表与详情）用 `libraries:read` 作用域（对应「物料：查看」），要维护自己的库用 `libraries:write`（对应「物料库：自建维护」）。
+物料库的界面、概念与权限见[物料与物料治理接口](/api/materials#libraries)。这里的接口让外部系统维护自己的物料库（含成员共享、修订历史与回滚、导出），读写客户与项目；都要先有对应的作用域（见[作用域](#scopes)），密钥绑定账号也要有对应的权限点，再按库与客户范围的归属核对。每个私有库属于建它的账号，可以按成员共享（viewer 只读、importer 可导入与回滚、manager 还可改名与管理成员）；读不到的库 `GET` 回 404、`PATCH` / `DELETE` 回 422 或 403。物料库的读接口（列表、详情、成员、修订、导出）用 `libraries:read` 作用域（对应「物料：查看」），维护自己的库、管理成员与回滚修订用 `libraries:write`（对应「物料库：自建维护」）。
 
 ### `GET /material-libraries`：可用的物料库 {#list-material-libraries}
 
@@ -614,7 +627,37 @@ Excel 导入与两条异步转化接口都是「受理 → 后台跑 → 取结�
 { "id": "…", "name": "ExampleWorks", "code": "DEMO-EXAMPLEWORKS", "status": "active", "aliases": [], "updatedAt": "2026-12-24T03:00:00.000Z" }
 ```
 
-客户的新建与修改仍在后台或应用里按「客户：维护」权限点做；开放接口这里只读。
+### `POST /material-libraries/{id}/members`：添加成员或修改角色 {#set-material-library-member}
+
+作用域 `libraries:write`。请求体：`role`（必填，`viewer` / `importer` / `manager`）与 `email`（按邮箱或用户名认人）或 `userId`（按账号 ID 认人）至少给一个。同一个人只有一个角色，已有成员就改角色；回 200 与 `{ userId, email, username, role, addedAt }`。只有建立人、manager 成员或数据范围是「全部」且有「物料：维护」的账号能管成员；系统物料库不共享（422）；不能加建立人、停用或找不到的账号，每个库最多 50 个成员（都是 422）。移出后用 `DELETE /material-libraries/{id}/members`（请求体 `{ userId }`），移出后这个账号立即不能再读这个库、不能再用它匹配。
+
+### `GET /material-libraries/{id}/revisions`：修订历史 {#list-material-library-revisions}
+
+作用域 `libraries:read`。从新到旧列出每次导入与每次回滚：`revision`、`kind`（`import` / `restore`）、`restoredFrom`、`sourceHash`、`sourceFilename`、`summary`（`total`、`added`、`changed`、`unchanged`、`removed`，被停用的 `deactivated`，示例编码 `changes.added` / `changes.changed` / `changes.removed`，最多各 100 条，超出时 `truncated: true`）、`createdByLabel` 与 `createdAt`。快照正文不下发。
+
+### `POST /material-libraries/{id}/revisions`：回滚到某个修订 {#restore-material-library-revision}
+
+作用域 `libraries:write`。请求体 `{ revision }`：把库里的物料、参数与别名恢复成那一版的样子，写成新的一个修订（修订号加一、`kind` 为 `restore`、`restoredFrom` 为目标修订），不删历史；回 `{ revision, restoredFrom, summary }`。最新那一版多出来的物料，没有被匹配候选、复核结论、使用记录、价格、报价、真值记录或变更申请引用的删掉，仍被引用的停用（反激活、生命周期置为 `eol`，计入 `summary.deactivated`）。只有建立人、importer / manager 成员、或数据范围是「全部」的账号（系统库要「物料：维护」）能回滚；已经是当前修订、没有这个修订回 422。
+
+### `GET /material-libraries/{id}/export`：导出物料库 {#export-material-library}
+
+作用域 `libraries:read`。回一个 `.xlsx` 附件（`Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`），列与导入用的物料表一致，可以再导回同一个库。
+
+### `POST /customers`：新建客户 {#create-customer}
+
+作用域 `customers:write`（对应「客户：维护」权限点）。请求体：`name`（必填）、`code`（可选，不给按名称生成）、`status`（`active` / `inactive`，默认 `active`）、`aliases`（字符串数组）、`contactInfo`（对象）、`notes`。回 201 与建好的客户。客户名与已有客户不区分大小写地重复、或客户编码重复回 422。
+
+### `PATCH /customers/{id}`：修改客户 {#update-customer}
+
+作用域 `customers:write`。请求体字段同新建（全部可选，没带的字段不动）；只改客户范围里读得到的客户，读不到按不存在回 404。回 200 与改好之后的客户。
+
+### `GET /projects`：项目清单 {#list-projects}
+
+作用域 `projects:read`（对应「客户：查看」权限点）。按客户范围列出项目，最多 200 条，按最近改动在前。查询参数 `customerId`、`status`（`active` / `on_hold` / `archived`，认不出的值忽略）、`q`（按名称或编码包含匹配）。`data` 每项：`id`、`name`、`code`、`customerId`、`customerName`、`status`、`notes`、`updatedAt`。
+
+### `POST /projects`：新建项目 {#create-project}
+
+作用域 `projects:write`（对应「客户：维护」权限点）。请求体：`name`（必填，最多 100 个字符）、`customerId`（必填，要在账号的客户范围内）、`code`（可选，缺省按名称生成，同一客户下不区分大小写唯一）、`status`（默认 `active`）、`notes`。回 201 与建好的项目；客户不在范围内回 403，客户不存在、编码重复或请求体不合法回 422。
 
 ### `GET /customers/{id}`：一个客户 {#get-customer}
 

@@ -9,9 +9,11 @@ import { StatusBadge } from '@/components/StatusBadge'
 import { useT } from '@/i18n/I18nProvider'
 import { importJobRoute } from '@/lib/adminRoutes'
 
-// 「我的物料库」的面板：新建物料库的表单与库的清单。清单的数据由服务端页面取（物料模块的服务），
-// 这里只有表单与操作：新建走 POST /api/material-libraries，导入走 POST /api/admin/imports（与后台的数据导入同一个接口，
-// 带上目标库），改名与删除走 /api/material-libraries/[id]。失败时把接口回的原因显示出来，不先改界面
+// 「我的物料库」的面板（清单第 205 节，第 207 节加上成员共享、修订历史/回滚、导入预览与导出）。
+// 清单的数据由服务端页面取（物料模块的服务），这里只有表单与操作：新建走 POST /api/material-libraries，
+// 导入走 POST /api/admin/imports，预览走 /api/material-libraries/[id]/preview，改名、删除、成员与修订走 /api/material-libraries/[id]；
+// 失败时把接口回的原因显示出来，不先改界面
+export type LibraryMemberRole = 'viewer' | 'importer' | 'manager'
 export type LibraryRow = {
   id: string
   name: string
@@ -19,10 +21,60 @@ export type LibraryRow = {
   description: string
   revision: number
   materialCount: number
+  role: 'system' | 'owner' | 'maintainer' | LibraryMemberRole
+  sharedWithMe: boolean
+  ownerLabel: string
   canImport: boolean
   canManage: boolean
+  canDelete: boolean
+  canManageMembers: boolean
+  canRestore: boolean
   updatedAt: string
   lastImport: { id: string; status: string; createdAt: string } | null
+}
+
+type MemberRow = { userId: string; email: string; username: string; role: LibraryMemberRole; addedAt: string }
+type RevisionSummary = {
+  total: number
+  added: number
+  changed: number
+  unchanged: number
+  removed: number
+  deactivated?: number
+  changes: {
+    added: string[]
+    changed: Array<{ code: string; fields: string[] }>
+    removed: string[]
+    deactivated?: string[]
+  }
+  baseline?: boolean
+  truncated?: boolean
+}
+type RevisionRow = {
+  revision: number
+  kind: 'import' | 'restore'
+  restoredFrom: number | null
+  sourceHash: string
+  sourceFilename: string
+  summary: RevisionSummary | null
+  createdBy: string
+  createdByLabel: string
+  createdAt: string
+}
+type PreviewResult = {
+  total: number
+  valid: number
+  invalid: number
+  skipped: number
+  added: number
+  changed: number
+  unchanged: number
+  changes: {
+    added: string[]
+    changed: Array<{ code: string; fields: string[] }>
+    invalid: Array<{ rowNo: number; messages: string[] }>
+  }
+  truncated: boolean
 }
 
 const readMessage = async (response: Response, fallback: string) => {
@@ -30,15 +82,19 @@ const readMessage = async (response: Response, fallback: string) => {
   return response.ok ? '' : data.message || fallback
 }
 
-// 一个库的导入表单：选一个工作簿提交。受理之后页面会刷新列表，列表里的「最近导入」跟着任务状态更新
+const ROLE_VALUES: LibraryMemberRole[] = ['viewer', 'importer', 'manager']
+
+// 一个库的导入表单：选一个工作簿，可以先预览（不写库）再导入。受理之后页面会刷新列表，列表里的「最近导入」跟着任务状态更新
 const LibraryImportForm = ({ libraryId, disabled }: { libraryId: string; disabled: boolean }) => {
   const router = useRouter()
   const t = useT()
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
+  const [previewing, setPreviewing] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [jobId, setJobId] = useState('')
+  const [preview, setPreview] = useState<PreviewResult | null>(null)
 
   const submit = async () => {
     if (!file || busy) return
@@ -60,11 +116,48 @@ const LibraryImportForm = ({ libraryId, disabled }: { libraryId: string; disable
       setJobId(String(data.importJobId || ''))
       setMessage(t('lib.importStarted'))
       setFile(null)
+      setPreview(null)
       router.refresh()
     } catch {
       setError(t('lib.importFailed'))
     } finally {
       setBusy(false)
+    }
+  }
+
+  const runPreview = async () => {
+    if (!file || previewing || busy) return
+    setPreviewing(true)
+    setError('')
+    setPreview(null)
+    try {
+      const form = new FormData()
+      form.set('file', file)
+      const response = await fetch(`/api/material-libraries/${libraryId}/preview`, { method: 'POST', body: form })
+      const data = (await response.json().catch(() => ({}))) as Partial<PreviewResult> & { message?: string }
+      if (!response.ok) {
+        setError(data.message || t('lib.preview.failed'))
+        return
+      }
+      setPreview({
+        total: Number(data.total ?? 0),
+        valid: Number(data.valid ?? 0),
+        invalid: Number(data.invalid ?? 0),
+        skipped: Number(data.skipped ?? 0),
+        added: Number(data.added ?? 0),
+        changed: Number(data.changed ?? 0),
+        unchanged: Number(data.unchanged ?? 0),
+        changes: {
+          added: Array.isArray(data.changes?.added) ? data.changes.added : [],
+          changed: Array.isArray(data.changes?.changed) ? data.changes.changed : [],
+          invalid: Array.isArray(data.changes?.invalid) ? data.changes.invalid : [],
+        },
+        truncated: Boolean(data.truncated),
+      })
+    } catch {
+      setError(t('lib.preview.failed'))
+    } finally {
+      setPreviewing(false)
     }
   }
 
@@ -76,13 +169,28 @@ const LibraryImportForm = ({ libraryId, disabled }: { libraryId: string; disable
           accept=".xlsx,.xlsm"
           className="file-pick-input"
           data-testid={`library-import-file-${libraryId}`}
-          disabled={disabled || busy}
-          onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+          disabled={disabled || busy || previewing}
+          onChange={(event) => {
+            setFile(event.target.files?.[0] ?? null)
+            setPreview(null)
+            setError('')
+            setMessage('')
+            setJobId('')
+          }}
           type="file"
         />
         <span className="button">{file ? file.name : t('import.file.pick')}</span>
       </span>
-      <button className="button sm" data-testid={`library-import-submit-${libraryId}`} disabled={disabled || busy || !file} onClick={submit} type="button">
+      <button
+        className="button sm"
+        data-testid={`library-import-preview-${libraryId}`}
+        disabled={disabled || busy || previewing || !file}
+        onClick={() => void runPreview()}
+        type="button"
+      >
+        {previewing ? t('lib.preview.loading') : t('lib.preview.button')}
+      </button>
+      <button className="button sm" data-testid={`library-import-submit-${libraryId}`} disabled={disabled || busy || previewing || !file} onClick={submit} type="button">
         {busy ? t('lib.importing') : t('lib.importButton')}
       </button>
       {message && <span className="muted">{message}</span>}
@@ -95,6 +203,45 @@ const LibraryImportForm = ({ libraryId, disabled }: { libraryId: string; disable
         <span className="error" role="alert">
           {error}
         </span>
+      )}
+      {preview && (
+        <div className="library-preview" data-testid={`library-preview-result-${libraryId}`}>
+          <strong>{t('lib.preview.title')}</strong>
+          <div className="library-preview-counts">
+            <span>{t('lib.preview.total')}: {preview.total}</span>
+            <span>{t('lib.preview.valid')}: {preview.valid}</span>
+            <span>{t('lib.preview.invalid')}: {preview.invalid}</span>
+            <span>{t('lib.preview.skipped')}: {preview.skipped}</span>
+            <span>{t('lib.preview.added')}: {preview.added}</span>
+            <span>{t('lib.preview.changed')}: {preview.changed}</span>
+            <span>{t('lib.preview.unchanged')}: {preview.unchanged}</span>
+          </div>
+          {preview.added === 0 && preview.changed === 0 && preview.invalid === 0 && <div className="muted">{t('lib.preview.noChanges')}</div>}
+          {preview.changes.added.length > 0 && (
+            <div>
+              {t('lib.preview.addedSample')}: <span className="mono">{preview.changes.added.join(', ')}</span>
+            </div>
+          )}
+          {preview.changes.changed.length > 0 && (
+            <div>
+              {t('lib.preview.changedSample')}:{' '}
+              <span className="mono">{preview.changes.changed.map((item) => `${item.code} (${item.fields.join(', ')})`).join('; ')}</span>
+            </div>
+          )}
+          {preview.changes.invalid.length > 0 && (
+            <div>
+              {t('lib.preview.invalidRows')}:
+              <ul>
+                {preview.changes.invalid.map((item) => (
+                  <li key={item.rowNo}>
+                    {t('lib.preview.row').replace('{row}', String(item.rowNo))} {item.messages.join('; ')}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {preview.truncated && <div className="muted">{t('lib.preview.truncated')}</div>}
+        </div>
       )}
     </div>
   )
@@ -154,31 +301,463 @@ const LibraryManageActions = ({ library, displayName }: { library: LibraryRow; d
     }
   }
 
+  if (!library.canManage && !library.canDelete) return null
+
   return (
     <div className="library-manage">
-      {editing ? (
-        <div className="library-rename">
-          <input aria-label={t('lib.nameLabel')} data-testid={`library-rename-name-${library.id}`} maxLength={60} onChange={(event) => setName(event.target.value)} value={name} />
-          <input aria-label={t('lib.descLabel')} maxLength={500} onChange={(event) => setDescription(event.target.value)} placeholder={t('lib.descLabel')} value={description} />
-          <button className="button sm" data-testid={`library-rename-save-${library.id}`} disabled={busy || !name.trim()} onClick={rename} type="button">
-            {t('common.save')}
+      {library.canManage &&
+        (editing ? (
+          <div className="library-rename">
+            <input aria-label={t('lib.nameLabel')} data-testid={`library-rename-name-${library.id}`} maxLength={60} onChange={(event) => setName(event.target.value)} value={name} />
+            <input aria-label={t('lib.descLabel')} maxLength={500} onChange={(event) => setDescription(event.target.value)} placeholder={t('lib.descLabel')} value={description} />
+            <button className="button sm" data-testid={`library-rename-save-${library.id}`} disabled={busy || !name.trim()} onClick={rename} type="button">
+              {t('common.save')}
+            </button>
+            <button className="button sm" disabled={busy} onClick={() => setEditing(false)} type="button">
+              {t('common.cancel')}
+            </button>
+          </div>
+        ) : (
+          <button className="button sm" data-testid={`library-rename-${library.id}`} disabled={busy} onClick={() => setEditing(true)} type="button">
+            {t('lib.rename')}
           </button>
-          <button className="button sm" disabled={busy} onClick={() => setEditing(false)} type="button">
-            {t('common.cancel')}
-          </button>
-        </div>
-      ) : (
-        <button className="button sm" data-testid={`library-rename-${library.id}`} disabled={busy} onClick={() => setEditing(true)} type="button">
-          {t('lib.rename')}
+        ))}
+      {library.canDelete && (
+        <button className="button sm danger" data-testid={`library-delete-${library.id}`} disabled={busy} onClick={remove} type="button">
+          {t('lib.delete')}
         </button>
       )}
-      <button className="button sm danger" data-testid={`library-delete-${library.id}`} disabled={busy} onClick={remove} type="button">
-        {t('lib.delete')}
+      {error && (
+        <span className="error" role="alert">
+          {error}
+        </span>
+      )}
+    </div>
+  )
+}
+
+// 导出物料库为 Excel：取附件再触发下载，失败时把原因显示出来
+const LibraryExportButton = ({ libraryId }: { libraryId: string }) => {
+  const t = useT()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  const download = async () => {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const response = await fetch(`/api/material-libraries/${libraryId}/export`)
+      if (!response.ok) {
+        setError(await readMessage(response, t('lib.exportFailed')))
+        return
+      }
+      const blob = await response.blob()
+      const disposition = response.headers.get('Content-Disposition') || ''
+      const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1]
+      const filename = encoded ? decodeURIComponent(encoded) : 'material-library.xlsx'
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = filename
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+      URL.revokeObjectURL(url)
+    } catch {
+      setError(t('lib.exportFailed'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <span className="library-export">
+      <button className="button sm" data-testid={`library-export-${libraryId}`} disabled={busy} onClick={() => void download()} type="button">
+        {t('lib.export')}
       </button>
       {error && (
         <span className="error" role="alert">
           {error}
         </span>
+      )}
+    </span>
+  )
+}
+
+// 成员清单与共享：能读这个库的人都能看；建立人、manager 成员或范围是全部的物料维护能添加、改角色与移除
+const LibraryMembersPanel = ({ library, displayName, canManage }: { library: LibraryRow; displayName: string; canManage: boolean }) => {
+  const t = useT()
+  const [members, setMembers] = useState<MemberRow[]>([])
+  const [loading, setLoading] = useState(true)
+  const [email, setEmail] = useState('')
+  const [role, setRole] = useState<LibraryMemberRole>('viewer')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+
+  const load = async () => {
+    try {
+      const response = await fetch(`/api/material-libraries/${library.id}/members`)
+      const data = (await response.json().catch(() => ({}))) as { members?: MemberRow[]; message?: string }
+      if (!response.ok) {
+        setError(data.message || t('lib.members.loadFailed'))
+        return
+      }
+      setMembers(Array.isArray(data.members) ? data.members : [])
+      setError('')
+    } catch {
+      setError(t('lib.members.loadFailed'))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    let cancelled = false
+    void (async () => {
+      try {
+        const response = await fetch(`/api/material-libraries/${library.id}/members`)
+        const data = (await response.json().catch(() => ({}))) as { members?: MemberRow[]; message?: string }
+        if (cancelled) return
+        if (!response.ok) {
+          setError(data.message || t('lib.members.loadFailed'))
+          return
+        }
+        setMembers(Array.isArray(data.members) ? data.members : [])
+        setError('')
+      } catch {
+        if (!cancelled) setError(t('lib.members.loadFailed'))
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [library.id])
+
+  const saveMember = async () => {
+    if (!email.trim() || busy) return
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      const response = await fetch(`/api/material-libraries/${library.id}/members`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim(), role }),
+      })
+      const failure = await readMessage(response, t('lib.members.addFailed'))
+      if (failure) {
+        setError(failure)
+        return
+      }
+      setEmail('')
+      setMessage(t('lib.members.added'))
+      await load()
+    } catch {
+      setError(t('lib.members.addFailed'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const removeMember = async (member: MemberRow) => {
+    if (busy) return
+    const who = member.email || member.username || member.userId
+    if (!window.confirm(t('lib.members.removeConfirm').replace('{name}', who).replace('{library}', displayName))) return
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      const response = await fetch(`/api/material-libraries/${library.id}/members`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: member.userId }),
+      })
+      const failure = await readMessage(response, t('lib.members.removeFailed'))
+      if (failure) {
+        setError(failure)
+        return
+      }
+      await load()
+    } catch {
+      setError(t('lib.members.removeFailed'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="library-members" data-testid={`library-members-${library.id}`}>
+      <p className="muted">{t('lib.members.hint')}</p>
+      {canManage && (
+        <form
+          className="filter-bar"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void saveMember()
+          }}
+        >
+          <div className="field">
+            <label htmlFor={`library-member-email-${library.id}`}>{t('lib.members.emailLabel')}</label>
+            <input
+              data-testid={`library-member-email-${library.id}`}
+              id={`library-member-email-${library.id}`}
+              maxLength={254}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder={t('lib.members.emailPlaceholder')}
+              value={email}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor={`library-member-role-${library.id}`}>{t('lib.members.roleLabel')}</label>
+            <select id={`library-member-role-${library.id}`} onChange={(event) => setRole(event.target.value as LibraryMemberRole)} value={role}>
+              {ROLE_VALUES.map((value) => (
+                <option key={value} value={value}>
+                  {t(`lib.role.${value}`)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button data-testid={`library-member-add-${library.id}`} disabled={busy || !email.trim()} type="submit">
+            {busy ? t('lib.members.adding') : t('lib.members.add')}
+          </button>
+        </form>
+      )}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {message && <p className="muted">{message}</p>}
+      {loading ? (
+        <p className="muted">…</p>
+      ) : members.length === 0 ? (
+        <p className="muted">{t('lib.members.empty')}</p>
+      ) : (
+        <ResizableTable storageKey="libraries.members">
+          <table>
+            <thead>
+              <tr>
+                <th>{t('lib.members.emailLabel')}</th>
+                <th>{t('lib.members.roleLabel')}</th>
+                <th>{t('lib.col.actions')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {members.map((member) => (
+                <tr key={member.userId}>
+                  <td>
+                    <strong>{member.email || member.username || member.userId}</strong>
+                    {member.email && member.username && member.username !== member.email && <div className="muted">{member.username}</div>}
+                  </td>
+                  <td>{t(`lib.role.${member.role}`)}</td>
+                  <td>
+                    {canManage && (
+                      <button className="button sm danger" disabled={busy} onClick={() => void removeMember(member)} type="button">
+                        {t('lib.members.remove')}
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </ResizableTable>
+      )}
+    </div>
+  )
+}
+
+// 修订历史：每次导入与每次回滚各一条，带差异摘要；能回滚的人可以把库恢复成某一版（写成新的修订）
+const LibraryRevisionsPanel = ({ library, displayName, canRestore }: { library: LibraryRow; displayName: string; canRestore: boolean }) => {
+  const router = useRouter()
+  const t = useT()
+  const [revisions, setRevisions] = useState<RevisionRow[]>([])
+  const [loading, setLoading] = useState(true)
+  const [busyRevision, setBusyRevision] = useState<number | null>(null)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+
+  const load = async () => {
+    try {
+      const response = await fetch(`/api/material-libraries/${library.id}/revisions`)
+      const data = (await response.json().catch(() => ({}))) as { revisions?: RevisionRow[]; message?: string }
+      if (!response.ok) {
+        setError(data.message || t('lib.revisions.loadFailed'))
+        return
+      }
+      setRevisions(Array.isArray(data.revisions) ? data.revisions : [])
+      setError('')
+    } catch {
+      setError(t('lib.revisions.loadFailed'))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    let cancelled = false
+    void (async () => {
+      try {
+        const response = await fetch(`/api/material-libraries/${library.id}/revisions`)
+        const data = (await response.json().catch(() => ({}))) as { revisions?: RevisionRow[]; message?: string }
+        if (cancelled) return
+        if (!response.ok) {
+          setError(data.message || t('lib.revisions.loadFailed'))
+          return
+        }
+        setRevisions(Array.isArray(data.revisions) ? data.revisions : [])
+        setError('')
+      } catch {
+        if (!cancelled) setError(t('lib.revisions.loadFailed'))
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [library.id])
+
+  const restore = async (revision: number) => {
+    if (busyRevision !== null) return
+    if (!window.confirm(t('lib.revisions.restoreConfirm').replace('{name}', displayName).replace('{revision}', String(revision)))) return
+    setBusyRevision(revision)
+    setError('')
+    setMessage('')
+    try {
+      const response = await fetch(`/api/material-libraries/${library.id}/revisions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ revision }),
+      })
+      const data = (await response.json().catch(() => ({}))) as { message?: string; revision?: number; restoredFrom?: number }
+      if (!response.ok) {
+        setError(data.message || t('lib.revisions.restoreFailed'))
+        return
+      }
+      setMessage(
+        t('lib.revisions.restored')
+          .replace('{revision}', String(data.revision ?? ''))
+          .replace('{from}', String(data.restoredFrom ?? revision)),
+      )
+      await load()
+      router.refresh()
+    } catch {
+      setError(t('lib.revisions.restoreFailed'))
+    } finally {
+      setBusyRevision(null)
+    }
+  }
+
+  return (
+    <div className="library-revisions" data-testid={`library-revisions-${library.id}`}>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {message && <p className="muted">{message}</p>}
+      {loading ? (
+        <p className="muted">…</p>
+      ) : revisions.length === 0 ? (
+        <p className="muted">{t('lib.revisions.empty')}</p>
+      ) : (
+        <ResizableTable storageKey="libraries.revisions">
+          <table>
+            <thead>
+              <tr>
+                <th>{t('lib.col.revision')}</th>
+                <th>{t('lib.revisions.col.when')}</th>
+                <th>{t('lib.revisions.col.detail')}</th>
+                <th>{t('lib.col.actions')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {revisions.map((revision) => {
+                const summary = revision.summary
+                const isCurrent = revision.revision === library.revision
+                return (
+                  <tr key={revision.revision}>
+                    <td className="mono-num">
+                      <strong>{revision.revision}</strong>
+                      <div className="inline-actions">
+                        <span>{revision.kind === 'restore' ? t('lib.revisions.kind.restore') : t('lib.revisions.kind.import')}</span>
+                        {isCurrent && <span>{t('lib.revisions.current')}</span>}
+                        {summary?.baseline && <span>{t('lib.revisions.baseline')}</span>}
+                      </div>
+                    </td>
+                    <td>
+                      <span>{revision.createdAt}</span>
+                      {revision.createdByLabel && <div className="muted">{t('lib.revisions.by').replace('{name}', revision.createdByLabel)}</div>}
+                      {revision.restoredFrom !== null && <div className="muted">{t('lib.revisions.restoredFrom').replace('{revision}', String(revision.restoredFrom))}</div>}
+                      {revision.sourceFilename && <div className="muted">{t('lib.revisions.source').replace('{name}', revision.sourceFilename)}</div>}
+                    </td>
+                    <td>
+                      {summary ? (
+                        <>
+                          <div className="inline-actions">
+                            <span>{t('lib.revisions.total').replace('{n}', String(summary.total))}</span>
+                            <span>{t('lib.revisions.added').replace('{n}', String(summary.added))}</span>
+                            <span>{t('lib.revisions.changed').replace('{n}', String(summary.changed))}</span>
+                            <span>{t('lib.revisions.unchanged').replace('{n}', String(summary.unchanged))}</span>
+                            <span>{t('lib.revisions.removed').replace('{n}', String(summary.removed))}</span>
+                            {typeof summary.deactivated === 'number' && summary.deactivated > 0 && (
+                              <span>{t('lib.revisions.deactivated').replace('{n}', String(summary.deactivated))}</span>
+                            )}
+                          </div>
+                          {summary.changes.added.length > 0 && (
+                            <div className="muted">
+                              {t('lib.revisions.addedList').replace('{list}', summary.changes.added.join(', '))}
+                            </div>
+                          )}
+                          {summary.changes.changed.length > 0 && (
+                            <div className="muted">
+                              {t('lib.revisions.changedList').replace(
+                                '{list}',
+                                summary.changes.changed.map((item) => `${item.code} (${item.fields.join(', ')})`).join('; '),
+                              )}
+                            </div>
+                          )}
+                          {summary.changes.removed.length > 0 && (
+                            <div className="muted">
+                              {t('lib.revisions.removedList').replace('{list}', summary.changes.removed.join(', '))}
+                            </div>
+                          )}
+                          {summary.changes.deactivated && summary.changes.deactivated.length > 0 && (
+                            <div className="muted">
+                              {t('lib.revisions.deactivatedList').replace('{list}', summary.changes.deactivated.join(', '))}
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <span className="muted">{t('lib.revisions.noSummary')}</span>
+                      )}
+                    </td>
+                    <td>
+                      {canRestore && !isCurrent && (
+                        <button
+                          className="button sm"
+                          data-testid={`library-restore-${library.id}-${revision.revision}`}
+                          disabled={busyRevision !== null}
+                          onClick={() => void restore(revision.revision)}
+                          type="button"
+                        >
+                          {busyRevision === revision.revision ? t('lib.revisions.restoring') : t('lib.revisions.restore')}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </ResizableTable>
       )}
     </div>
   )
@@ -191,6 +770,7 @@ export const LibrariesPanel = ({ libraries, canCreate, templateHref }: { librari
   const [description, setDescription] = useState('')
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState('')
+  const [panel, setPanel] = useState<{ libraryId: string; tab: 'members' | 'revisions' } | null>(null)
 
   // 有导入任务在排队或运行时每 4 秒刷新一次列表（服务端重新取物料数与任务状态），任务到终态就停
   const importing = libraries.some((library) => library.lastImport && ['queued', 'running'].includes(library.lastImport.status))
@@ -223,6 +803,12 @@ export const LibrariesPanel = ({ libraries, canCreate, templateHref }: { librari
     } finally {
       setCreating(false)
     }
+  }
+
+  const selected = panel ? libraries.find((library) => library.id === panel.libraryId) : undefined
+  const displayNameOf = (library: LibraryRow) => (library.kind === 'system' ? t('lib.systemName') : library.name)
+  const togglePanel = (libraryId: string, tab: 'members' | 'revisions') => {
+    setPanel((current) => (current && current.libraryId === libraryId && current.tab === tab ? null : { libraryId, tab }))
   }
 
   return (
@@ -279,12 +865,25 @@ export const LibrariesPanel = ({ libraries, canCreate, templateHref }: { librari
             </thead>
             <tbody>
               {libraries.map((library) => {
-                const displayName = library.kind === 'system' ? t('lib.systemName') : library.name
+                const displayName = displayNameOf(library)
                 return (
                   <tr data-testid={`library-row-${library.id}`} key={library.id}>
                     <td>
                       <strong>{displayName}</strong>
-                      <div className="muted">{library.kind === 'system' ? t('lib.systemDesc') : library.description}</div>
+                      <div className="inline-actions">
+                        <span>{t(`lib.role.${library.role}`)}</span>
+                        {library.sharedWithMe && <span>{t('lib.sharedBadge')}</span>}
+                      </div>
+                      {library.kind === 'system' ? (
+                        <div className="muted">{t('lib.systemDesc')}</div>
+                      ) : (
+                        <>
+                          {library.sharedWithMe && library.ownerLabel && (
+                            <div className="muted">{t('lib.ownerLabel').replace('{name}', library.ownerLabel)}</div>
+                          )}
+                          {library.description && <div className="muted">{library.description}</div>}
+                        </>
+                      )}
                     </td>
                     <td>{library.kind === 'system' ? t('lib.kind.system') : t('lib.kind.private')}</td>
                     <td className="mono-num" data-testid={`library-count-${library.id}`}>{library.materialCount}</td>
@@ -296,7 +895,16 @@ export const LibrariesPanel = ({ libraries, canCreate, templateHref }: { librari
                         <Link className="button sm" href={`/materials?library=${library.id}`}>
                           {t('lib.viewMaterials')}
                         </Link>
-                        {library.canManage && library.kind === 'private' && <LibraryManageActions displayName={displayName} library={library} />}
+                        <LibraryExportButton libraryId={library.id} />
+                        {library.kind === 'private' && (
+                          <button className="button sm" data-testid={`library-members-open-${library.id}`} onClick={() => togglePanel(library.id, 'members')} type="button">
+                            {t('lib.members')}
+                          </button>
+                        )}
+                        <button className="button sm" data-testid={`library-revisions-open-${library.id}`} onClick={() => togglePanel(library.id, 'revisions')} type="button">
+                          {t('lib.revisions')}
+                        </button>
+                        {library.kind === 'private' && <LibraryManageActions displayName={displayName} library={library} />}
                       </div>
                     </td>
                   </tr>
@@ -312,6 +920,24 @@ export const LibrariesPanel = ({ libraries, canCreate, templateHref }: { librari
             </tbody>
           </table>
         </ResizableTable>
+
+        {panel && selected && (
+          <div className="library-detail" data-testid={`library-detail-${selected.id}`} style={{ marginTop: 16 }}>
+            <div className="inline-actions" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
+              <h4>
+                {(panel.tab === 'members' ? t('lib.members.title') : t('lib.revisions.title')).replace('{name}', displayNameOf(selected))}
+              </h4>
+              <button className="button sm" onClick={() => setPanel(null)} type="button">
+                {t('common.close')}
+              </button>
+            </div>
+            {panel.tab === 'members' ? (
+              <LibraryMembersPanel canManage={selected.canManageMembers} displayName={displayNameOf(selected)} key={`${selected.id}-members`} library={selected} />
+            ) : (
+              <LibraryRevisionsPanel canRestore={selected.canRestore} displayName={displayNameOf(selected)} key={`${selected.id}-revisions`} library={selected} />
+            )}
+          </div>
+        )}
       </section>
     </>
   )

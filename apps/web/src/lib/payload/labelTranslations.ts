@@ -1131,9 +1131,25 @@ export const LABEL_TRANSLATIONS: Record<string, { ja: string; fr: string; de: st
   'System library': { ja: 'システムライブラリ', fr: 'Bibliothèque système', de: 'Systembibliothek', ko: '시스템 라이브러리' },
   // ── 物料库与客户列表的开放接口作用域（2026-12-24，清单第 206 节）──
   'Customers: read': { ja: '顧客：閲覧', fr: 'Clients : consultation', de: 'Kunden: Anzeigen', ko: '고객: 읽기' },
+  'Customers: write': { ja: '顧客：編集', fr: 'Clients : modification', de: 'Kunden: Bearbeiten', ko: '고객: 쓰기' },
+  'Projects: read': { ja: 'プロジェクト：閲覧', fr: 'Projets : consultation', de: 'Projekte: Anzeigen', ko: '프로젝트: 읽기' },
+  'Projects: write': { ja: 'プロジェクト：編集', fr: 'Projets : modification', de: 'Projekte: Bearbeiten', ko: '프로젝트: 쓰기' },
   'Libraries: read': { ja: '部品ライブラリ：閲覧', fr: 'Bibliothèques de composants : consultation', de: 'Materialbibliotheken: Anzeigen', ko: '자재 라이브러리: 읽기' },
   'Libraries: write': { ja: '部品ライブラリ：編集', fr: 'Bibliothèques de composants : modification', de: 'Materialbibliotheken: Bearbeiten', ko: '자재 라이브러리: 쓰기' },
   'Target material library': { ja: '対象の部品ライブラリ', fr: 'Bibliothèque de composants cible', de: 'Ziel-Materialbibliothek', ko: '대상 자재 라이브러리' },
+  // ── 物料库成员与修订历史（2026-12-24，清单第 207 节）──
+  'Material library member': { ja: '部品ライブラリのメンバー', fr: 'Membre de la bibliothèque de composants', de: 'Mitglied der Materialbibliothek', ko: '자재 라이브러리 구성원' },
+  'Material library members': { ja: '部品ライブラリのメンバー', fr: 'Membres de la bibliothèque de composants', de: 'Mitglieder der Materialbibliothek', ko: '자재 라이브러리 구성원' },
+  'Which accounts a private material library is shared with and with what role. Maintained by the library owner or a manager in "My material libraries" and through the API.': { ja: 'プライベートライブラリをどのアカウントとどの役割で共有するかを示します。ライブラリの作成者または管理者が「マイライブラリ」と API で保守します。', fr: 'Comptes avec lesquels une bibliothèque privée est partagée et leur rôle. Géré par le propriétaire ou un gestionnaire dans « Mes bibliothèques de composants » et par l’API.', de: 'Welche Konten eine private Materialbibliothek mit welcher Rolle nutzen dürfen. Gepflegt vom Eigentümer oder einem Manager in „Meine Materialbibliotheken“ und über die API.', ko: '개인 자재 라이브러리를 어떤 계정과 어떤 역할로 공유하는지 보여 줍니다. 라이브러리 소유자나 관리자가 "내 자재 라이브러리"와 API에서 관리합니다.' },
+  'Member': { ja: 'メンバー', fr: 'Membre', de: 'Mitglied', ko: '구성원' },
+  'Added by': { ja: '追加者', fr: 'Ajouté par', de: 'Hinzugefügt von', ko: '추가한 사람' },
+  'Material library revision': { ja: '部品ライブラリのリビジョン', fr: 'Révision de la bibliothèque de composants', de: 'Revision der Materialbibliothek', ko: '자재 라이브러리 리비전' },
+  'Material library revisions': { ja: '部品ライブラリのリビジョン', fr: 'Révisions de la bibliothèque de composants', de: 'Revisionen der Materialbibliothek', ko: '자재 라이브러리 리비전' },
+  'Restore': { ja: '復元', fr: 'Restaurer', de: 'Wiederherstellen', ko: '복원' },
+  'Restored from': { ja: '復元元', fr: 'Restauré depuis', de: 'Wiederhergestellt aus', ko: '복원 기준' },
+  'File name': { ja: 'ファイル名', fr: 'Nom du fichier', de: 'Dateiname', ko: '파일 이름' },
+  'Diff summary': { ja: '差分の概要', fr: 'Résumé des différences', de: 'Unterschiedsübersicht', ko: '차이 요약' },
+  'Snapshot': { ja: 'スナップショット', fr: 'Instantané', de: 'Schnappschuss', ko: '스냅샷' },
   'The unit that material master data belongs to: the system library is maintained by the platform, private libraries belong to the account that created them. The material count and revision change with imports and are not edited here.': { ja: '部品マスターデータの帰属単位。システムライブラリはプラットフォームが管理し、プライベートライブラリは作成したアカウントに属します。部品数とリビジョンはインポートで更新され、ここでは編集しません。', fr: 'L’unité à laquelle appartiennent les données de référence des composants : la bibliothèque système est maintenue par la plateforme, les bibliothèques privées appartiennent au compte qui les a créées. Le nombre de composants et la révision changent avec les imports et ne se modifient pas ici.', de: 'Die Einheit, zu der Materialstammdaten gehören: Die Systembibliothek wird von der Plattform gepflegt, private Bibliotheken gehören dem Konto, das sie angelegt hat. Materialanzahl und Revision ändern sich mit Importen und werden hier nicht bearbeitet.', ko: '자재 마스터 데이터가 속하는 단위입니다. 시스템 라이브러리는 플랫폼이 관리하고, 개인 라이브러리는 만든 계정에 속합니다. 자재 수와 리비전은 가져오기에 따라 바뀌며 여기서는 편집하지 않습니다.' },
 }
 // 译文与英文写法相同的叫法（同源词与专有名词，如德语的 Import、Status，法语的 Note，产品名 Jira、Payload、文件格式 Excel、PDF）。

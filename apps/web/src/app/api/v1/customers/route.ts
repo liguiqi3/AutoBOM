@@ -5,6 +5,7 @@ import { getPayloadClient } from '@/lib/payload'
 import { rateLimitHeaders } from '@/lib/security/rateLimit'
 import { handleRouteError } from '@/lib/utils/http'
 import { authenticateV1Request } from '@/modules/platform'
+import type { User } from '@/payload-types'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -16,6 +17,15 @@ const listSchema = z.object({
   q: z.string().trim().min(1).max(200).optional(),
   page: z.coerce.number().int().min(1).max(100000).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
+})
+
+const createSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  code: z.string().trim().max(60).optional(),
+  status: z.enum(['active', 'inactive']).optional(),
+  aliases: z.array(z.string().trim().min(1).max(200)).max(50).optional(),
+  contactInfo: z.record(z.string(), z.unknown()).optional(),
+  notes: z.string().max(2000).optional(),
 })
 
 const viewOf = (customer: { id: string | number; name?: string | null; code?: string | null; status?: string | null; updatedAt?: string | null; aliases?: Array<{ value?: string | null }> | null }) => ({
@@ -58,6 +68,32 @@ export async function GET(request: Request) {
       },
       { headers: rateLimitHeaders(auth.rateLimit) },
     )
+  } catch (err) {
+    return handleRouteError(err, undefined, request)
+  }
+}
+
+// 新建客户（清单第 207 节）：作用域 customers:write（对应「客户：维护」权限点）。编码没给就按名称生成（与后台同一个钩子）；
+// 客户名不允许与已有客户大小写不敏感地重复（422）
+export async function POST(request: Request) {
+  try {
+    const payload = await getPayloadClient()
+    const auth = await authenticateV1Request(payload, request, 'customers:write')
+    const body = createSchema.parse(await request.json().catch(() => ({})))
+    const created = await payload.create({
+      collection: 'customers',
+      data: {
+        name: body.name,
+        ...(body.code ? { code: body.code } : {}),
+        status: body.status ?? 'active',
+        ...(body.aliases ? { aliases: body.aliases.map((value) => ({ value })) } : {}),
+        ...(body.contactInfo !== undefined ? { contactInfo: body.contactInfo } : {}),
+        ...(body.notes !== undefined ? { notes: body.notes } : {}),
+      } as never,
+      user: auth.actor as unknown as User,
+      overrideAccess: false,
+    })
+    return NextResponse.json({ success: true, data: viewOf(created as never) }, { status: 201, headers: rateLimitHeaders(auth.rateLimit) })
   } catch (err) {
     return handleRouteError(err, undefined, request)
   }

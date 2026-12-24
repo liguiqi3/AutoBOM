@@ -273,8 +273,12 @@ Details in [Materials and material governance APIs](/api/materials).
 | `GET` / `POST` | `/api/materials/change-requests` | Material change requests: list, submit | Requires `materials.read` |
 | `POST` | `/api/materials/change-requests/{id}/decide` | Decide a change request | Requires `materials.write`; you cannot decide your own request |
 | `POST` | `/api/materials/merge` | Merge duplicate materials | Requires `materials.write` |
-| `GET` / `POST` | `/api/material-libraries` | List the material libraries the account can use (system library plus its own private ones); create a private library of its own | Reading `materials.read` or `libraries.own`; creating `libraries.own` |
-| `PATCH` / `DELETE` | `/api/material-libraries/{id}` | Rename and change the description; delete a private library (its materials, parameters, aliases and favorites go with it) | The owner needs `libraries.own`; or `materials.write` with the data scope "all" |
+| `GET` / `POST` | `/api/material-libraries` | List the material libraries the account can use (system library, own private ones and those shared with it); create a private library of its own | Reading `materials.read` or `libraries.own`; creating `libraries.own` |
+| `PATCH` / `DELETE` | `/api/material-libraries/{id}` | Rename and change the description; delete a private library (its materials, parameters, aliases and favorites go with it) | The owner, a manager member, or `materials.write` with the data scope "all"; deleting needs the owner or scope "all" |
+| `GET` / `POST` / `DELETE` | `/api/material-libraries/{id}/members` | Member list; add a member or change a role (viewer / importer / manager); remove a member | Reading any readable library; managing needs the owner, a manager member or `materials.write` with scope "all" |
+| `POST` | `/api/material-libraries/{id}/preview` | Preview an import (compare with the library, nothing written) | Same as importing (owner, importer / manager member, `jobs.import`, etc.) |
+| `GET` / `POST` | `/api/material-libraries/{id}/revisions` | Revision history (with diff summary); restore a revision (recorded as a new revision) | Reading; restoring needs the owner, an importer / manager member or scope "all" |
+| `GET` | `/api/material-libraries/{id}/export` | Export the library as an Excel workbook (columns match the import format) | Any readable library |
 | `GET` | `/api/material-libraries/template` | Download the sample material workbook (`samples/materials.xlsx`) | `libraries.own` or `jobs.import` |
 | Payload REST | `/api/materials`, `/api/material-aliases`, `/api/material-parameters`, etc. | Material master data | Collection access control |
 
@@ -367,7 +371,12 @@ The parameters, responses and status codes of every endpoint are in the [Open AP
 | `GET` / `POST` | `/api/v1/material-libraries` | Usable material libraries / create your own private library | `libraries:read` / `libraries:write` |
 | `GET` / `PATCH` / `DELETE` | `/api/v1/material-libraries/{id}` | One library / rename or change the description / delete a private library | `libraries:read` / `libraries:write` |
 | `POST` | `/api/v1/material-libraries/{id}/import` | Import a material sheet into a library (Excel, async via queue and worker) | `libraries:write` |
-| `GET` | `/api/v1/customers`, `/api/v1/customers/{id}` | Customer list and customer details (within the customer scope) | `customers:read` |
+| `GET` / `POST` / `DELETE` | `/api/v1/material-libraries/{id}/members` | Member list / add a member or change a role / remove a member | `libraries:read` / `libraries:write` |
+| `GET` / `POST` | `/api/v1/material-libraries/{id}/revisions` | Revision history / restore a revision (recorded as a new revision) | `libraries:read` / `libraries:write` |
+| `GET` | `/api/v1/material-libraries/{id}/export` | Export the library as an Excel workbook | `libraries:read` |
+| `GET` / `POST` | `/api/v1/customers` | Customer list (within the customer scope) / create a customer | `customers:read` / `customers:write` |
+| `GET` / `PATCH` | `/api/v1/customers/{id}` | One customer / update a customer | `customers:read` / `customers:write` |
+| `GET` / `POST` | `/api/v1/projects` | Projects within the customer scope / create a project | `projects:read` / `projects:write` |
 | `GET` / `POST` | `/api/v1/deliveries` | Delivery ledger / create a delivery package | `deliveries:read` / `deliveries:write` |
 | `GET` | `/api/v1/reports/analytics` | Operations statistics report | `reports:read` |
 | `GET` | `/api/v1/usage`, `/api/v1/usage/export` | Usage of this key (JSON / CSV) | Any scope |

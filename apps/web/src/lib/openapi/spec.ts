@@ -173,6 +173,68 @@ export const buildOpenApiSpec = (serverUrl?: string) => ({
           updatedAt: { type: 'string' },
         },
       },
+      LibraryMember: {
+        type: 'object',
+        properties: {
+          userId: { type: 'string', format: 'uuid' },
+          email: { type: 'string' },
+          username: { type: 'string' },
+          role: { type: 'string', enum: ['viewer', 'importer', 'manager'], description: 'viewer 只读；importer 可导入与回滚；manager 还可改名、管理成员' },
+          addedAt: { type: 'string' },
+        },
+      },
+      LibraryRevisionSummary: {
+        type: 'object',
+        properties: {
+          revision: { type: 'integer' },
+          kind: { type: 'string', enum: ['import', 'restore'], description: 'import 正常导入产生；restore 回滚产生（写成新的修订，不删历史）' },
+          restoredFrom: { type: 'integer', nullable: true, description: '回滚自第几版；导入产生的修订为 null' },
+          sourceHash: { type: 'string' },
+          sourceFilename: { type: 'string' },
+          summary: {
+            type: 'object',
+            nullable: true,
+            properties: {
+              total: { type: 'integer' },
+              added: { type: 'integer' },
+              changed: { type: 'integer' },
+              unchanged: { type: 'integer' },
+              removed: { type: 'integer' },
+              deactivated: { type: 'integer', nullable: true },
+              baseline: { type: 'boolean' },
+              truncated: { type: 'boolean' },
+              changes: {
+                type: 'object',
+                properties: {
+                  added: { type: 'array', items: { type: 'string' } },
+                  changed: {
+                    type: 'array',
+                    items: { type: 'object', properties: { code: { type: 'string' }, fields: { type: 'array', items: { type: 'string' } } } },
+                  },
+                  removed: { type: 'array', items: { type: 'string' } },
+                  deactivated: { type: 'array', items: { type: 'string' } },
+                },
+              },
+            },
+          },
+          createdBy: { type: 'string' },
+          createdByLabel: { type: 'string' },
+          createdAt: { type: 'string' },
+        },
+      },
+      ProjectSummary: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          name: { type: 'string' },
+          code: { type: 'string' },
+          customerId: { type: 'string', format: 'uuid' },
+          customerName: { type: 'string' },
+          status: { type: 'string', enum: ['active', 'on_hold', 'archived'] },
+          notes: { type: 'string' },
+          updatedAt: { type: 'string' },
+        },
+      },
       MaterialUsageEvent: {
         type: 'object',
         description: '一条使用记录：某一时刻「这份 BOM 用了这只料」（add）或不再算用了（remove）。',
@@ -1404,6 +1466,186 @@ export const buildOpenApiSpec = (serverUrl?: string) => ({
         },
       },
     },
+    // 物料库的成员共享、修订历史与导出（清单第 207 节）
+    '/material-libraries/{id}/members': {
+      get: {
+        summary: '列出物料库的成员',
+        operationId: 'listMaterialLibraryMembers',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' }, description: '物料库的 ID' }],
+        responses: {
+          '200': {
+            description: '成员清单（按加入先后）',
+            content: {
+              'application/json': {
+                schema: { type: 'object', properties: { success: { type: 'boolean' }, data: { type: 'array', items: { $ref: '#/components/schemas/LibraryMember' } } } },
+              },
+            },
+          },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 libraries:read 作用域、绑定账号（登录账号）没有「物料：查看」权限点，或无权使用这个物料库'),
+          '422': failure('物料库不存在（服务按 422 回）'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+      post: {
+        summary: '添加成员或修改成员角色',
+        operationId: 'setMaterialLibraryMember',
+        description: '按 userId 或 email 认人；同一个人只有一个角色，已有成员就改角色。只有建立人、manager 成员或范围是「全部」的「物料：维护」能管成员；系统物料库不共享',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' }, description: '物料库的 ID' }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['role'],
+                properties: {
+                  email: { type: 'string', description: '按邮箱或用户名认人；与 userId 至少给一个' },
+                  userId: { type: 'string', description: '按账号 ID 认人；与 email 至少给一个' },
+                  role: { type: 'string', enum: ['viewer', 'importer', 'manager'] },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description: '设好的成员（含账号的邮箱、用户名与角色）',
+            content: {
+              'application/json': {
+                schema: { type: 'object', properties: { success: { type: 'boolean' }, data: { $ref: '#/components/schemas/LibraryMember' } } },
+              },
+            },
+          },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 libraries:write 作用域、绑定账号（登录账号）没有对应权限点，或无权管理这个物料库的成员'),
+          '422': failure('请求体不合法；没给 email 或 userId；物料库不存在；系统物料库不能共享；账号不存在或已停用；不能加建立人；成员数达到 50 上限'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+      delete: {
+        summary: '移除物料库成员',
+        operationId: 'removeMaterialLibraryMember',
+        description: '移出后这个账号立即不能再读这个库、不能再用它匹配',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' }, description: '物料库的 ID' }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { type: 'object', required: ['userId'], properties: { userId: { type: 'string' } } },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description: '已移除',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: { success: { type: 'boolean' }, data: { type: 'object', properties: { userId: { type: 'string' }, removed: { type: 'boolean' } } } },
+                },
+              },
+            },
+          },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 libraries:write 作用域、绑定账号（登录账号）没有对应权限点，或无权管理这个物料库的成员'),
+          '422': failure('请求体不合法；物料库不存在；系统物料库不能共享；这个账号不是该物料库的成员'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/material-libraries/{id}/revisions': {
+      get: {
+        summary: '列出物料库的修订历史',
+        operationId: 'listMaterialLibraryRevisions',
+        description: '从新到旧，每条带差异摘要（新增、修改、删除的物料编码与条数；快照正文不下发）',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' }, description: '物料库的 ID' }],
+        responses: {
+          '200': {
+            description: '修订记录清单',
+            content: {
+              'application/json': {
+                schema: { type: 'object', properties: { success: { type: 'boolean' }, data: { type: 'array', items: { $ref: '#/components/schemas/LibraryRevisionSummary' } } } },
+              },
+            },
+          },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 libraries:read 作用域、绑定账号（登录账号）没有「物料：查看」权限点，或无权使用这个物料库'),
+          '422': failure('物料库不存在（服务按 422 回）'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+      post: {
+        summary: '把物料库回滚到某个修订',
+        operationId: 'restoreMaterialLibraryRevision',
+        description: '把库里的物料、参数与别名恢复成那一版的样子，写成新的一个修订（修订号加一，kind 为 restore），不删历史。仍被引用而不能删的物料会停用（反激活、生命周期置为 eol）',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' }, description: '物料库的 ID' }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { type: 'object', required: ['revision'], properties: { revision: { type: 'integer', minimum: 1 } } },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description: '回滚结果：新的修订号、回滚自第几版与这一次变化的摘要',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean' },
+                    data: {
+                      type: 'object',
+                      properties: {
+                        revision: { type: 'integer' },
+                        restoredFrom: { type: 'integer' },
+                        summary: { $ref: '#/components/schemas/LibraryRevisionSummary/properties/summary' },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 libraries:write 作用域、绑定账号（登录账号）没有回滚这个物料库的权限（不是建立人、不是 importer / manager 成员、也不是范围是全部的「物料：维护」）'),
+          '422': failure('请求体不合法；物料库不存在；没有这个修订版本；已经是当前修订'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/material-libraries/{id}/export': {
+      get: {
+        summary: '导出物料库为 Excel 工作簿',
+        operationId: 'exportMaterialLibrary',
+        description: '列与导入用的物料表一致，可以再导回同一个库',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' }, description: '物料库的 ID' }],
+        responses: {
+          '200': {
+            description: '物料表工作簿（.xlsx 附件）',
+            content: {
+              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': {
+                schema: { type: 'string', format: 'binary' },
+              },
+            },
+          },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 libraries:read 作用域、绑定账号（登录账号）没有「物料：查看」权限点，或无权使用这个物料库'),
+          '422': failure('物料库不存在（服务按 422 回）'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
     '/customers': {
       get: {
         summary: '列出客户（按密钥或账号的客户范围）',
@@ -1436,6 +1678,45 @@ export const buildOpenApiSpec = (serverUrl?: string) => ({
           '500': INTERNAL_ERROR,
         },
       },
+      post: {
+        summary: '新建客户',
+        operationId: 'createCustomer',
+        description: '作用域：customers:write（对应「客户：维护」权限点）。编码没给就按名称生成（与后台同一个规则）；客户名不允许与已有客户大小写不敏感地重复',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['name'],
+                properties: {
+                  name: { type: 'string', minLength: 1, maxLength: 200 },
+                  code: { type: 'string', maxLength: 60, description: '不给就按名称生成' },
+                  status: { type: 'string', enum: ['active', 'inactive'], default: 'active' },
+                  aliases: { type: 'array', items: { type: 'string', maxLength: 200 } },
+                  contactInfo: { type: 'object' },
+                  notes: { type: 'string', maxLength: 2000 },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '201': {
+            description: '建好的客户',
+            content: {
+              'application/json': {
+                schema: { type: 'object', properties: { success: { type: 'boolean' }, data: { $ref: '#/components/schemas/CustomerSummary' } } },
+              },
+            },
+          },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 customers:write 作用域，或绑定账号（登录账号）没有「客户：维护」权限点'),
+          '422': failure('请求体不合法；客户名与已有客户重复；客户编码重复'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
     },
     '/customers/{id}': {
       get: {
@@ -1457,6 +1738,110 @@ export const buildOpenApiSpec = (serverUrl?: string) => ({
           '401': UNAUTHORIZED,
           '403': failure('缺少 customers:read 作用域，或绑定账号（登录账号）没有「客户：查看」权限点'),
           '404': failure('客户不存在或不在密钥（账号）的客户范围内（格式不对的 ID 也按不存在回）'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+      patch: {
+        summary: '修改客户',
+        operationId: 'updateCustomer',
+        description: '作用域：customers:write。只改客户范围里读得到的客户（读不到按不存在回 404），没带的字段不动',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' }, description: '客户的 ID' }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  name: { type: 'string', minLength: 1, maxLength: 200 },
+                  code: { type: 'string', minLength: 1, maxLength: 60 },
+                  status: { type: 'string', enum: ['active', 'inactive'] },
+                  aliases: { type: 'array', items: { type: 'string', maxLength: 200 } },
+                  contactInfo: { type: 'object' },
+                  notes: { type: 'string', maxLength: 2000 },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description: '改好之后的客户',
+            content: {
+              'application/json': {
+                schema: { type: 'object', properties: { success: { type: 'boolean' }, data: { $ref: '#/components/schemas/CustomerSummary' } } },
+              },
+            },
+          },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 customers:write 作用域，或绑定账号（登录账号）没有「客户：维护」权限点'),
+          '404': failure('客户不存在或不在密钥（账号）的客户范围内（格式不对的 ID 也按不存在回）'),
+          '422': failure('请求体不合法；客户编码重复'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+    },
+    '/projects': {
+      get: {
+        summary: '列出客户范围内的项目',
+        operationId: 'listProjects',
+        description: '作用域：projects:read（对应「客户：查看」权限点）；按客户范围收窄，最多 200 条，按最近改动在前',
+        parameters: [
+          { name: 'customerId', in: 'query', schema: { type: 'string' }, description: '只看某个客户的项目' },
+          { name: 'status', in: 'query', schema: { type: 'string', enum: ['active', 'on_hold', 'archived'] }, description: '认不出的值忽略' },
+          { name: 'q', in: 'query', schema: { type: 'string' }, description: '按名称或编码做包含匹配' },
+        ],
+        responses: {
+          '200': {
+            description: '项目清单',
+            content: {
+              'application/json': {
+                schema: { type: 'object', properties: { success: { type: 'boolean' }, data: { type: 'array', items: { $ref: '#/components/schemas/ProjectSummary' } } } },
+              },
+            },
+          },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 projects:read 作用域，或绑定账号（登录账号）没有「客户：查看」权限点'),
+          '429': RATE_LIMITED,
+          '500': INTERNAL_ERROR,
+        },
+      },
+      post: {
+        summary: '新建项目',
+        operationId: 'createProject',
+        description: '作用域：projects:write（对应「客户：维护」权限点）；所属客户要在账号的客户范围内。编码缺省按名称自动生成，同一客户下不区分大小写唯一',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['name', 'customerId'],
+                properties: {
+                  name: { type: 'string', minLength: 1, maxLength: 100 },
+                  customerId: { type: 'string' },
+                  code: { type: 'string', maxLength: 32, description: '不给就按名称生成' },
+                  status: { type: 'string', enum: ['active', 'on_hold', 'archived'], default: 'active' },
+                  notes: { type: 'string', maxLength: 2000 },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '201': {
+            description: '建好的项目',
+            content: {
+              'application/json': {
+                schema: { type: 'object', properties: { success: { type: 'boolean' }, data: { $ref: '#/components/schemas/ProjectSummary' } } },
+              },
+            },
+          },
+          '401': UNAUTHORIZED,
+          '403': failure('缺少 projects:write 作用域，或绑定账号（登录账号）没有「客户：维护」权限点，或所属客户不在账号的客户范围内'),
+          '422': failure('请求体不合法；项目名称过长；所属客户不存在；同一客户下项目编码重复'),
           '429': RATE_LIMITED,
           '500': INTERNAL_ERROR,
         },

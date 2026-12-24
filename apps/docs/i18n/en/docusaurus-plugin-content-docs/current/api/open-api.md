@@ -72,9 +72,12 @@ Pick at least one scope when issuing a key. A scope corresponds to a permission 
 | `boms:read` | BOM: view | Read the BOM list and details, export results, read jobs and usage; synchronous conversion with `persist: false`; the Odoo ECO diff; the version compare and the list and details of compare records |
 | `boms:write` | BOM: upload and convert | Asynchronous conversion (JSON and Odoo), Excel import; synchronous conversion with `persist: true` |
 | `materials:read` | Materials: view | Search materials, batch matching |
-| `libraries:read` | Materials: view | List and view material libraries (`GET /material-libraries`, `GET /material-libraries/{id}`) (since v2.33.0) |
-| `libraries:write` | Material libraries: manage own | Create, rename and delete your own material libraries, import material sheets into a library (since v2.33.0) |
+| `libraries:read` | Materials: view | List and view material libraries (`GET /material-libraries`, `GET /material-libraries/{id}`) (since v2.33.0); member list, revision history and export (since v2.34.0) |
+| `libraries:write` | Material libraries: manage own | Create, rename and delete your own material libraries, import material sheets into a library, manage members and restore revisions (since v2.33.0; members and restore since v2.34.0) |
 | `customers:read` | Customers: view | Customer list and customer details (since v2.33.0) |
+| `customers:write` | Customers: edit | Create and update customers (since v2.34.0) |
+| `projects:read` | Customers: view | List projects within the customer scope (since v2.34.0) |
+| `projects:write` | Customers: edit | Create projects (since v2.34.0) |
 | `materials:write` | Materials: edit | (Reserved) no endpoint requires only this today |
 | `deliveries:read` | BOM: view | Read the delivery ledger |
 | `deliveries:write` | BOM: export | Create delivery packages; every call that writes BOM content out of AutoBOM: sync-all, Odoo push, `pushBack`, Jira issues, Confluence pages, retry of the automatic sync |
@@ -242,8 +245,18 @@ The `502` and `500` bodies also carry a `code` (`upstream_error`, `internal_erro
 | `PATCH /material-libraries/{id}` | `libraries:write` | 200 | 401, 403, 422, 429, 500 | Rename or change the description |
 | `DELETE /material-libraries/{id}` | `libraries:write` | 200 | 401, 403, 422, 429, 500 | Delete your own private library (refused while referenced) |
 | `POST /material-libraries/{id}/import` | `libraries:write` | 202; duplicate 200 | 401, 403, 413, 422, 429, 500 | Import a material sheet into a library (Excel, async via queue and worker) |
+| `GET /material-libraries/{id}/members` | `libraries:read` | 200 | 401, 403, 422, 429, 500 | Members of a material library; since v2.34.0 |
+| `POST /material-libraries/{id}/members` | `libraries:write` | 200 | 401, 403, 422, 429, 500 | Add a member or change a member's role |
+| `DELETE /material-libraries/{id}/members` | `libraries:write` | 200 | 401, 403, 422, 429, 500 | Remove a member from a material library |
+| `GET /material-libraries/{id}/revisions` | `libraries:read` | 200 | 401, 403, 422, 429, 500 | Revision history of a material library (with diff summary) |
+| `POST /material-libraries/{id}/revisions` | `libraries:write` | 200 | 401, 403, 422, 429, 500 | Restore a material library to a revision (recorded as a new revision) |
+| `GET /material-libraries/{id}/export` | `libraries:read` | 200 | 401, 403, 422, 429, 500 | Export a material library as an Excel workbook |
 | `GET /customers` | `customers:read` | 200 | 401, 403, 422, 429, 500 | Customer list (within the customer scope) |
+| `POST /customers` | `customers:write` | 201 | 401, 403, 422, 429, 500 | Create a customer |
 | `GET /customers/{id}` | `customers:read` | 200 | 401, 403, 404, 429, 500 | One customer |
+| `PATCH /customers/{id}` | `customers:write` | 200 | 401, 403, 404, 422, 429, 500 | Update a customer |
+| `GET /projects` | `projects:read` | 200 | 401, 403, 429, 500 | Projects within the customer scope |
+| `POST /projects` | `projects:write` | 201 | 401, 403, 422, 429, 500 | Create a project |
 | `GET /materials/{id}/usage` | `materials:read` | 200 | 401, 403, 404, 429, 500 | Usage records of one material (reuse statistics) |
 | `POST /materials/match` | `materials:read` | 200 | 401, 403, 413, 422, 429, 500 | Batch matching |
 | `GET /deliveries` | `deliveries:read` | 200 | 401, 403, 429, 500 | Delivery ledger |
@@ -574,7 +587,7 @@ The response `data` is the usage summary: `bomCount` (how many BOMs used it — 
 
 ## Material libraries and customers {#libraries-endpoints}
 
-The screen, concepts and permissions of material libraries are described in [Materials and material governance APIs](/api/materials#libraries). The five endpoints here let external systems keep their own material libraries, and two read the customer list; each needs its scope (see [Scopes](#scopes)), the account bound to the key needs the matching permission point, and library ownership and customer scope are checked too. A private library belongs to the account that created it: others can neither read nor change it — a `GET` that cannot see it returns 404, while `PATCH` and `DELETE` return 422 or 403. Reading libraries (list and detail) uses the `libraries:read` scope (mapped to "Materials: view"); maintaining your own libraries uses `libraries:write` (mapped to "Material libraries: manage own").
+The screen, concepts and permissions of material libraries are described in [Materials and material governance APIs](/api/materials#libraries). The endpoints here let external systems keep their own material libraries (including members, revision history, restore and export) and read and write customers and projects; each needs its scope (see [Scopes](#scopes)), the account bound to the key needs the matching permission point, and library ownership and customer scope are checked too. A private library belongs to the account that created it and can be shared with members (viewer is read-only, importer can import and restore, manager can also rename and manage members); an invisible library returns 404 on `GET`, while `PATCH` and `DELETE` return 422 or 403. Reading libraries (list, detail, members, revisions, export) uses the `libraries:read` scope (mapped to "Materials: view"); maintaining your own libraries, managing members and restoring revisions uses `libraries:write` (mapped to "Material libraries: manage own").
 
 ### `GET /material-libraries`: usable material libraries {#list-material-libraries}
 
@@ -614,7 +627,37 @@ Lists customers within the customer scope of the key's (account's) customer scop
 { "id": "…", "name": "ExampleWorks", "code": "DEMO-EXAMPLEWORKS", "status": "active", "aliases": [], "updatedAt": "2026-12-24T03:00:00.000Z" }
 ```
 
-Customers are still created and edited in the admin panel or the app with the "Customers: edit" permission point; this open API endpoint is read-only.
+### `POST /material-libraries/{id}/members`: add a member or change a role {#set-material-library-member}
+
+Scope `libraries:write`. Body: `role` (required, `viewer` / `importer` / `manager`) and at least one of `email` (matched by email or username) or `userId` (account ID). A person has one role per library; an existing member's role is updated. Returns 200 with `{ userId, email, username, role, addedAt }`. Only the owner, a manager member, or an account with data scope "all" and "Materials: edit" can manage members; the system library is not shared (422); the owner, deactivated or missing accounts cannot be added, and a library holds at most 50 members (all 422). Remove a member with `DELETE /material-libraries/{id}/members` (body `{ userId }`); the account immediately loses read and match access to the library.
+
+### `GET /material-libraries/{id}/revisions`: revision history {#list-material-library-revisions}
+
+Scope `libraries:read`. Lists every import and restore from newest to oldest: `revision`, `kind` (`import` / `restore`), `restoredFrom`, `sourceHash`, `sourceFilename`, `summary` (`total`, `added`, `changed`, `unchanged`, `removed`, the `deactivated` count, sample codes in `changes.added` / `changes.changed` / `changes.removed` at most 100 each, `truncated: true` when cut), `createdByLabel` and `createdAt`. Snapshot bodies are not returned.
+
+### `POST /material-libraries/{id}/revisions`: restore a revision {#restore-material-library-revision}
+
+Scope `libraries:write`. Body `{ revision }`: restores the materials, parameters and aliases of that revision and records it as a new revision (number plus one, `kind` is `restore`, `restoredFrom` is the target), keeping history. Returns `{ revision, restoredFrom, summary }`. Materials that exist only in the latest revision are deleted when no matching candidate, review decision, usage record, price, quotation, truth record or change request references them; referenced ones are deactivated (inactive, lifecycle `eol`, counted in `summary.deactivated`). Only the owner, an importer / manager member, or an account with data scope "all" (the system library needs "Materials: edit") can restore; restoring the current revision or an unknown revision returns 422.
+
+### `GET /material-libraries/{id}/export`: export a library {#export-material-library}
+
+Scope `libraries:read`. Returns an `.xlsx` attachment (`Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`) whose columns match the material sheet import format and can be imported back into the same library.
+
+### `POST /customers`: create a customer {#create-customer}
+
+Scope `customers:write` (mapped to the "Customers: edit" permission point). Body: `name` (required), `code` (optional, derived from the name when omitted), `status` (`active` / `inactive`, default `active`), `aliases` (string array), `contactInfo` (object), `notes`. Returns 201 with the created customer. A name duplicating an existing customer case-insensitively or a duplicate customer code returns 422.
+
+### `PATCH /customers/{id}`: update a customer {#update-customer}
+
+Scope `customers:write`. Body fields as for creation (all optional, omitted fields stay unchanged); only customers within the customer scope can be updated, others return 404. Returns 200 with the updated customer.
+
+### `GET /projects`: project list {#list-projects}
+
+Scope `projects:read` (mapped to the "Customers: view" permission point). Lists projects within the customer scope, at most 200, most recently changed first. Query parameters: `customerId`, `status` (`active` / `on_hold` / `archived`; unrecognized values are ignored), `q` (contains match on name or code). Each item of `data`: `id`, `name`, `code`, `customerId`, `customerName`, `status`, `notes`, `updatedAt`.
+
+### `POST /projects`: create a project {#create-project}
+
+Scope `projects:write` (mapped to the "Customers: edit" permission point). Body: `name` (required, at most 100 characters), `customerId` (required, within the account's customer scope), `code` (optional, derived from the name when omitted, unique per customer case-insensitively), `status` (default `active`), `notes`. Returns 201 with the created project; a customer outside the scope returns 403, a missing customer, duplicate code or invalid body returns 422.
 
 ### `GET /customers/{id}`: one customer {#get-customer}
 

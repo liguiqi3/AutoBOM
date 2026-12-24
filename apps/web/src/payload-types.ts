@@ -95,6 +95,8 @@ export interface Config {
     customers: Customer;
     projects: Project;
     'material-libraries': MaterialLibrary;
+    'material-library-members': MaterialLibraryMember;
+    'material-library-revisions': MaterialLibraryRevision;
     materials: Material;
     'material-categories': MaterialCategory;
     manufacturers: Manufacturer;
@@ -172,6 +174,8 @@ export interface Config {
     customers: CustomersSelect<false> | CustomersSelect<true>;
     projects: ProjectsSelect<false> | ProjectsSelect<true>;
     'material-libraries': MaterialLibrariesSelect<false> | MaterialLibrariesSelect<true>;
+    'material-library-members': MaterialLibraryMembersSelect<false> | MaterialLibraryMembersSelect<true>;
+    'material-library-revisions': MaterialLibraryRevisionsSelect<false> | MaterialLibraryRevisionsSelect<true>;
     materials: MaterialsSelect<false> | MaterialsSelect<true>;
     'material-categories': MaterialCategoriesSelect<false> | MaterialCategoriesSelect<true>;
     manufacturers: ManufacturersSelect<false> | ManufacturersSelect<true>;
@@ -1478,6 +1482,56 @@ export interface ConversionProfile {
   createdAt: string;
 }
 /**
+ * Which accounts a private material library is shared with and with what role. Maintained by the library owner or a manager in "My material libraries" and through the API.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "material-library-members".
+ */
+export interface MaterialLibraryMember {
+  id: string;
+  library: string | MaterialLibrary;
+  user: string | User;
+  role: 'viewer' | 'importer' | 'manager';
+  addedBy?: (string | null) | User;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "material-library-revisions".
+ */
+export interface MaterialLibraryRevision {
+  id: string;
+  library: string | MaterialLibrary;
+  revision: number;
+  kind: 'import' | 'restore';
+  restoredFrom?: number | null;
+  importJob?: (string | null) | ImportJob;
+  sourceHash?: string | null;
+  sourceFilename?: string | null;
+  summary?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  snapshot?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  createdBy?: (string | null) | User;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "material-parameters".
  */
@@ -2230,6 +2284,9 @@ export interface ApiKey {
     | 'libraries:read'
     | 'libraries:write'
     | 'customers:read'
+    | 'customers:write'
+    | 'projects:read'
+    | 'projects:write'
   )[];
   /**
    * Inherits this user role permissions and customer scope
@@ -2987,6 +3044,14 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'material-libraries';
         value: string | MaterialLibrary;
+      } | null)
+    | ({
+        relationTo: 'material-library-members';
+        value: string | MaterialLibraryMember;
+      } | null)
+    | ({
+        relationTo: 'material-library-revisions';
+        value: string | MaterialLibraryRevision;
       } | null)
     | ({
         relationTo: 'materials';
@@ -3762,6 +3827,36 @@ export interface MaterialLibrariesSelect<T extends boolean = true> {
   materialCount?: T;
   contentHash?: T;
   lastImportJob?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "material-library-members_select".
+ */
+export interface MaterialLibraryMembersSelect<T extends boolean = true> {
+  library?: T;
+  user?: T;
+  role?: T;
+  addedBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "material-library-revisions_select".
+ */
+export interface MaterialLibraryRevisionsSelect<T extends boolean = true> {
+  library?: T;
+  revision?: T;
+  kind?: T;
+  restoredFrom?: T;
+  importJob?: T;
+  sourceHash?: T;
+  sourceFilename?: T;
+  summary?: T;
+  snapshot?: T;
+  createdBy?: T;
   updatedAt?: T;
   createdAt?: T;
 }

@@ -6,7 +6,7 @@ import { DEPENDENT_LABELS, requireNoDependents } from '@/lib/payload/dependents'
 import { L, N } from '@/lib/payload/labels'
 import { auditAfterChange, auditAfterDelete } from '@/modules/platform'
 
-import { LIBRARY_NAME_DUPLICATE, LIBRARY_OWNER_IMMUTABLE, libraryScopeOf } from '../services/libraries'
+import { LIBRARY_NAME_DUPLICATE, LIBRARY_OWNER_IMMUTABLE, canDeleteLibrary, canManageLibrary, libraryScopeOf } from '../services/libraries'
 
 const relationId = (value: unknown): string => {
   if (value === null || value === undefined || value === '') return ''
@@ -19,13 +19,16 @@ const relationId = (value: unknown): string => {
 //   私有库    kind=private，owner 是建立人：只有建立人、以及数据范围是「全部」的角色看得到
 // 建库走工作台「我的物料库」与物料模块的服务（services/libraries.ts），后台里只用来查看与由维护人改名
 // 改名与删除的判定：建立人自己（要有「物料库：自建维护」），或者数据范围是「全部」的「物料：维护」
-const canChange: Access = async ({ req, id }) => {
+const canChange = (mode: 'manage' | 'delete'): Access => async ({ req, id }) => {
   const user = req.user
   if (!user) return false
   if (can(user, 'materials.write') && seesEverything(user)) return true
-  if (!can(user, 'libraries.own') || id === undefined) return false
+  if (id === undefined) return false
   const library = await req.payload.findByID({ collection: 'material-libraries', id, depth: 0, overrideAccess: true, disableErrors: true }).catch(() => null)
-  return Boolean(library && String((library as { owner?: unknown }).owner ?? '') === String(user.id))
+  if (!library) return false
+  const scope = await libraryScopeOf(req.payload, user, req.context)
+  const target = library as { id: unknown; kind?: unknown; owner?: unknown }
+  return mode === 'delete' ? canDeleteLibrary(user, scope, target) : canManageLibrary(user, scope, target)
 }
 
 export const MaterialLibraries: CollectionConfig = {
@@ -43,21 +46,19 @@ export const MaterialLibraries: CollectionConfig = {
   indexes: [{ fields: ['owner', 'name'], unique: true }],
   access: {
     create: allow('libraries.own'),
-    // 读得到系统库，加上自己的私有库；数据范围是「全部」的角色读得到所有库
+    // 读得到系统库、自己的私有库与共享给自己的库；数据范围是「全部」的角色读得到所有库
     read: async ({ req }): Promise<Where | boolean> => {
       const user = req.user
       if (!user) return false
-      const canUseOwn = can(user, 'libraries.own')
-      if (!canUseOwn && !can(user, 'materials.read')) return false
+      if (!can(user, 'libraries.own') && !can(user, 'materials.read')) return false
       const scope = await libraryScopeOf(req.payload, user, req.context)
       if (scope.seesAll) return true
-      const systemOnly: Where = { kind: { equals: 'system' } }
-      if (!canUseOwn) return systemOnly
-      return { or: [systemOnly, { owner: { equals: user.id } }] }
+      return scope.readableIds.length > 0 ? { id: { in: scope.readableIds } } : false
     },
-    // 改名与删除：建立人自己；有「物料：维护」且数据范围是「全部」的角色也可以（替人整理）
-    update: canChange,
-    delete: canChange,
+    // 改名与改说明（manage）：建立人、共享为 manager 的成员、或有「物料：维护」且范围是「全部」的角色；
+    // 删除（delete）：只有建立人或范围是「全部」的「物料：维护」（manager 成员不能删库）
+    update: canChange('manage'),
+    delete: canChange('delete'),
   },
   fields: [
     { name: 'name', label: L('名称', 'Name'), type: 'text', required: true, index: true },

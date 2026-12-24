@@ -29,7 +29,14 @@ import type { Job } from 'bullmq'
 import { Client } from 'pg'
 
 import { getPayloadClient } from '@/lib/payload'
-import { SYSTEM_MATERIAL_LIBRARY_ID, ensureSystemLibrary, markLibraryImported } from '@/modules/materials'
+import {
+  SYSTEM_MATERIAL_LIBRARY_ID,
+  captureLibrarySnapshot,
+  diffLibrarySnapshots,
+  ensureSystemLibrary,
+  markLibraryImported,
+  recordLibraryRevision,
+} from '@/modules/materials'
 import type { MaterialLibrary } from '@/payload-types'
 import type { Payload } from 'payload'
 import { loadProcessingFeeListForImport, registerSeenFeeCodes } from './materialFees'
@@ -658,6 +665,12 @@ export const processMaterialImport = async (job: Job<AdminImportJobData>) => {
     const target = await resolveImportTarget(payload, job.data)
     const materialized = await materializeStoredFile(payload, storedFileId)
     const { tempFile, sha256 } = materialized
+    // 导入之前的快照：导入成功后与导入后的快照比出差异，记进这一版的修订历史（清单第 207 节）
+    const snapshotBefore = await captureLibrarySnapshot(target.libraryId).catch(() => null)
+    const sourceFilename = await payload
+      .findByID({ collection: 'stored-files', id: storedFileId, depth: 0, overrideAccess: true, disableErrors: true })
+      .then((file) => String((file as { originalFilename?: unknown } | null)?.originalFilename ?? ''))
+      .catch(() => '')
     try {
       const { records, staging } = await readMaterialSource(tempFile, { codeMode: target.codeMode })
       if (records.length === 0) throw new Error('未从物料库文件中识别到任何数据行，请检查表头（物料编码、物料名称两列）。')
@@ -698,9 +711,33 @@ export const processMaterialImport = async (job: Job<AdminImportJobData>) => {
         if (target.codeMode !== 'own') await registerSeenFeeCodes(client, seenFeeKeysOf(writable))
 
         // 库的修订号加一，记下物料数、这次导入的文件哈希与任务：之后匹配运行记下的「第几版」对着的是哪一次导入，查得到
-        await markLibraryImported(payload, { libraryId: target.libraryId, importJobId, contentHash: sha256 }).catch((error: unknown) => {
-          console.error(JSON.stringify({ level: 'error', message: 'failed to record the material library import', importJobId, error: error instanceof Error ? error.message : String(error) }))
-        })
+        let newRevision = 0
+        await markLibraryImported(payload, { libraryId: target.libraryId, importJobId, contentHash: sha256 })
+          .then((value) => {
+            newRevision = value
+          })
+          .catch((error: unknown) => {
+            console.error(JSON.stringify({ level: 'error', message: 'failed to record the material library import', importJobId, error: error instanceof Error ? error.message : String(error) }))
+          })
+        // 修订历史：导入后的快照、与导入前的差异摘要，记在这一版修订上（记不上不影响导入结果）
+        if (newRevision > 0 && snapshotBefore) {
+          const snapshotAfter = await captureLibrarySnapshot(target.libraryId).catch(() => null)
+          if (snapshotAfter) {
+            await recordLibraryRevision(payload, {
+              libraryId: target.libraryId,
+              revision: newRevision,
+              kind: 'import',
+              importJobId,
+              sourceHash: sha256,
+              sourceFilename,
+              summary: diffLibrarySnapshots(snapshotBefore, snapshotAfter),
+              snapshot: snapshotAfter,
+              createdBy: job.data.triggeredBy || undefined,
+            }).catch((error: unknown) => {
+              console.error(JSON.stringify({ level: 'error', message: 'failed to record the library revision', importJobId, error: error instanceof Error ? error.message : String(error) }))
+            })
+          }
+        }
 
         const finalStats = {
           committed,

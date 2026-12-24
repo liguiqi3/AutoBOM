@@ -29,6 +29,10 @@ export const API_KEY_SCOPE_OPTIONS = [
   { label: L('物料库：读取', 'Libraries: read'), value: 'libraries:read' },
   { label: L('物料库：维护', 'Libraries: write'), value: 'libraries:write' },
   { label: L('客户：读取', 'Customers: read'), value: 'customers:read' },
+  // 物料库的成员、修订历史与导出，客户的新建 / 修改，项目的列表与新建（清单第 207 节）
+  { label: L('客户：写入', 'Customers: write'), value: 'customers:write' },
+  { label: L('项目：读取', 'Projects: read'), value: 'projects:read' },
+  { label: L('项目：写入', 'Projects: write'), value: 'projects:write' },
 ] as const
 
 export type ApiKeyScope = (typeof API_KEY_SCOPE_OPTIONS)[number]['value']

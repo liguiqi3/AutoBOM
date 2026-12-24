@@ -8,7 +8,7 @@ sidebar_position: 5.5
 
 ## 我的物料库 {#libraries}
 
-物料主数据按库归属：平台自带的系统库，加上账号自建的私有库（物料、参数与别名都挂着所属的库，一次匹配只在一个库里找候选）。工作台侧栏的「我的物料库」页用的就是下面几个接口。
+物料主数据按库归属：平台自带的系统库，加上账号自建的私有库（物料、参数与别名都挂着所属的库，一次匹配只在一个库里找候选）。私有库可以按成员共享（viewer 只读、importer 可导入与回滚、manager 还可改名与管理成员），每次导入与回滚都记一条修订。工作台侧栏的「我的物料库」页用的就是下面几个接口。
 
 ### 列出用得了的物料库 {#list-libraries}
 
@@ -20,7 +20,7 @@ sidebar_position: 5.5
 { "success": true, "docs": [{ "id": "…", "name": "系统物料库", "kind": "system", "description": "", "revision": 1, "materialCount": 837, "canImport": false, "canManage": false, "updatedAt": "…", "lastImport": null }] }
 ```
 
-每一行带 `id`、`name`、`kind`（`system` / `private`）、`description`、`revision`（每成功导入一次加一）、`materialCount`、`canImport`（能不能往这个库导料）、`canManage`（能不能改名与删除）、`updatedAt`，以及 `lastImport`——最近一次物料导入任务的 `id`、`status`、`createdAt`，没有时是 `null`。
+每一行带 `id`、`name`、`kind`（`system` / `private`）、`description`、`revision`（每成功导入一次或回滚一次加一）、`materialCount`、`role`（`system` / `owner` / `maintainer` / 成员角色）、`sharedWithMe`、`ownerLabel`（建立人的邮箱或用户名）、`canImport`（能不能往这个库导料或回滚）、`canManage`（能不能改名或改说明）、`canDelete`（能不能删除）、`canManageMembers`（能不能管理成员）、`canRestore`（能不能回滚修订）、`updatedAt`，以及 `lastImport`——最近一次物料导入任务的 `id`、`status`、`createdAt`，没有时是 `null`。
 
 ### 新建私有库 {#create-library}
 
@@ -38,7 +38,29 @@ sidebar_position: 5.5
 
 `GET /api/material-libraries/template`，要「物料库：自建维护」或「数据导入」。返回一个 `.xlsx` 附件：仓库里公开的虚构示例数据 `samples/materials.xlsx`，给账号照着填自己的物料表再导入。部署里没有带示例数据包时 `404`。
 
-以上是工作台用的接口（登录会话）。要让外部系统用 API Key 维护物料库、往库里导入物料表或读客户列表，用[开放 API](/api/open-api#libraries-endpoints)的 `/api/v1/material-libraries` 与 `/api/v1/customers`（带 `libraries:read`、`libraries:write`、`customers:read` 作用域）；上传 BOM 时也可以带 `materialLibraryId` 指定对着哪个库匹配。
+### 预览导入 {#preview-library}
+
+`POST /api/material-libraries/{id}/preview`，`multipart/form-data`，字段 `file`（`.xlsx` / `.xlsm`）。只解析与比较、不落库：把上传的物料表与库里的当前数据按物料编码（私有库认工作簿自己的编码，也认原编号）对比，返回 `total`（识别到的行数）、`valid`、`invalid`、`skipped`（缺编码与名称而跳过的行）、`added`、`changed`、`unchanged`，以及示例 `changes`（新增的编码、修改的编码与改了哪些字段、前若干条不合法的行与原因；超过上限时 `truncated: true`）。权限与导入相同：系统库要「数据导入」，私有库是建立人（要「物料库：自建维护」）、importer / manager 成员、或有「物料：维护」且范围是「全部」的角色，其余要有「数据导入」。文件为空、扩展名不对是 `422`，超过大小上限是 `413`。
+
+### 导出物料库 {#export-library}
+
+`GET /api/material-libraries/{id}/export`，能读这个库就能用。回一个 `.xlsx` 附件：列与导入用的物料表一致，可以改完再导回同一个库。
+
+### 成员共享 {#library-members}
+
+`GET /api/material-libraries/{id}/members` 列出成员（`userId`、`email`、`username`、`role`、`addedAt`），能读这个库的人都可以看。
+
+`POST /api/material-libraries/{id}/members` 添加成员或改角色，要能管理这个库（建立人、manager 成员，或有「物料：维护」且范围是「全部」的账号）。请求体 `{ "email": "…", "role": "viewer" }`（按邮箱或用户名认人，也可以用 `userId` 按账号 ID 认人；`role` 是 `viewer` / `importer` / `manager`）。同一个人只有一个角色，已有成员就改角色。系统物料库不共享（`422`）；不能加建立人、停用或找不到的账号，每个库最多 50 个成员（都是 `422`）。回设好的成员。
+
+`DELETE /api/material-libraries/{id}/members`，请求体 `{ "userId": "…" }`，把成员移出这个库；移出后这个账号立即不能读这个库、不能再用它匹配。不是成员的账号回 `422`。
+
+### 修订历史与回滚 {#library-revisions}
+
+`GET /api/material-libraries/{id}/revisions` 从新到旧列出每次导入与每次回滚：`revision`、`kind`（`import` / `restore`）、`restoredFrom`、`sourceHash`、`sourceFilename`、`summary`（`total`、`added`、`changed`、`unchanged`、`removed`、被停用的 `deactivated`、示例编码 `changes`、`baseline`、`truncated`）、`createdByLabel` 与 `createdAt`。不带快照正文。
+
+`POST /api/material-libraries/{id}/revisions`，请求体 `{ "revision": 2 }`：把库里的物料、参数与别名恢复成那一版的样子，写成新的一个修订（修订号加一、`kind` 为 `restore`、`restoredFrom` 是目标修订），不删历史；回 `{ revision, restoredFrom, summary }`。最新那一版多出来的物料，没有被匹配候选、复核结论、使用记录、价格、报价、真值记录或变更申请引用的删掉，仍被引用的停用（反激活、生命周期置为 `eol`，计入 `summary.deactivated`）。只有建立人、importer / manager 成员、或范围是「全部」的账号（系统库要「物料：维护」）能回滚；已经是当前修订、没有这个修订回 `422`。
+
+以上是工作台用的接口（登录会话）。要让外部系统用 API Key 维护物料库、往库里导入物料表、管理成员、查看修订、导出，或读写客户与项目，用[开放 API](/api/open-api#libraries-endpoints)的 `/api/v1/material-libraries`、`/api/v1/customers` 与 `/api/v1/projects`（带 `libraries:read`、`libraries:write`、`customers:read`、`customers:write`、`projects:read`、`projects:write` 作用域）；上传 BOM 时也可以带 `materialLibraryId` 指定对着哪个库匹配。
 
 ## 检索建议 {#search}
 

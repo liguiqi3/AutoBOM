@@ -39,11 +39,19 @@ import { POST as postV1JiraWebhook } from '@/app/api/v1/integrations/jira/webhoo
 import { POST as postV1SyncAll } from '@/app/api/v1/integrations/sync-all/route'
 import { GET as getV1Job } from '@/app/api/v1/jobs/[id]/route'
 import { POST as postV1Retry } from '@/app/api/v1/jobs/[id]/retry-auto-sync/route'
-import { GET as getV1Customers } from '@/app/api/v1/customers/route'
-import { GET as getV1Customer } from '@/app/api/v1/customers/[id]/route'
+import { GET as getV1Customers, POST as postV1Customer } from '@/app/api/v1/customers/route'
+import { GET as getV1Customer, PATCH as patchV1Customer } from '@/app/api/v1/customers/[id]/route'
 import { GET as getV1MaterialLibraries, POST as postV1MaterialLibraries } from '@/app/api/v1/material-libraries/route'
 import { DELETE as deleteV1MaterialLibrary, GET as getV1MaterialLibrary, PATCH as patchV1MaterialLibrary } from '@/app/api/v1/material-libraries/[id]/route'
 import { POST as postV1ImportMaterialLibrary } from '@/app/api/v1/material-libraries/[id]/import/route'
+import {
+  DELETE as deleteV1MaterialLibraryMember,
+  GET as getV1MaterialLibraryMembers,
+  POST as postV1MaterialLibraryMember,
+} from '@/app/api/v1/material-libraries/[id]/members/route'
+import { GET as getV1MaterialLibraryRevisions, POST as postV1MaterialLibraryRevision } from '@/app/api/v1/material-libraries/[id]/revisions/route'
+import { GET as getV1MaterialLibraryExport } from '@/app/api/v1/material-libraries/[id]/export/route'
+import { GET as getV1Projects, POST as postV1Projects } from '@/app/api/v1/projects/route'
 import { GET as getV1Materials } from '@/app/api/v1/materials/route'
 import { GET as getV1MaterialUsage } from '@/app/api/v1/materials/[id]/usage/route'
 import { GET as getV1OpenApi } from '@/app/api/v1/openapi.json/route'
@@ -62,7 +70,7 @@ import { roleId } from '../helpers/roles'
 import { lockTeardown } from '../helpers/teardownLock'
 
 // 开放接口的契约用例（清单第 150 节；第 192 节加上换版对比与取舍，第 194 节加上文件管理与对比的两个缺口）：
-// OpenAPI 里 57 个操作，逐个对着真实请求核对（物料库与客户列表见清单第 206 节）。
+// OpenAPI 里 67 个操作，逐个对着真实请求核对（物料库与客户列表见清单第 206 节，成员、修订、导出、客户写入与项目见第 207 节）。
 //   1. 不带凭据：要认证的操作都回 401（清单直接取自 OpenAPI，新增接口不补进来就过不了），三个公开接口各回各的；
 //   2. 每个操作的成功码；
 //   3. 接口自己会回的失败码（404、413、422、409……）各核对一类。
@@ -87,6 +95,7 @@ describe('开放 API 契约：每个操作的成功码与失败码都对得上 O
     deliveries: [] as string[],
     sessions: [] as string[],
     libraries: [] as string[],
+    projects: [] as string[],
   }
   let payload: Awaited<ReturnType<typeof getPayloadClient>>
   let key = ''
@@ -214,6 +223,12 @@ describe('开放 API 契约：每个操作的成功码与失败码都对得上 O
       'reports:read',
       'webhooks:manage',
       'reviews:write',
+      'libraries:read',
+      'libraries:write',
+      'customers:read',
+      'customers:write',
+      'projects:read',
+      'projects:write',
     ]
     // 密钥限定在客户 A：拿它去看客户 B 就是 403
     const full = await createApiKey(payload, {
@@ -239,10 +254,10 @@ describe('开放 API 契约：每个操作的成功码与失败码都对得上 O
       rateLimitPerMinute: 10_000,
       actor: actor as never,
     })
-    // 物料库与客户列表（清单第 206 节）：这两个新作用域与已有作用域分开授权
+    // 物料库、客户与项目（清单第 206、207 节）：这些作用域与已有作用域分开授权
     const libs = await createApiKey(payload, {
       name: `${marker}-Libraries`,
-      scopes: ['libraries:read', 'libraries:write', 'customers:read', 'materials:read'],
+      scopes: ['libraries:read', 'libraries:write', 'customers:read', 'customers:write', 'projects:read', 'projects:write', 'materials:read'],
       ownerId: String(admin.id),
       rateLimitPerMinute: 10_000,
       actor: actor as never,
@@ -431,6 +446,9 @@ describe('开放 API 契约：每个操作的成功码与失败码都对得上 O
       // 受理时排进外箱的任务一并移除：留在队列里的话，之后启动的 Worker 会来处理一条已经不存在的任务
       await client.query("DELETE FROM job_outbox WHERE payload_data->>'importJobId' = ANY($1::text[])", [created.jobs])
       await client.query('DELETE FROM import_jobs WHERE id = ANY($1::uuid[])', [created.jobs])
+      await client.query('DELETE FROM material_library_members WHERE library_id = ANY($1::uuid[])', [created.libraries])
+      await client.query('DELETE FROM material_library_revisions WHERE library_id = ANY($1::uuid[])', [created.libraries])
+      await client.query('DELETE FROM projects WHERE id = ANY($1::uuid[])', [created.projects])
       await client.query('DELETE FROM material_libraries WHERE id = ANY($1::uuid[])', [created.libraries])
       await client.query('DELETE FROM stored_files WHERE id = ANY($1::uuid[])', [stored])
       await client.query('DELETE FROM api_usage_daily WHERE key_id = ANY($1::uuid[])', [created.apiKeys])
@@ -468,8 +486,28 @@ describe('开放 API 契约：每个操作的成功码与失败码都对得上 O
         'POST /material-libraries/{id}/import',
         () => postV1ImportMaterialLibrary(request('POST', `/api/v1/material-libraries/${randomUUID()}/import`, { body: new FormData() }), ctx(randomUUID())),
       ],
+      // 物料库的成员、修订与导出，客户的写入与项目（清单第 207 节）
+      ['GET /material-libraries/{id}/members', () => getV1MaterialLibraryMembers(request('GET', `/api/v1/material-libraries/${randomUUID()}/members`), ctx(randomUUID()))],
+      [
+        'POST /material-libraries/{id}/members',
+        () => postV1MaterialLibraryMember(request('POST', `/api/v1/material-libraries/${randomUUID()}/members`, { json: { userId: randomUUID(), role: 'viewer' } }), ctx(randomUUID())),
+      ],
+      [
+        'DELETE /material-libraries/{id}/members',
+        () => deleteV1MaterialLibraryMember(request('DELETE', `/api/v1/material-libraries/${randomUUID()}/members`, { json: { userId: randomUUID() } }), ctx(randomUUID())),
+      ],
+      ['GET /material-libraries/{id}/revisions', () => getV1MaterialLibraryRevisions(request('GET', `/api/v1/material-libraries/${randomUUID()}/revisions`), ctx(randomUUID()))],
+      [
+        'POST /material-libraries/{id}/revisions',
+        () => postV1MaterialLibraryRevision(request('POST', `/api/v1/material-libraries/${randomUUID()}/revisions`, { json: { revision: 1 } }), ctx(randomUUID())),
+      ],
+      ['GET /material-libraries/{id}/export', () => getV1MaterialLibraryExport(request('GET', `/api/v1/material-libraries/${randomUUID()}/export`), ctx(randomUUID()))],
       ['GET /customers', () => getV1Customers(request('GET', '/api/v1/customers'))],
+      ['POST /customers', () => postV1Customer(request('POST', '/api/v1/customers', { json: { name: 'x' } }))],
       ['GET /customers/{id}', () => getV1Customer(request('GET', `/api/v1/customers/${randomUUID()}`), ctx(randomUUID()))],
+      ['PATCH /customers/{id}', () => patchV1Customer(request('PATCH', `/api/v1/customers/${randomUUID()}`, { json: {} }), ctx(randomUUID()))],
+      ['GET /projects', () => getV1Projects(request('GET', '/api/v1/projects'))],
+      ['POST /projects', () => postV1Projects(request('POST', '/api/v1/projects', { json: { name: 'x', customerId: randomUUID() } }))],
       ['GET /deliveries', () => getV1Deliveries(request('GET', '/api/v1/deliveries'))],
       ['GET /reports/analytics', () => getV1Analytics(request('GET', '/api/v1/reports/analytics'))],
       ['GET /usage', () => getV1Usage(request('GET', '/api/v1/usage'))],
@@ -693,6 +731,197 @@ describe('开放 API 契约：每个操作的成功码与失败码都对得上 O
     )
     expect(customer.data).toMatchObject({ id: customerA, name: `${marker}-CustA` })
     await call('GET /customers/{id}（不存在）', () => getV1Customer(request('GET', `/api/v1/customers/${randomUUID()}`, { key: librariesKey }), ctx(randomUUID())), 404)
+  })
+
+
+  it('物料库成员、修订与导出，客户写入与项目：每个操作的成功码与几类失败', async () => {
+    // 作用域不对：只有 boms:read 的密钥用这些接口是 403
+    await call('POST /customers（缺 customers:write）', () => postV1Customer(request('POST', '/api/v1/customers', { json: { name: `${marker}-no` }, key: readOnlyKey })), 403)
+    await call('GET /projects（缺 projects:read）', () => getV1Projects(request('GET', '/api/v1/projects', { key: readOnlyKey })), 403)
+
+    // 建一个私有库（清单第 206 节的操作），再按第 207 节的操作核对成员、修订与导出
+    const library = await jsonOf<{ data: { id: string } }>(
+      'POST /material-libraries（第 207 节用）',
+      () => postV1MaterialLibraries(request('POST', '/api/v1/material-libraries', { json: { name: `${marker}-lib-share` }, key: librariesKey })),
+      201,
+    )
+    const libraryId = library.data.id
+    created.libraries.push(libraryId)
+
+    // 成员：列清单 → 空；加成员 → 改角色 → 列表里有；移出；不是成员 422
+    const emptyMembers = await jsonOf<{ data: unknown[] }>(
+      'GET /material-libraries/{id}/members',
+      () => getV1MaterialLibraryMembers(request('GET', `/api/v1/material-libraries/${libraryId}/members`, { key: librariesKey }), ctx(libraryId)),
+      200,
+    )
+    expect(emptyMembers.data).toEqual([])
+    const memberUser = await payload.create({
+      collection: 'users',
+      data: { email: `${marker}-libmember@autobom.test`, password: 'TestPassword123!', role: await roleId(payload, 'user'), status: 'active', _verified: true },
+      overrideAccess: true,
+    })
+    created.users.push(String(memberUser.id))
+    const added = await jsonOf<{ data: { userId: string; role: string } }>(
+      'POST /material-libraries/{id}/members',
+      () =>
+        postV1MaterialLibraryMember(
+          request('POST', `/api/v1/material-libraries/${libraryId}/members`, { json: { userId: String(memberUser.id), role: 'viewer' }, key: librariesKey }),
+          ctx(libraryId),
+        ),
+      200,
+    )
+    expect(added.data).toMatchObject({ userId: String(memberUser.id), role: 'viewer' })
+    const changed = await jsonOf<{ data: { role: string } }>(
+      'POST /material-libraries/{id}/members（改角色）',
+      () =>
+        postV1MaterialLibraryMember(
+          request('POST', `/api/v1/material-libraries/${libraryId}/members`, { json: { email: `${marker}-libmember@autobom.test`, role: 'importer' }, key: librariesKey }),
+          ctx(libraryId),
+        ),
+      200,
+    )
+    expect(changed.data.role).toBe('importer')
+    await call(
+      'POST /material-libraries/{id}/members（不给 email 与 userId）',
+      () => postV1MaterialLibraryMember(request('POST', `/api/v1/material-libraries/${libraryId}/members`, { json: { role: 'viewer' }, key: librariesKey }), ctx(libraryId)),
+      422,
+    )
+    const members = await jsonOf<{ data: Array<{ userId: string; role: string }> }>(
+      'GET /material-libraries/{id}/members（有成员）',
+      () => getV1MaterialLibraryMembers(request('GET', `/api/v1/material-libraries/${libraryId}/members`, { key: librariesKey }), ctx(libraryId)),
+      200,
+    )
+    expect(members.data).toEqual([expect.objectContaining({ userId: String(memberUser.id), role: 'importer' })])
+    const removedMember = await jsonOf<{ data: { userId: string; removed: boolean } }>(
+      'DELETE /material-libraries/{id}/members',
+      () =>
+        deleteV1MaterialLibraryMember(
+          request('DELETE', `/api/v1/material-libraries/${libraryId}/members`, { json: { userId: String(memberUser.id) }, key: librariesKey }),
+          ctx(libraryId),
+        ),
+      200,
+    )
+    expect(removedMember.data).toEqual({ userId: String(memberUser.id), removed: true })
+    await call(
+      'DELETE /material-libraries/{id}/members（不是成员）',
+      () =>
+        deleteV1MaterialLibraryMember(
+          request('DELETE', `/api/v1/material-libraries/${libraryId}/members`, { json: { userId: String(memberUser.id) }, key: librariesKey }),
+          ctx(libraryId),
+        ),
+      422,
+    )
+    await call(
+      'GET /material-libraries/{id}/members（不存在）',
+      () => getV1MaterialLibraryMembers(request('GET', `/api/v1/material-libraries/${randomUUID()}/members`, { key: librariesKey }), ctx(randomUUID())),
+      422,
+    )
+
+    // 修订：空库没有修订；准备第 1 版并把库写到第 2 版，再回滚到第 1 版（写成第 3 版）
+    const revisionsEmpty = await jsonOf<{ data: unknown[] }>(
+      'GET /material-libraries/{id}/revisions（空）',
+      () => getV1MaterialLibraryRevisions(request('GET', `/api/v1/material-libraries/${libraryId}/revisions`, { key: librariesKey }), ctx(libraryId)),
+      200,
+    )
+    expect(revisionsEmpty.data).toEqual([])
+    await call(
+      'POST /material-libraries/{id}/revisions（没有这个修订）',
+      () => postV1MaterialLibraryRevision(request('POST', `/api/v1/material-libraries/${libraryId}/revisions`, { json: { revision: 1 }, key: librariesKey }), ctx(libraryId)),
+      422,
+    )
+    const pool = getDbPool()
+    await pool.query('UPDATE material_libraries SET revision = 2 WHERE id = $1::uuid', [libraryId])
+    await pool.query(
+      `INSERT INTO material_library_revisions (id, library_id, revision, kind, summary, snapshot, source_hash, source_filename, created_at, updated_at)
+       VALUES (gen_random_uuid(), $1::uuid, 1, 'import', '{"baseline":true,"total":0,"added":0,"changed":0,"unchanged":0,"removed":0,"changes":{"added":[],"changed":[],"removed":[]}}'::jsonb, '{"materials":[],"parameters":[],"aliases":[]}'::jsonb, $2, $3, now(), now())`,
+      [libraryId, marker, `${marker}.xlsx`],
+    )
+    const revisions = await jsonOf<{ data: Array<{ revision: number; kind: string }> }>(
+      'GET /material-libraries/{id}/revisions',
+      () => getV1MaterialLibraryRevisions(request('GET', `/api/v1/material-libraries/${libraryId}/revisions`, { key: librariesKey }), ctx(libraryId)),
+      200,
+    )
+    expect(revisions.data).toEqual([expect.objectContaining({ revision: 1, kind: 'import' })])
+    const restored = await jsonOf<{ data: { revision: number; restoredFrom: number; summary: { total: number } } }>(
+      'POST /material-libraries/{id}/revisions',
+      () => postV1MaterialLibraryRevision(request('POST', `/api/v1/material-libraries/${libraryId}/revisions`, { json: { revision: 1 }, key: librariesKey }), ctx(libraryId)),
+      200,
+    )
+    expect(restored.data).toMatchObject({ revision: 3, restoredFrom: 1, summary: { total: 0 } })
+    await call(
+      'POST /material-libraries/{id}/revisions（当前修订）',
+      () => postV1MaterialLibraryRevision(request('POST', `/api/v1/material-libraries/${libraryId}/revisions`, { json: { revision: 3 }, key: librariesKey }), ctx(libraryId)),
+      422,
+    )
+
+    // 导出：回 xlsx 附件；不存在 422
+    const exportRes = await getV1MaterialLibraryExport(request('GET', `/api/v1/material-libraries/${libraryId}/export`, { key: librariesKey }), ctx(libraryId))
+    expect(exportRes.status).toBe(200)
+    expect(exportRes.headers.get('content-type')).toContain('spreadsheetml')
+    expect((await exportRes.arrayBuffer()).byteLength).toBeGreaterThan(100)
+    await call(
+      'GET /material-libraries/{id}/export（不存在）',
+      () => getV1MaterialLibraryExport(request('GET', `/api/v1/material-libraries/${randomUUID()}/export`, { key: librariesKey }), ctx(randomUUID())),
+      422,
+    )
+
+    // 客户：新建 → 201；重名 422；修改 → 200；不存在 404；编码未给时按名称生成也能用
+    const newCustomer = await jsonOf<{ data: { id: string; name: string; code: string; status: string } }>(
+      'POST /customers',
+      () => postV1Customer(request('POST', '/api/v1/customers', { json: { name: `${marker}-V1Cust`, code: `${marker}-V1`, aliases: ['别名甲'] }, key: librariesKey })),
+      201,
+    )
+    const newCustomerId = newCustomer.data.id
+    created.customers.push(newCustomerId)
+    expect(newCustomer.data).toMatchObject({ name: `${marker}-V1Cust`, code: `${marker}-V1`, status: 'active' })
+    await call(
+      'POST /customers（重名）',
+      () => postV1Customer(request('POST', '/api/v1/customers', { json: { name: `${marker}-v1cust` }, key: librariesKey })),
+      422,
+    )
+    await call(
+      'POST /customers（缺 name）',
+      () => postV1Customer(request('POST', '/api/v1/customers', { json: { status: 'active' }, key: librariesKey })),
+      422,
+    )
+    const patchedCustomer = await jsonOf<{ data: { name: string; notes?: string } }>(
+      'PATCH /customers/{id}',
+      () => patchV1Customer(request('PATCH', `/api/v1/customers/${newCustomerId}`, { json: { name: `${marker}-V1Cust2`, notes: '改过' }, key: librariesKey }), ctx(newCustomerId)),
+      200,
+    )
+    expect(patchedCustomer.data.name).toBe(`${marker}-V1Cust2`)
+    await call(
+      'PATCH /customers/{id}（不存在）',
+      () => patchV1Customer(request('PATCH', `/api/v1/customers/${randomUUID()}`, { json: { notes: 'x' }, key: librariesKey }), ctx(randomUUID())),
+      404,
+    )
+
+    // 项目：新建 → 201；列表里有它；缺字段 / 客户不存在 422
+    const project = await jsonOf<{ data: { id: string; name: string; code: string; customerId: string; status: string } }>(
+      'POST /projects',
+      () => postV1Projects(request('POST', '/api/v1/projects', { json: { name: `${marker}-proj`, customerId: customerA }, key: librariesKey })),
+      201,
+    )
+    const projectId = project.data.id
+    created.projects.push(projectId)
+    expect(project.data).toMatchObject({ name: `${marker}-proj`, customerId: customerA, status: 'active' })
+    expect(project.data.code.length).toBeGreaterThan(0)
+    const projects = await jsonOf<{ data: Array<{ id: string }> }>(
+      'GET /projects',
+      () => getV1Projects(request('GET', `/api/v1/projects?customerId=${customerA}&q=${marker}`, { key: librariesKey })),
+      200,
+    )
+    expect(projects.data.map((item) => item.id)).toContain(projectId)
+    await call(
+      'POST /projects（缺 customerId）',
+      () => postV1Projects(request('POST', '/api/v1/projects', { json: { name: 'x' }, key: librariesKey })),
+      422,
+    )
+    await call(
+      'POST /projects（客户不存在）',
+      () => postV1Projects(request('POST', '/api/v1/projects', { json: { name: 'x', customerId: randomUUID() }, key: librariesKey })),
+      422,
+    )
   })
 
   it('每个操作的成功码', async () => {

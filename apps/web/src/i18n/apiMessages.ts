@@ -653,6 +653,23 @@ const exact: Record<string, string> = {
     "这一批里没有可撤销的取舍：批次号不存在，或这一批已经撤销过。": "Nothing in this batch can be undone: the batch id does not exist, or the batch has already been undone.",
     "转换对比的记录没有 Excel 导出。": "A conversion-compare record has no Excel export.",
     "文件不存在或无权访问。": "The file does not exist or cannot be accessed.",
+  // 物料库成员共享与修订历史（清单第 207 节）与项目、客户写入经服务抛出的原因
+  '系统物料库对所有账号可用，不需要添加成员。': 'The system material library is available to every account; no members can be added.',
+  '成员角色只能是 viewer、importer 或 manager。': 'The member role must be viewer, importer or manager.',
+  '找不到这个账号，请确认邮箱是否正确。': 'Account not found. Check that the email address is correct.',
+  '建立人不需要加为成员。': 'The owner does not need to be added as a member.',
+  '这个账号已停用，不能加为成员。': 'This account is deactivated and cannot be added as a member.',
+  '每个物料库最多共享给 50 个成员。': 'A material library can be shared with at most 50 members.',
+  '这个账号不是该物料库的成员。': 'This account is not a member of the material library.',
+  '没有这个修订版本。': 'That revision does not exist.',
+  '已经是当前修订，不需要回滚。': 'This is already the current revision; there is nothing to restore.',
+  '请填写成员的邮箱。': 'Enter the email address of the member.',
+  '请提供成员的 email 或 userId。': 'Provide an email or userId for the member.',
+  '当前账号没有「客户：查看」权限。': 'This account does not hold the “Customers: view” permission.',
+  '当前账号没有「客户：编辑」权限。': 'This account does not hold the “Customers: edit” permission.',
+  '当前账号无权维护该客户的项目或偏好。': 'This account cannot maintain projects or preferences of this customer.',
+  '项目不存在。': 'Project not found.',
+  '请先登录后再操作项目与客户偏好。': 'Please sign in before managing projects and customer preferences.',
 }
 
 // 客户偏好的两项字段（modules/customers/collections/Customers.ts 的 checks）：原因里点名的是它们，按语言换成后台字段叫法表里的写法
@@ -850,6 +867,8 @@ const patterns: Array<{ pattern: RegExp; text: string | ((groups: string[], loca
   { pattern: /^文件超过大小限制（(\d+) MB）：(.+)。$/, text: 'The file exceeds the {0} MB size limit: {1}.' },
   { pattern: /^已经有一块内容相同的焊接板「(.+)」，同一份文件不再重复建板：请打开已有的板子继续，或先删除它再重新上传。$/, text: 'A solder board with the same content already exists ("{0}"); the same files do not create a second board. Open the existing board to continue, or delete it first and upload again.' },
   { pattern: /^请求参数不合法：(.+)$/, text: 'Invalid request parameter: {0}' },
+  // 客户新建时重名（modules/customers/services/customerCode.ts 的 prepareCustomer）：钩子在后台按词典取词，经接口时按原文再取一次
+  { pattern: /^客户已存在：(.+)$/, text: ([name], locale) => translate(locale, 'adm.customer.reason.duplicate').replace('{name}', name) },
 ]
 
 const isChinese = (message: string) => /[\u3400-\u9fff]/.test(message)
