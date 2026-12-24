@@ -1,3 +1,16 @@
+## [2.33.1](https://github.com/liguiqi3/AutoBOM/compare/v2.33.0...v2.33.1) (2026-12-24)
+
+
+### 缺陷修复
+
+* 演示自建物料库的工作簿随示例数据包提交，生产镜像里 seed:demo 不再依赖 jszip
+
+- v2.33.0 上线后在容器里补跑 seed:demo 报 Cannot find package 'jszip'：生产镜像只装运行依赖，生成工作簿用的 build.ts 引入了 jszip
+- demoLibraries.ts 改成纯模块（两个演示库的物料定义与行）；build.ts 生成 samples/libraries/demo-passives.xlsx 与 demo-devices.xlsx（与示例工作簿同一套写表函数与固定时间戳，逐字节确定）
+- seed-demo 改读 samples/libraries 下生成好的两份工作簿，文件不存在时跳过并写明原因
+- 用例核对提交的两份工作簿与生成器逐字节一致、物料编号是 DEMO-R / DEMO-D 自己的写法
+- samples/README 与 import-formats 两页（中英）同步
+
 # [2.33.0](https://github.com/liguiqi3/AutoBOM/compare/v2.32.0...v2.33.0) (2026-12-24)
 
 

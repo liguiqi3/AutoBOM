@@ -2,6 +2,7 @@ import ExcelJS from 'exceljs'
 import JSZip from 'jszip'
 
 import { buildBomSamples, buildMaterialCatalog, buildMaterialRows, buildTruthRows, FICTION_CUSTOMERS, materialParameters, sampleRows } from './index'
+import { buildDemoLibraryRows, DEMO_LIBRARIES } from './demoLibraries'
 import { MATERIAL_HEADERS } from './materials'
 import { TRUTH_HEADERS } from './truthTable'
 import { newSampleWorkbook, SAMPLE_STAMP, writeTable } from './workbooks'
@@ -31,7 +32,19 @@ export const buildSampleWorkbooks = (): SampleWorkbook[] => {
     return { file: `bom/${sample.file}`, workbook }
   })
 
-  return [{ file: 'materials.xlsx', workbook: materialsWorkbook }, { file: 'truth-table.xlsx', workbook: truthWorkbook }, ...boms]
+  // 演示用自建物料库的两份工作簿（清单第 206 节）：seed:demo 给试用账号建两个私有库时导入；物料与物料库示例同一批，编号换成本库自己的
+  const libraries = DEMO_LIBRARIES.map((spec) => {
+    const workbook = newSampleWorkbook()
+    writeTable(workbook, { sheetName: '物料库', headers: [...MATERIAL_HEADERS], rows: buildDemoLibraryRows(spec, catalog).map((row) => ({ ...row })) })
+    return { file: spec.file, workbook }
+  })
+
+  return [
+    { file: 'materials.xlsx', workbook: materialsWorkbook },
+    { file: 'truth-table.xlsx', workbook: truthWorkbook },
+    ...libraries,
+    ...boms,
+  ]
 }
 
 // ExcelJS 写压缩包时把每个条目的修改时间写成当时的时刻，内容不变字节也会变。这里统一改成固定值：

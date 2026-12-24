@@ -1,11 +1,12 @@
 import 'dotenv/config'
 
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import { demoCredentials } from '../src/lib/demo/account'
 import { getPayloadClient } from '../src/lib/payload'
 import { readBomSampleManifest } from '../src/lib/samples/bomSamples'
-import { buildDemoLibraries } from '../src/lib/samples/samplePack/demoLibraries'
+import { DEMO_LIBRARIES } from '../src/lib/samples/samplePack/demoLibraries'
 import { applyUsageMock, syncMaterialUsages } from '../src/modules/materials'
 import { type DemoBom, seedDemo } from './lib/demoSeed'
 
@@ -53,6 +54,18 @@ const main = async () => {
   })
   if (manifest.entries.length === 0) console.error(`[seed:demo] 示例目录里没有清单（${manifest.dir}），不预置示例 BOM`)
 
+  // 演示账号的两个自建物料库（清单第 206 节）：读示例数据包里生成好的两份工作簿（samples/libraries/，由 samples:build 生成）。
+  // 运行时不在进程里生成工作簿：生产镜像只装运行依赖，生成工作簿用的 jszip 不在里面（v2.33.0 上线后补跑 seed:demo 时撞到）
+  const libraries: Array<{ name: string; description: string; filename: string; bytes: Buffer }> = []
+  for (const spec of DEMO_LIBRARIES) {
+    const bytes = await readFile(path.join(root, 'samples', spec.file)).catch(() => null)
+    if (!bytes) {
+      console.error(`[seed:demo] 演示物料库工作簿不存在，跳过：${spec.file}`)
+      continue
+    }
+    libraries.push({ name: spec.name, description: spec.description, filename: path.basename(spec.file), bytes })
+  }
+
   const result = await seedDemo({
     payload,
     email: credentials.email,
@@ -64,8 +77,8 @@ const main = async () => {
     ),
     materialsFile: process.env.AUTOBOM_MATERIALS_FILE || path.join(root, 'samples', 'materials.xlsx'),
     truthFile: process.env.AUTOBOM_TRUTH_FILE || path.join(root, 'samples', 'truth-table.xlsx'),
-    // 试用账号自己的两个物料库（清单第 206 节）：演示「我的物料库」、上传页选库与自建库匹配（工作簿现场生成）
-    libraries: await buildDemoLibraries(),
+    // 试用账号自己的两个物料库（清单第 206 节）：演示「我的物料库」、上传页选库与自建库匹配
+    libraries,
   })
   console.log(
     JSON.stringify(

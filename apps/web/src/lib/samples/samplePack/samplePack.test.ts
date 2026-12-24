@@ -36,6 +36,7 @@ import {
   valuesOfHints,
 } from './index'
 import { buildSampleWorkbooks, workbookBytes } from './build'
+import { DEMO_LIBRARIES } from './demoLibraries'
 import type { BomExpect } from './boms'
 import type { ParameterValues } from './parameters'
 
@@ -188,10 +189,15 @@ describe('示例数据包：物料目录与自检', () => {
 })
 
 describe('示例数据包：工作簿的字节', () => {
-  it('生成两次，七份工作簿逐字节相同（元数据与压缩包里每个条目的时间写的都是固定值）', async () => {
+  it('生成两次，九份工作簿逐字节相同（元数据与压缩包里每个条目的时间写的都是固定值）', async () => {
     const first = buildSampleWorkbooks()
     const second = buildSampleWorkbooks()
-    expect(first.map((entry) => entry.file)).toEqual(['materials.xlsx', 'truth-table.xlsx', ...samples.map((sample) => `bom/${sample.file}`)])
+    expect(first.map((entry) => entry.file)).toEqual([
+      'materials.xlsx',
+      'truth-table.xlsx',
+      ...DEMO_LIBRARIES.map((spec) => spec.file),
+      ...samples.map((sample) => `bom/${sample.file}`),
+    ])
     for (const [index, entry] of first.entries()) {
       expect(await workbookBytes(entry.workbook)).toEqual(await workbookBytes(second[index]!.workbook))
     }
@@ -246,9 +252,31 @@ describe('示例数据包：提交的文件就是生成器此刻写出来的那�
     expect(origin?.customer).toBe(revisions[0]?.customer)
   })
 
-  it('示例目录里只有这几份：物料库、真值表、说明、五份工作簿与清单', () => {
-    expect(readdirSync(packDir).sort()).toEqual(['README.md', 'bom', 'materials.xlsx', 'truth-table.xlsx'])
+  it('samples/libraries 的两份演示自建库工作簿与生成器逐字节一致，编号是本库自己的写法', async () => {
+    const generated = new Map(buildSampleWorkbooks().map((entry) => [entry.file, entry.workbook]))
+    for (const spec of DEMO_LIBRARIES) {
+      const committed = readFileSync(path.join(packDir, spec.file))
+      expect(committed.equals(await workbookBytes(generated.get(spec.file)!)), spec.file).toBe(true)
+      const workbook = new ExcelJS.Workbook()
+      await workbook.xlsx.load(committed)
+      const sheet = workbook.worksheets[0]!
+      const header = (sheet.getRow(1).values as unknown[]).slice(1)
+      expect(header).toEqual([...MATERIAL_HEADERS])
+      const codes = sheet
+        .getColumn(1)
+        .values.slice(2)
+        .filter(Boolean)
+        .map(String)
+      expect(codes).toHaveLength(spec.manufacturerPNs.length)
+      expect(codes[0]).toMatch(new RegExp(`^${spec.codePrefix}-01$`))
+      expect(codes.some((code) => code.startsWith('AB'))).toBe(false)
+    }
+  })
+
+  it('示例目录里只有这几份：物料库、真值表、演示自建库、说明、五份工作簿与清单', () => {
+    expect(readdirSync(packDir).sort()).toEqual(['README.md', 'bom', 'libraries', 'materials.xlsx', 'truth-table.xlsx'])
     expect(readdirSync(bomDir).sort()).toEqual([...samples.map((sample) => sample.file), 'samples.json'].sort())
+    expect(readdirSync(path.join(packDir, 'libraries')).sort()).toEqual(DEMO_LIBRARIES.map((spec) => path.basename(spec.file)).sort())
   })
 })
 
