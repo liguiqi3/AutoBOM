@@ -68,6 +68,8 @@ export const StagingMaterialRecords = makeStagingCollection('staging-material-re
   ],
 })
 export const StagingTruthRecords = makeStagingCollection('staging-truth-records', '真值表导入暂存', 'Truth table import staging')
+// 客户列表导入（v2.35.0）：客户名称、编码、状态、别名与联系方式的解析行先落这里，校验通过才进客户主档
+export const StagingCustomerRecords = makeStagingCollection('staging-customer-records', '客户导入暂存', 'Customer import staging')
 // 价格数据导入（v0.44.0）：三张表（价格表、价格条目、汇率）的行都在这里，去重键与标准化数据里带着表名
 export const StagingPriceRecords = makeStagingCollection('staging-price-records', '价格数据导入暂存', 'Price data import staging')
 export const StagingBomRows = makeStagingCollection('staging-bom-rows', 'BOM 行导入暂存', 'BOM row import staging')

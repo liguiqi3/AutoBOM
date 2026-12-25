@@ -8,6 +8,7 @@ import { localeOf } from '@/i18n/language'
 import { can } from '@/lib/access/policy'
 import { formatDateTime } from '@/lib/utils/datetime'
 import { loadSystemDiagnostics } from '@/lib/diagnostics'
+import { registrationPrerequisites } from '@/lib/settings'
 import { loadQueueMonitor } from '@/lib/queue/monitor'
 import { metricsTokenConfigured } from '@/lib/metrics/token'
 import type { User } from '@/payload-types'
@@ -37,7 +38,7 @@ export const OpsView = async ({ initPageResult }: AdminViewServerProps) => {
   // 进入后台的权限点由后台布局的门禁把关；这里只看队列那张表自己的权限点（与 /api/admin/queues 的读取一致）
   const canReadJobs = can(user, 'jobs.read')
 
-  const [monitor, diag] = await Promise.all([loadQueueMonitor(), loadSystemDiagnostics()])
+  const [monitor, diag, registration] = await Promise.all([loadQueueMonitor(), loadSystemDiagnostics(), registrationPrerequisites()])
 
   // 接口错误记录（清单第 141 节）：最近 20 条列在这里，按追踪号查的那一块在客户端组件里。
   // 查不出来（比如还没跑迁移）时不让整页报错，按没有记录显示
@@ -100,6 +101,43 @@ export const OpsView = async ({ initPageResult }: AdminViewServerProps) => {
           <span className="ab__kpi-label">{t('adm.ops.health')}</span>
           <span className="ab__kpi-value">{diag.health.ok ? 'OK' : 'DEGRADED'}</span>
         </div>
+      </section>
+
+      {/* 自助注册的前置条件（清单第 208 节）：开关、邮件 / 短信通道、邀请码与条款版本一屏看清；不满足时写明差哪一项 */}
+      <section className="ab__panel" data-testid="ops-registration-prerequisites" style={{ marginTop: 18 }}>
+        <h2>{t('adm.ops.regTitle')}</h2>
+        <p className="ab__muted" style={{ marginBottom: 8 }}>
+          {t('adm.ops.regDesc')}
+        </p>
+        <div className="ab__kpis">
+          <div className={`ab__kpi${registration.open ? '' : ' ab__kpi--danger'}`} data-testid="ops-reg-status">
+            <span className="ab__kpi-label">{t('adm.ops.regStatus')}</span>
+            <span className="ab__kpi-value">{registration.open ? t('adm.ops.regOpen') : t('adm.ops.regClosed')}</span>
+          </div>
+          <div className="ab__kpi" data-testid="ops-reg-enabled">
+            <span className="ab__kpi-label">{t('adm.ops.regSetting')}</span>
+            <span className="ab__kpi-value ab__kpi-value--text">{registration.enabled ? t('adm.ops.regEnabled') : t('adm.ops.regDisabled')}</span>
+          </div>
+          <div className="ab__kpi" data-testid="ops-reg-email">
+            <span className="ab__kpi-label">{t('adm.ops.regEmail')}</span>
+            <span className="ab__kpi-value ab__kpi-value--text">{registration.emailChannel ? t('adm.ops.regChannelReady') : t('adm.ops.regChannelMissing')}</span>
+          </div>
+          <div className="ab__kpi" data-testid="ops-reg-sms">
+            <span className="ab__kpi-label">{t('adm.ops.regSms')}</span>
+            <span className="ab__kpi-value ab__kpi-value--text">{registration.smsChannel ? t('adm.ops.regChannelReady') : t('adm.ops.regChannelMissing')}</span>
+          </div>
+          <div className="ab__kpi" data-testid="ops-reg-invite">
+            <span className="ab__kpi-label">{t('adm.ops.regInvite')}</span>
+            <span className="ab__kpi-value ab__kpi-value--text">{registration.inviteRequired ? t('adm.ops.regInviteRequired') : t('adm.ops.regInviteOptional')}</span>
+          </div>
+          <div className="ab__kpi" data-testid="ops-reg-terms">
+            <span className="ab__kpi-label">{t('adm.ops.regTerms')}</span>
+            <span className="ab__kpi-value ab__kpi-value--text">{registration.termsVersion}</span>
+          </div>
+        </div>
+        <p className="ab__muted" data-testid="ops-reg-hint" style={{ marginTop: 10 }}>
+          {registration.open ? t('adm.ops.regHintOpen') : registration.enabled ? t('adm.ops.regHintChannels') : t('adm.ops.regHintDisabled')}
+        </p>
       </section>
 
       {/* 按追踪号查接口错误（清单第 141 节）：接口回 500 时响应里带着追踪号，管理员凭它查是哪个接口、什么时候、什么原因 */}

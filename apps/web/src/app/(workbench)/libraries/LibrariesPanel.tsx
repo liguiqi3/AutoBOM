@@ -763,6 +763,136 @@ const LibraryRevisionsPanel = ({ library, displayName, canRestore }: { library: 
   )
 }
 
+// 备份与恢复（清单第 208 节）：把自己建立的私有物料库整体导出成 JSON 备份，或选一份备份恢复成新的私有库
+type BackupItem = { name: string; originalName: string; action: 'restored' | 'skipped' | 'failed'; materialCount?: number; message?: string }
+const LibraryBackupPanel = () => {
+  const router = useRouter()
+  const t = useT()
+  const [exporting, setExporting] = useState(false)
+  const [restoring, setRestoring] = useState(false)
+  const [file, setFile] = useState<File | null>(null)
+  const [error, setError] = useState('')
+  const [result, setResult] = useState<{ restored: number; skipped: number; failed: number; libraries: BackupItem[] } | null>(null)
+
+  const downloadBackup = async () => {
+    if (exporting) return
+    setExporting(true)
+    setError('')
+    try {
+      const response = await fetch('/api/material-libraries/backup')
+      if (!response.ok) {
+        setError(await readMessage(response, t('lib.backup.exportFailed')))
+        return
+      }
+      const blob = await response.blob()
+      const disposition = response.headers.get('Content-Disposition') || ''
+      const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1]
+      const filename = encoded ? decodeURIComponent(encoded) : 'material-libraries-backup.json'
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = filename
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+      URL.revokeObjectURL(url)
+    } catch {
+      setError(t('lib.backup.exportFailed'))
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  const restoreBackup = async () => {
+    if (!file || restoring) return
+    if (!window.confirm(t('lib.backup.restoreConfirm'))) return
+    setRestoring(true)
+    setError('')
+    setResult(null)
+    try {
+      const text = await file.text()
+      const response = await fetch('/api/material-libraries/backup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: text,
+      })
+      const data = (await response.json().catch(() => ({}))) as {
+        message?: string
+        restored?: number
+        skipped?: number
+        failed?: number
+        libraries?: BackupItem[]
+      }
+      if (!response.ok) {
+        setError(data.message || t('lib.backup.restoreFailed'))
+        return
+      }
+      setResult({
+        restored: Number(data.restored ?? 0),
+        skipped: Number(data.skipped ?? 0),
+        failed: Number(data.failed ?? 0),
+        libraries: Array.isArray(data.libraries) ? data.libraries : [],
+      })
+      setFile(null)
+      router.refresh()
+    } catch {
+      setError(t('lib.backup.restoreFailed'))
+    } finally {
+      setRestoring(false)
+    }
+  }
+
+  return (
+    <section className="panel" data-testid="library-backup-panel">
+      <h3>{t('lib.backup.title')}</h3>
+      <p className="muted">{t('lib.backup.desc')}</p>
+      <div className="inline-actions" style={{ alignItems: 'center' }}>
+        <button className="button sm" data-testid="library-backup-export" disabled={exporting} onClick={() => void downloadBackup()} type="button">
+          {exporting ? t('lib.backup.exporting') : t('lib.backup.export')}
+        </button>
+        <span className="file-pick" title={file?.name}>
+          <input
+            accept=".json,application/json"
+            className="file-pick-input"
+            data-testid="library-backup-file"
+            disabled={restoring}
+            onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+            type="file"
+          />
+          <span className="button sm">{file ? file.name : t('lib.backup.file')}</span>
+        </span>
+        <button className="button sm" data-testid="library-backup-restore" disabled={restoring || !file} onClick={() => void restoreBackup()} type="button">
+          {restoring ? t('lib.backup.restoring') : t('lib.backup.restore')}
+        </button>
+      </div>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {result && (
+        <div data-testid="library-backup-result" style={{ marginTop: 8 }}>
+          <p className="muted">
+            {t('lib.backup.result')
+              .replace('{restored}', String(result.restored))
+              .replace('{skipped}', String(result.skipped))
+              .replace('{failed}', String(result.failed))}
+          </p>
+          <ul>
+            {result.libraries.map((item, index) => (
+              <li key={`${item.originalName}-${index}`}>
+                <strong>{item.name}</strong> ·{' '}
+                {item.action === 'restored' ? t('lib.backup.item.restored') : item.action === 'skipped' ? t('lib.backup.item.skipped') : t('lib.backup.item.failed')}
+                {item.message ? ` — ${item.message}` : ''}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  )
+}
+
 export const LibrariesPanel = ({ libraries, canCreate, templateHref }: { libraries: LibraryRow[]; canCreate: boolean; templateHref: string }) => {
   const router = useRouter()
   const t = useT()
@@ -842,6 +972,8 @@ export const LibrariesPanel = ({ libraries, canCreate, templateHref }: { librari
           )}
         </section>
       )}
+
+      {canCreate && <LibraryBackupPanel />}
 
       <section className="panel">
         <h3>{t('lib.listTitle')}</h3>

@@ -51,6 +51,9 @@ const WIRED_FILES = [
   // 我的物料库（清单第 205 节）：页面与面板（新建、导入、改名、删除）
   'app/(workbench)/libraries/page.tsx',
   'app/(workbench)/libraries/LibrariesPanel.tsx',
+  // 客户列表（清单第 208 节）：页面与面板（增删改查、导入、导出）
+  'app/(workbench)/customers/page.tsx',
+  'app/(workbench)/customers/CustomersPanel.tsx',
   // 四类方案（转化、匹配、导入配置、导出模板）：列表页、新建页、编辑页，以及列表、编辑器两个客户端组件
   'app/(workbench)/conversion-profiles/page.tsx',
   'app/(workbench)/conversion-profiles/ConversionProfileList.tsx',

@@ -240,6 +240,11 @@ BOM 正在解析或匹配中时返回 `422`。
 - `PATCH /api/projects/{id}`：编辑项目；改名自动同步下属 BOM 的 `projectName`；若项目下已有 BOM 则禁止更换所属客户（`422`）。
 - `DELETE /api/projects/{id}`：删除项目；若仍有 BOM 归属该项目则返回 `422`。
 - `GET /api/customers/{id}/preferences` / `PATCH /api/customers/{id}/preferences`：读取或更新客户偏好（`preferredExportTemplateId`、`preferredMatchingProfileId`、`substitutePolicy`、`preferredManufacturers`、`reviewSlaHours`、`reviewApprovalRequired`），跨客户专属模板或已归档项一律 `422`。
+- `GET /api/customers/manage`：分页查客户（`q` 按名称、编码、别名或备注包含匹配，`status` 为 `active` / `inactive`，`page`、`limit` 最多 100），返回 `customers`（含别名、联系人 / 电话 / 邮箱、项目数与 BOM 数）与 `pagination`，按客户范围收窄（需 `customers.read`）。
+- `POST /api/customers/manage`：新建客户（需 `customers.write`）：`name`、`code`（留空按名称生成）、`status`、`aliases`、`contact`、`phone`、`email`、`notes`；客户名不区分大小写不能重复（`422`）。
+- `PATCH /api/customers/manage/{id}`：修改客户的部分字段（读不到或不在客户范围回 `404`）；`DELETE /api/customers/manage/{id}`：删除客户（仍被 BOM、匹配运行、项目、报价单或报价条款引用时 `422`）。
+- `GET /api/customers/export`：按当前筛选（`q`、`status`）导出 `.xlsx`（列与客户导入同一张表：客户名称、客户编码、状态、别名、联系人、电话、邮箱、备注）。
+- `POST /api/customers/import`：`multipart/form-data` 字段 `file`（`.xlsx` / `.xlsm`，同一套列）异步导入：解析行进暂存，校验通过后按客户编码或名称更新已有客户、没有就新建；同一个文件不重复执行。回 `{ importJobId, storedFileId, status, duplicate }`，进度看 `/import-jobs/{id}`；模板在 `GET /api/admin/imports/template?type=customer_import`。
 
 上传接口 `POST /api/bom/import` 支持可选表单字段 `projectId`（需属于该客户）与 `autoCarryOver=on`（需 `bom.review`，匹配完成后以该项目最新完成的 BOM 为基准沿用未变化行结论），分诊接口 `PATCH /api/bom/{id}/review-triage` 同步支持 `projectId`（传 `null` 解绑）。
 

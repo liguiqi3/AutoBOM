@@ -31,6 +31,7 @@ The sidebar is organized in four groups, and **the entries change with the permi
 | Workbench | [Material Search](/user-guide/materials) | Users holding the **Materials: view** permission point (all four built-in roles) |
 | Workbench | [My material libraries](/user-guide/materials#libraries) | Users holding the **Material libraries: manage own** permission point (the system administrator, the material engineer and the user have it; the read-only auditor does not) |
 | Workbench | [Projects](/user-guide/projects) | Users holding the **Customers: view** permission point |
+| Workbench | [Customer list](/user-guide/projects#customers) | Users holding the **Customers: view** permission point |
 | Workbench | [Quotations](/user-guide/quotations) | Users holding the **Quotations: view** permission point (by default System Administrator, Material Engineer, Read-only Auditor) |
 | Workbench | [Processing fees](/user-guide/processing-fees) | Users holding the **Processing fees: view** permission point (by default System Administrator, Material Engineer, Read-only Auditor) |
 | Rules | [Export templates](/user-guide/bom-detail#export-templates), [Matching profiles](/user-guide/matching-runs#matching-profiles) | Users holding the **BOM: view** permission point |

@@ -1,10 +1,10 @@
 ---
 title: 数据模型与追溯链
-description: 72 个业务集合与 1 个全局配置按域分组、从原始文件到审计日志的追溯链、各实体的状态机、数据不变量、索引与迁移
+description: 73 个业务集合与 1 个全局配置按域分组、从原始文件到审计日志的追溯链、各实体的状态机、数据不变量、索引与迁移
 sidebar_position: 2
 ---
 
-AutoBOM 的数据都在 PostgreSQL 里，由 Payload CMS 的集合（collection）定义表结构与访问控制。截至 2026-12-23，业务代码里共定义 **72 个业务集合**：67 个直接写明 slug 的集合，加 5 个由工厂函数生成的 `staging-*` 暂存集合；它们全部定义在 `apps/web/src/modules/<业务域>/collections/` 下，`src/payload.config.ts` 只做汇总。此外还有 Payload 自带的 4 个内部集合与 1 个全局配置 `system-settings`。
+AutoBOM 的数据都在 PostgreSQL 里，由 Payload CMS 的集合（collection）定义表结构与访问控制。截至 2026-12-25，业务代码里共定义 **73 个业务集合**：67 个直接写明 slug 的集合，加 6 个由工厂函数生成的 `staging-*` 暂存集合；它们全部定义在 `apps/web/src/modules/<业务域>/collections/` 下，`src/payload.config.ts` 只做汇总。此外还有 Payload 自带的 4 个内部集合与 1 个全局配置 `system-settings`。
 
 设计上的核心要求是**可追溯**：任何一行匹配结果都能回答「来自哪份文件、哪次导入、用的哪个规则版本、谁确认的」；任何一份报价单都能回答「按哪天的价格与汇率算的、每一次计价时每一行是多少、谁在什么时候发布、导出过哪几份文件」。本页讲集合、关系、状态与不变量；模块怎么组织见[后端架构](/dev/backend)，队列怎么消化这些表见[队列与 Worker](/dev/queues)。
 
@@ -12,7 +12,7 @@ AutoBOM 的数据都在 PostgreSQL 里，由 Payload CMS 的集合（collection�
 
 三种口径不要混：
 
-- **业务集合 72 个**：67 个直接写名的 + 5 个 `staging-*`（`modules/conversion/collections/StagingRecords.ts` 的 `makeStagingCollection` 工厂生成，后台导航里隐藏）。
+- **业务集合 73 个**：67 个直接写名的 + 6 个 `staging-*`（`modules/conversion/collections/StagingRecords.ts` 的 `makeStagingCollection` 工厂生成，后台导航里隐藏）。
 - **Payload 内部集合 4 个**：`payload-kv`、`payload-locked-documents`、`payload-preferences`、`payload-migrations`，由 Payload 自建自管，业务代码不直接读写。
 - **全局配置 1 个**：`system-settings`（`modules/platform/globals/SystemSettings.ts`），站点名、复核时限默认值、保留期等系统级设置。
 
@@ -29,7 +29,7 @@ AutoBOM 的数据都在 PostgreSQL 里，由 Payload CMS 的集合（collection�
 | BOM | `compare-decisions` | 对比取舍：记录里每一处取舍（保留原始 / 确认更改 / 撤销），只追加；写出的复核结论按批次号与动作记在 `reviewBatchId` / `reviewAction` 上 | `session`→compare-sessions、`reverts`→compare-decisions（撤销时）、`customer`、`createdBy`→users | `bom/collections/CompareDecisions.ts` |
 | 转化 | `stored-files` | 对象存储里每个对象的唯一登记 | `uploadedBy`→users | `conversion/collections/StoredFiles.ts` |
 | 转化 | `import-jobs` | 导入任务：类型、状态、统计、错误、回滚过程 | `sourceFile`→stored-files、`triggeredBy`→users | `conversion/collections/ImportJobs.ts` |
-| 转化 | `staging-bom-rows` 等 5 个 | 暂存记录：原始与标准化数据并存，校验通过才进正式记录 | `importJob`、`sourceFile` | `conversion/collections/StagingRecords.ts` |
+| 转化 | `staging-bom-rows` 等 6 个 | 暂存记录：原始与标准化数据并存，校验通过才进正式记录 | `importJob`、`sourceFile` | `conversion/collections/StagingRecords.ts` |
 | 转化 | `bom-import-profiles` | 客户导入配置：表头映射、正则清洗、行过滤 | `customer` | `conversion/collections/BomImportProfiles.ts` |
 | 转化 | `conversion-profiles` | 转化方案：导入配置 + 匹配方案 + 导出模板一键套用 | `customer`、`importProfile`、`matchingProfile`、`exportTemplate` | `conversion/collections/ConversionProfiles.ts` |
 | 匹配 | `matching-runs` | 匹配运行：创建时写死规则版本与方案快照 | `bomFile`、`customer`、`ruleVersion`、`triggeredBy` | `matching/collections/MatchingRuns.ts` |
@@ -256,7 +256,7 @@ draft → issued → accepted | rejected
 
 ## 迁移 {#migrations}
 
-- **位置与命名**：`apps/web/src/migrations/`，`index.ts` 里登记了 75 条迁移（2026-12-24），目录里是 75 个迁移文件与 3 份 Payload 生成的结构快照（`.json`）。Payload 生成的结构迁移形如 `20260915_171949.ts` 并带同名 `.json` 逻辑快照；数据迁移（`*_data.ts`、`20261125_013500_backfill_import_job_params.ts`）与手写的特殊迁移（`add-trgm-indexes.ts`、`sanitize-audit-secrets.ts`、`20261210_110000_rule_simulation_truth_rows.ts`、`20261211_010000_request_errors.ts`、`20261211_020000_material_change_request_previous.ts`、`20261213_020000_bom_sub_bom_and_quotation_levels.ts`、`20261217_010000_compare_sessions_and_decisions.ts`、`20261226_010000_material_libraries.ts`、`20261226_010100_libraries_own_permission_enum.ts`、`20261226_010200_libraries_own_roles.ts`）用语义名。物料库这一轮的三个迁移（`20261226_010000_material_libraries.ts`、`20261226_010100_libraries_own_permission_enum.ts`、`20261226_010200_libraries_own_roles.ts`）是目录里最新的三个文件。
+- **位置与命名**：`apps/web/src/migrations/`，`index.ts` 里登记了 76 条迁移（2026-12-24），目录里是 76 个迁移文件与 3 份 Payload 生成的结构快照（`.json`）。Payload 生成的结构迁移形如 `20260915_171949.ts` 并带同名 `.json` 逻辑快照；数据迁移（`*_data.ts`、`20261125_013500_backfill_import_job_params.ts`）与手写的特殊迁移（`add-trgm-indexes.ts`、`sanitize-audit-secrets.ts`、`20261210_110000_rule_simulation_truth_rows.ts`、`20261211_010000_request_errors.ts`、`20261211_020000_material_change_request_previous.ts`、`20261213_020000_bom_sub_bom_and_quotation_levels.ts`、`20261217_010000_compare_sessions_and_decisions.ts`、`20261226_010000_material_libraries.ts`、`20261226_010100_libraries_own_permission_enum.ts`、`20261226_010200_libraries_own_roles.ts`）用语义名。物料库这一轮的三个迁移（`20261226_010000_material_libraries.ts`、`20261226_010100_libraries_own_permission_enum.ts`、`20261226_010200_libraries_own_roles.ts`）是目录里最新的三个文件。
 - **执行**：`pnpm migrate`（根 `package.json` 转到 apps/web 的 `scripts/migrate.ts`）。人在交互终端里跑会先弹确认；非交互终端（CI、脚本）自动带 `--force`。执行完成后脚本会整理迁移批次号（`lib/db/migrationBatches.ts`），否则 `migrate:down` 会一次退掉此后的全部迁移。生成新迁移用 `pnpm migrate:create`。
 - **结构推送的口子收得很窄**：`PAYLOAD_DB_PUSH=true` 只在连接串指向名字以 `_push` 结尾的一次性库时生效（`lib/env.ts` 的 `schemaPushEnabled`），其余情况启动时告警并忽略。生产环境一律走迁移。
 - **数据库要事先建好**：适配器配了 `disableCreateDatabase: true`——Payload 默认「连不上就自己建空库」被关掉，连接串里库名写错时启动直接失败，不会静默把表结构推进一个空库。

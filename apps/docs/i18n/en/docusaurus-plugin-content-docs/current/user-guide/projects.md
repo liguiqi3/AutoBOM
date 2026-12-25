@@ -10,6 +10,17 @@ A BOM belongs to one customer; a customer usually has several models or projects
 
 Seeing the page needs the "Customers: view" permission point; creating, editing and deleting projects and changing customer preferences needs "Customers: edit", and the customer has to lie inside your own data scope. An account with a limited data scope only sees the projects of its assigned customers.
 
+## Customer list {#customers}
+
+The sidebar entry "Workbench → Customers" (<AppLink to="/customers">/customers</AppLink>) keeps customer master data (since v2.35.0): search by name, code, alias or notes, filter by status (active / inactive), and page through customers, with aliases, contact / phone / email and project and BOM counts on each row. Viewing needs the "Customers: view" permission point (narrowed by customer scope); creating, editing and deleting need "Customers: edit" and the customer must be within your data scope.
+
+- **New / edit**: customer name (required), code (derived from the name when empty), status, aliases (comma separated), contact person, phone, email and notes. Customer names are unique case-insensitively; fields left unchanged stay as they are.
+- **Delete**: asks for confirmation. A customer with BOMs, matching runs, projects, quotations or quotation profiles cannot be deleted and the page explains why; deal with those records first.
+- **Export Excel**: exports .xlsx under the current search and status filter (columns: name, code, status, aliases, contact, phone, email, notes).
+- **Import customers**: download the import template, fill it in and upload it (.xlsx / .xlsm, the same columns); needs "Customers: edit" and "Data import". Parsed rows go to the staging of an import job first; valid rows update an existing customer by code or name (case-insensitive) or create one; the same file is not run twice. After acceptance, follow progress and results from "View import job" (reasons for invalid rows are on the job and its staging records), then click "Refresh list".
+
+Customer preferences (preferred export template, preferred matching profile, substitute policy, review SLA, preferred brands and four-eyes approval) are still maintained on the "Customer preferences" tab of "Projects and customer preferences", see below.
+
 ## Project list {#projects}
 
 Four numbers at the top: projects in total, active projects, BOMs linked to a project, and how many of those BOMs await review. Below is the list, filterable by name or code, by customer and by status.
@@ -75,6 +86,7 @@ The customer's current setting is used: after the preference changes, the workbe
 
 ## FAQ {#faq}
 
-- **The "Projects" page is missing?** It needs the "Customers: view" permission point; ask an administrator to adjust the role in [User management](/user-guide/admin#users).
+- **The "Projects" or "Customer list" page is missing?** It needs the "Customers: view" permission point; ask an administrator to adjust the role in [User management](/user-guide/admin#users).
+- **A customer cannot be deleted?** A customer with BOMs, matching runs, projects, quotations or quotation profiles cannot be deleted (to keep traceability); deal with those records first, or set the customer inactive.
 - **Saving a preference says the template is not usable?** The preferred export template has to belong to this customer or be global, and it has to be enabled; another customer's dedicated template and archived templates are refused.
 - **A project cannot change its customer?** Once a project has BOMs the customer is fixed, otherwise the customer scope of those BOMs would no longer match.

@@ -31,6 +31,7 @@ import { AppLink } from '@site/src/components/AppLink';
 | 工作台 | [物料检索](/user-guide/materials) | 有「物料：查看」权限点（四个预置角色都有） |
 | 工作台 | [我的物料库](/user-guide/materials#libraries) | 有「物料库：自建维护」权限点（系统管理员、物料工程师与普通用户有，只读审计员没有） |
 | 工作台 | [项目与客户](/user-guide/projects) | 有「客户：查看」权限点 |
+| 工作台 | [客户列表](/user-guide/projects#customers) | 有「客户：查看」权限点 |
 | 工作台 | [报价单](/user-guide/quotations) | 有「报价单：查看」权限点（默认系统管理员、物料工程师、审计员） |
 | 工作台 | [加工费规则库](/user-guide/processing-fees) | 有「加工费：查看」权限点（默认系统管理员、物料工程师、审计员） |
 | 规则配置 | [导出模板](/user-guide/bom-detail#export-templates)、[匹配方案](/user-guide/matching-runs#matching-profiles) | 有「BOM：查看」权限点 |

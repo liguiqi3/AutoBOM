@@ -111,6 +111,8 @@ Registration (it sends a verification email), password recovery (it sends a rese
 
 "Usable" means one of two things: a real provider is selected and configured completely; or the provider is mock and the verification code is returned (outside production it is returned by default; in production set `MESSAGING_EXPOSE_MOCK_CODE=true`, which is meant for internal trials and automated tests only). Once the service is configured the entry points come back by themselves; no code change is needed. To keep self-registration closed on a deployment that does have an email service, turn off "Allow self-registration" in the [system settings](/user-guide/admin#system-settings) in the admin panel.
 
+These prerequisites can be checked at any time in the "Self-registration prerequisites" panel of the admin panel's [ops console](/user-guide/admin#ops): the system setting switch, the email channel, the SMS channel, whether an invite code is required and the current terms version. When the switch is on but no channel is usable, the registration page says the services are not configured (rather than that self-registration was turned off).
+
 ## Live demo {#demo}
 
 The live demo is an environment that already has data, plus a trial account that anyone can sign in with, so that visitors can try the product themselves after reading the website. It is meant for a dedicated demo deployment only; do not turn it on for an internal deployment.

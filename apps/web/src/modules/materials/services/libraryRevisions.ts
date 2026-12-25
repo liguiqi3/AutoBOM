@@ -437,6 +437,181 @@ const insertRows = async (
   }
 }
 
+
+// 把快照里的物料、参数与别名写进一个库（按物料编码 upsert 物料，快照涉及物料的参数与别名整批重建）。
+// 回滚与备份恢复共用：调用方在事务里调用，类目节点与制造商记录已经删掉的引用置空（否则外键会挡住写入）。
+export const writeLibrarySnapshotContents = async (
+  client: { query: (sql: string, values?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>> }> },
+  libraryId: string,
+  snapshot: LibrarySnapshot,
+): Promise<void> => {
+  const categoryNodeIds = [...new Set(snapshot.materials.map((item) => item.categoryNode).filter((id): id is string => Boolean(id)))]
+  const manufacturerRefIds = [...new Set(snapshot.materials.map((item) => item.manufacturerRef).filter((id): id is string => Boolean(id)))]
+  const existingCategoryNodes = new Set(
+    categoryNodeIds.length
+      ? (await client.query('SELECT id FROM material_categories WHERE id = ANY($1::uuid[])', [categoryNodeIds])).rows.map((row) => String(row.id))
+      : [],
+  )
+  const existingManufacturers = new Set(
+    manufacturerRefIds.length
+      ? (await client.query('SELECT id FROM manufacturers WHERE id = ANY($1::uuid[])', [manufacturerRefIds])).rows.map((row) => String(row.id))
+      : [],
+  )
+
+  // 写回快照里的物料（按编码 upsert）
+  const materialColumns = [
+    'material_code',
+    'legacy_code',
+    'normalized_name',
+    'category',
+    'category_node_id',
+    'manufacturer',
+    'manufacturer_ref_id',
+    'manufacturer_p_n',
+    'default_package',
+    'lifecycle_status',
+    'is_active',
+    'process_category',
+    'package_family',
+    'processing_fee_code_raw',
+    'processing_fee_code_key',
+    'library_total_cost',
+    'purchase_cost',
+    'cost_basis',
+    'cost_rule_version',
+    'cost_split_rule_id',
+    'cost_split_fee',
+    'library_order',
+    'source_import_job_id',
+    'library_id',
+    'updated_at',
+  ]
+  const materialRows: SnapshotRow[] = snapshot.materials.map((item) => ({
+    material_code: item.materialCode,
+    legacy_code: item.legacyCode ?? null,
+    normalized_name: item.normalizedName,
+    category: item.category ?? null,
+    category_node_id: item.categoryNode && existingCategoryNodes.has(item.categoryNode) ? item.categoryNode : null,
+    manufacturer: item.manufacturer ?? null,
+    manufacturer_ref_id: item.manufacturerRef && existingManufacturers.has(item.manufacturerRef) ? item.manufacturerRef : null,
+    manufacturer_p_n: item.manufacturerPN ?? null,
+    default_package: item.defaultPackage ?? null,
+    lifecycle_status: item.lifecycleStatus || 'unknown',
+    is_active: item.isActive !== false,
+    process_category: item.processCategory ?? null,
+    package_family: item.packageFamily ?? null,
+    processing_fee_code_raw: item.processingFeeCodeRaw ?? null,
+    processing_fee_code_key: item.processingFeeCodeKey ?? null,
+    library_total_cost: item.libraryTotalCost ?? null,
+    purchase_cost: item.purchaseCost ?? null,
+    cost_basis: item.costBasis ?? null,
+    cost_rule_version: item.costRuleVersion ?? null,
+    cost_split_rule_id: item.costSplitRuleId ?? null,
+    cost_split_fee: item.costSplitFee ?? null,
+    library_order: item.libraryOrder ?? null,
+    source_import_job_id: item.sourceImportJob ?? null,
+    library_id: libraryId,
+    updated_at: new Date().toISOString(),
+  }))
+  for (let offset = 0; offset < materialRows.length; offset += 200) {
+    const group = materialRows.slice(offset, offset + 200)
+    const values: unknown[] = []
+    const tuples = group.map((row) => {
+      const cells = materialColumns.map((column) => {
+        values.push(row[column] ?? null)
+        if (column === 'lifecycle_status') return `$${values.length}::enum_materials_lifecycle_status`
+        if (column === 'process_category') return `$${values.length}::enum_materials_process_category`
+        if (column === 'cost_basis') return `$${values.length}::enum_materials_cost_basis`
+        return `$${values.length}`
+      })
+      return `(gen_random_uuid(), ${cells.join(', ')}, now())`
+    })
+    await client.query(
+      `INSERT INTO materials (id, ${materialColumns.join(', ')}, created_at) VALUES ${tuples.join(', ')}
+       ON CONFLICT (library_id, material_code) DO UPDATE SET
+         legacy_code = EXCLUDED.legacy_code, normalized_name = EXCLUDED.normalized_name, category = EXCLUDED.category,
+         category_node_id = EXCLUDED.category_node_id, manufacturer = EXCLUDED.manufacturer,
+         manufacturer_ref_id = EXCLUDED.manufacturer_ref_id, manufacturer_p_n = EXCLUDED.manufacturer_p_n,
+         default_package = EXCLUDED.default_package, lifecycle_status = EXCLUDED.lifecycle_status,
+         is_active = EXCLUDED.is_active, process_category = EXCLUDED.process_category,
+         package_family = EXCLUDED.package_family, processing_fee_code_raw = EXCLUDED.processing_fee_code_raw,
+         processing_fee_code_key = EXCLUDED.processing_fee_code_key, library_total_cost = EXCLUDED.library_total_cost,
+         purchase_cost = EXCLUDED.purchase_cost, cost_basis = EXCLUDED.cost_basis,
+         cost_rule_version = EXCLUDED.cost_rule_version, cost_split_rule_id = EXCLUDED.cost_split_rule_id,
+         cost_split_fee = EXCLUDED.cost_split_fee, library_order = EXCLUDED.library_order,
+         source_import_job_id = EXCLUDED.source_import_job_id, updated_at = now()`,
+      values,
+    )
+  }
+
+  // 参数与别名按快照重建（只针对快照里的物料）
+  const snapshotCodes = snapshot.materials.map((item) => item.materialCode)
+  if (snapshotCodes.length > 0) {
+    const snapshotIds = (await client.query('SELECT id, material_code FROM materials WHERE library_id = $1 AND material_code = ANY($2::text[])', [
+      libraryId,
+      snapshotCodes,
+    ])).rows as unknown as Array<{ id: string; material_code: string }>
+    const idByCode = new Map(snapshotIds.map((row) => [row.material_code, row.id]))
+    const ids = snapshotIds.map((row) => row.id)
+    if (ids.length > 0) {
+      await client.query('DELETE FROM material_parameters WHERE material_id = ANY($1::uuid[])', [ids])
+      await client.query('DELETE FROM material_aliases WHERE material_id = ANY($1::uuid[])', [ids])
+    }
+    const params: SnapshotRow[] = snapshot.parameters.flatMap((item) => {
+      const materialId = idByCode.get(item.materialCode)
+      if (!materialId) return []
+      return [
+        {
+          material_id: materialId,
+          category: item.category ?? null,
+          package: item.package ?? null,
+          package_key: item.packageKey ?? null,
+          capacitance: item.capacitance ?? null,
+          resistance: item.resistance ?? null,
+          tolerance: item.tolerance ?? null,
+          voltage: item.voltage ?? null,
+          power: item.power ?? null,
+          inductance: item.inductance ?? null,
+          frequency: item.frequency ?? null,
+          temperature: item.temperature ?? null,
+          extra_parameters: JSON.stringify(item.extraParameters ?? {}),
+          library_id: libraryId,
+        },
+      ]
+    })
+    await insertRows(
+      client,
+      'material_parameters',
+      ['material_id', 'category', 'package', 'package_key', 'capacitance', 'resistance', 'tolerance', 'voltage', 'power', 'inductance', 'frequency', 'temperature', 'extra_parameters', 'library_id', 'created_at', 'updated_at'],
+      { extra_parameters: 'jsonb' },
+      params.map((row) => ({ ...row, created_at: new Date().toISOString(), updated_at: new Date().toISOString() })),
+      200,
+    )
+    const aliases: SnapshotRow[] = snapshot.aliases.flatMap((item) => {
+      const materialId = idByCode.get(item.materialCode)
+      if (!materialId) return []
+      return [
+        {
+          material_id: materialId,
+          alias_type: item.aliasType || 'manufacturerPN',
+          alias_value: item.aliasValue,
+          vendor_name: item.vendorName ?? null,
+          is_primary: item.isPrimary === true,
+          library_id: libraryId,
+        },
+      ]
+    })
+    await insertRows(
+      client,
+      'material_aliases',
+      ['material_id', 'alias_type', 'alias_value', 'vendor_name', 'is_primary', 'library_id', 'created_at', 'updated_at'],
+      { alias_type: 'enum_material_aliases_alias_type' },
+      aliases.map((row) => ({ ...row, created_at: new Date().toISOString(), updated_at: new Date().toISOString() })),
+      200,
+    )
+  }
+}
+
 // 把一个库回滚到某一版：写成一个新的修订（修订号加一）。快照里的物料按编码写回，参数与别名按快照重建；
 // 快照里没有的物料：没被引用的删掉、被引用的保留但停用（摘要里记 deactivated）
 export const restoreLibraryRevision = async (
@@ -474,21 +649,7 @@ export const restoreLibraryRevision = async (
   const summary = diffLibrarySnapshots(before, snapshot)
   const newRevision = currentRevision + 1
 
-  // 快照引用的类目节点与制造商记录可能后来被删了：只写还存在的，其余置空（不然外键会挡住回滚）
-  const categoryNodeIds = [...new Set(snapshot.materials.map((item) => item.categoryNode).filter((id): id is string => Boolean(id)))]
-  const manufacturerRefIds = [...new Set(snapshot.materials.map((item) => item.manufacturerRef).filter((id): id is string => Boolean(id)))]
   const pool = getDbPool()
-  const existingCategoryNodes = new Set(
-    categoryNodeIds.length
-      ? (await pool.query<{ id: string }>('SELECT id FROM material_categories WHERE id = ANY($1::uuid[])', [categoryNodeIds])).rows.map((row) => row.id)
-      : [],
-  )
-  const existingManufacturers = new Set(
-    manufacturerRefIds.length
-      ? (await pool.query<{ id: string }>('SELECT id FROM manufacturers WHERE id = ANY($1::uuid[])', [manufacturerRefIds])).rows.map((row) => row.id)
-      : [],
-  )
-
   const client = await pool.connect()
   let keptReferenced: string[] = []
   try {
@@ -528,155 +689,8 @@ export const restoreLibraryRevision = async (
       }
     }
 
-    // 写回快照里的物料（按编码 upsert）
-    const materialColumns = [
-      'material_code',
-      'legacy_code',
-      'normalized_name',
-      'category',
-      'category_node_id',
-      'manufacturer',
-      'manufacturer_ref_id',
-      'manufacturer_p_n',
-      'default_package',
-      'lifecycle_status',
-      'is_active',
-      'process_category',
-      'package_family',
-      'processing_fee_code_raw',
-      'processing_fee_code_key',
-      'library_total_cost',
-      'purchase_cost',
-      'cost_basis',
-      'cost_rule_version',
-      'cost_split_rule_id',
-      'cost_split_fee',
-      'library_order',
-      'source_import_job_id',
-      'library_id',
-      'updated_at',
-    ]
-    const materialRows: SnapshotRow[] = snapshot.materials.map((item) => ({
-      material_code: item.materialCode,
-      legacy_code: item.legacyCode ?? null,
-      normalized_name: item.normalizedName,
-      category: item.category ?? null,
-      category_node_id: item.categoryNode && existingCategoryNodes.has(item.categoryNode) ? item.categoryNode : null,
-      manufacturer: item.manufacturer ?? null,
-      manufacturer_ref_id: item.manufacturerRef && existingManufacturers.has(item.manufacturerRef) ? item.manufacturerRef : null,
-      manufacturer_p_n: item.manufacturerPN ?? null,
-      default_package: item.defaultPackage ?? null,
-      lifecycle_status: item.lifecycleStatus || 'unknown',
-      is_active: item.isActive !== false,
-      process_category: item.processCategory ?? null,
-      package_family: item.packageFamily ?? null,
-      processing_fee_code_raw: item.processingFeeCodeRaw ?? null,
-      processing_fee_code_key: item.processingFeeCodeKey ?? null,
-      library_total_cost: item.libraryTotalCost ?? null,
-      purchase_cost: item.purchaseCost ?? null,
-      cost_basis: item.costBasis ?? null,
-      cost_rule_version: item.costRuleVersion ?? null,
-      cost_split_rule_id: item.costSplitRuleId ?? null,
-      cost_split_fee: item.costSplitFee ?? null,
-      library_order: item.libraryOrder ?? null,
-      source_import_job_id: item.sourceImportJob ?? null,
-      library_id: String(library.id),
-      updated_at: new Date().toISOString(),
-    }))
-    for (let offset = 0; offset < materialRows.length; offset += 200) {
-      const group = materialRows.slice(offset, offset + 200)
-      const values: unknown[] = []
-      const tuples = group.map((row) => {
-        const cells = materialColumns.map((column) => {
-          values.push(row[column] ?? null)
-          if (column === 'lifecycle_status') return `$${values.length}::enum_materials_lifecycle_status`
-          if (column === 'process_category') return `$${values.length}::enum_materials_process_category`
-          if (column === 'cost_basis') return `$${values.length}::enum_materials_cost_basis`
-          return `$${values.length}`
-        })
-        return `(gen_random_uuid(), ${cells.join(', ')}, now())`
-      })
-      await client.query(
-        `INSERT INTO materials (id, ${materialColumns.join(', ')}, created_at) VALUES ${tuples.join(', ')}
-         ON CONFLICT (library_id, material_code) DO UPDATE SET
-           legacy_code = EXCLUDED.legacy_code, normalized_name = EXCLUDED.normalized_name, category = EXCLUDED.category,
-           category_node_id = EXCLUDED.category_node_id, manufacturer = EXCLUDED.manufacturer,
-           manufacturer_ref_id = EXCLUDED.manufacturer_ref_id, manufacturer_p_n = EXCLUDED.manufacturer_p_n,
-           default_package = EXCLUDED.default_package, lifecycle_status = EXCLUDED.lifecycle_status,
-           is_active = EXCLUDED.is_active, process_category = EXCLUDED.process_category,
-           package_family = EXCLUDED.package_family, processing_fee_code_raw = EXCLUDED.processing_fee_code_raw,
-           processing_fee_code_key = EXCLUDED.processing_fee_code_key, library_total_cost = EXCLUDED.library_total_cost,
-           purchase_cost = EXCLUDED.purchase_cost, cost_basis = EXCLUDED.cost_basis,
-           cost_rule_version = EXCLUDED.cost_rule_version, cost_split_rule_id = EXCLUDED.cost_split_rule_id,
-           cost_split_fee = EXCLUDED.cost_split_fee, library_order = EXCLUDED.library_order,
-           source_import_job_id = EXCLUDED.source_import_job_id, updated_at = now()`,
-        values,
-      )
-    }
-
-    // 参数与别名按快照重建（只针对快照里的物料）
-    let snapshotIds: Array<{ id: string; material_code: string }> = []
-    if (snapshotCodes.length > 0) {
-      snapshotIds = (await client.query<{ id: string; material_code: string }>('SELECT id, material_code FROM materials WHERE library_id = $1 AND material_code = ANY($2::text[])', [library.id, snapshotCodes])).rows
-      const idByCode = new Map(snapshotIds.map((row) => [row.material_code, row.id]))
-      const ids = snapshotIds.map((row) => row.id)
-      if (ids.length > 0) {
-        await client.query('DELETE FROM material_parameters WHERE material_id = ANY($1::uuid[])', [ids])
-        await client.query('DELETE FROM material_aliases WHERE material_id = ANY($1::uuid[])', [ids])
-      }
-      const params: SnapshotRow[] = snapshot.parameters.flatMap((item) => {
-        const materialId = idByCode.get(item.materialCode)
-        if (!materialId) return []
-        return [
-          {
-            material_id: materialId,
-            category: item.category ?? null,
-            package: item.package ?? null,
-            package_key: item.packageKey ?? null,
-            capacitance: item.capacitance ?? null,
-            resistance: item.resistance ?? null,
-            tolerance: item.tolerance ?? null,
-            voltage: item.voltage ?? null,
-            power: item.power ?? null,
-            inductance: item.inductance ?? null,
-            frequency: item.frequency ?? null,
-            temperature: item.temperature ?? null,
-            extra_parameters: JSON.stringify(item.extraParameters ?? {}),
-            library_id: String(library.id),
-          },
-        ]
-      })
-      await insertRows(
-        client,
-        'material_parameters',
-        ['material_id', 'category', 'package', 'package_key', 'capacitance', 'resistance', 'tolerance', 'voltage', 'power', 'inductance', 'frequency', 'temperature', 'extra_parameters', 'library_id', 'created_at', 'updated_at'],
-        { extra_parameters: 'jsonb' },
-        params.map((row) => ({ ...row, created_at: new Date().toISOString(), updated_at: new Date().toISOString() })),
-        200,
-      )
-      const aliases: SnapshotRow[] = snapshot.aliases.flatMap((item) => {
-        const materialId = idByCode.get(item.materialCode)
-        if (!materialId) return []
-        return [
-          {
-            material_id: materialId,
-            alias_type: item.aliasType || 'manufacturerPN',
-            alias_value: item.aliasValue,
-            vendor_name: item.vendorName ?? null,
-            is_primary: item.isPrimary === true,
-            library_id: String(library.id),
-          },
-        ]
-      })
-      await insertRows(
-        client,
-        'material_aliases',
-        ['material_id', 'alias_type', 'alias_value', 'vendor_name', 'is_primary', 'library_id', 'created_at', 'updated_at'],
-        { alias_type: 'enum_material_aliases_alias_type' },
-        aliases.map((row) => ({ ...row, created_at: new Date().toISOString(), updated_at: new Date().toISOString() })),
-        200,
-      )
-    }
+    // 快照里的物料、参数与别名写回（类目与制造商的失效引用在这里置空）
+    await writeLibrarySnapshotContents(client, String(library.id), snapshot)
 
     const count = await client.query<{ n: string }>('SELECT count(*)::text AS n FROM materials WHERE library_id = $1', [library.id])
     const materialCount = Number.parseInt(count.rows[0]?.n ?? '0', 10) || 0

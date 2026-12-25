@@ -275,6 +275,7 @@ Details in [Materials and material governance APIs](/api/materials).
 | `POST` | `/api/materials/merge` | Merge duplicate materials | Requires `materials.write` |
 | `GET` / `POST` | `/api/material-libraries` | List the material libraries the account can use (system library, own private ones and those shared with it); create a private library of its own | Reading `materials.read` or `libraries.own`; creating `libraries.own` |
 | `PATCH` / `DELETE` | `/api/material-libraries/{id}` | Rename and change the description; delete a private library (its materials, parameters, aliases and favorites go with it) | The owner, a manager member, or `materials.write` with the data scope "all"; deleting needs the owner or scope "all" |
+| `GET` / `POST` | `/api/material-libraries/backup` | Export a JSON backup of your own private material libraries / restore from a backup as new private libraries | `libraries.own` |
 | `GET` / `POST` / `DELETE` | `/api/material-libraries/{id}/members` | Member list; add a member or change a role (viewer / importer / manager); remove a member | Reading any readable library; managing needs the owner, a manager member or `materials.write` with scope "all" |
 | `POST` | `/api/material-libraries/{id}/preview` | Preview an import (compare with the library, nothing written) | Same as importing (owner, importer / manager member, `jobs.import`, etc.) |
 | `GET` / `POST` | `/api/material-libraries/{id}/revisions` | Revision history (with diff summary); restore a revision (recorded as a new revision) | Reading; restoring needs the owner, an importer / manager member or scope "all" |
@@ -290,6 +291,7 @@ Details in [BOM conversion APIs · Projects and customer preferences](/api/bom#p
 | --- | --- | --- | --- |
 | `GET` / `POST` | `/api/projects`, and `GET` / `PATCH` / `DELETE` `/api/projects/{id}` | Create, read, update and delete projects | Reading `customers.read`; writing `customers.write`; scope |
 | `POST` | `/api/customers` | Create a customer (Payload REST; the code is derived from the name when left empty) | Requires `customers.write` |
+| `GET` / `POST` | `/api/customers/manage`, and `PATCH` / `DELETE` `/api/customers/manage/{id}` | List / create / update / delete customers; `GET /api/customers/export` exports and `POST /api/customers/import` imports | Reading `customers.read`; writing / importing `customers.write` (import also needs `jobs.import`); scope |
 | `GET` / `PATCH` | `/api/customers/{id}/preferences` | Customer preferences: preferred export template, preferred matching profile, substitute policy, review SLA, approval required | `customers.read` / `customers.write`; scope |
 | `GET` / `POST` | `/api/deliveries` | Delivery ledger / create a delivery package | `bom.read` / `bom.export`; scope |
 | `GET` | `/api/reports/analytics` | Operations statistics report | Requires `bom.read`; scope |

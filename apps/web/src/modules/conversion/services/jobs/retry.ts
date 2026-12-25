@@ -30,6 +30,7 @@ const ADMIN_IMPORT_QUEUES = {
   truth_import: 'truth-import',
   material_import: 'material-import',
   price_import: 'price-import',
+  customer_import: 'customer-import',
 } as const
 
 type UploadParams = {
@@ -75,6 +76,8 @@ export const requestRetry = async (payload: Payload, { id, user }: { id: string;
     // 上传时多要的权限点（价格数据要 prices.manage）重试时一样要：不然只有重试权限的账号能把别人没导成的价格数据导进去
     const permission = dataImportPermission(job.jobType)
     if (permission && !can(user, permission)) throw new APIError(deniedMessage(permission), 403)
+    // 客户列表导入还要能维护客户
+    if (job.jobType === 'customer_import' && !can(user, 'customers.write')) throw new APIError(deniedMessage('customers.write'), 403)
     if (!job.sourceFile) throw new APIError('任务缺少来源文件，无法重试。', 422)
     if (!['failed', 'cancelled'].includes(job.status)) throw new APIError('仅失败或已取消的任务可以重试。', 422)
 

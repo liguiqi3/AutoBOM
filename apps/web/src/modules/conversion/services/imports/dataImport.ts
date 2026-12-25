@@ -24,6 +24,8 @@ export const DATA_IMPORTS = {
   material_import: { queue: 'material-import', sourceType: 'materials', acceptJson: false },
   // 价格数据（v0.44.0）：价格是敏感数据，除了导入任务的权限点，还要能维护价格
   price_import: { queue: 'price-import', sourceType: 'prices', acceptJson: false, permission: 'prices.manage' },
+  // 客户列表导入（v2.35.0）：除了导入任务的权限点，还要能维护客户
+  customer_import: { queue: 'customer-import', sourceType: 'customers', acceptJson: false },
 } as const
 export type DataImportType = keyof typeof DATA_IMPORTS
 
@@ -61,6 +63,7 @@ export const requestDataImport = async (payload: Payload, { jobType, file, user,
   // 物料导入的权限还可能是共享来的角色（没有「数据导入」、也没有「物料库：自建维护」但被共享为 importer / manager），
   // 留到目标库核对时一起判；别的导入类型一律要「数据导入」
   if (type !== 'material_import' && !can(user, 'jobs.import')) throw new APIError(deniedMessage('jobs.import'), 403)
+  if (type === 'customer_import' && !can(user, 'customers.write')) throw new APIError(deniedMessage('customers.write'), 403)
   if (!file) throw new APIError('请选择导入文件。', 422)
   if (file.size <= 0) throw new APIError('上传文件为空。', 422)
   const max = maxUploadBytes()

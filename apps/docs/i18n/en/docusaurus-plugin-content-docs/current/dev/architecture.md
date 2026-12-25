@@ -19,7 +19,7 @@ Companies in hardware development and electronics manufacturing receive BOM spre
 
 It is a **self-hosted web application**: the data lives in your own PostgreSQL and object storage; the interface, the admin panel, exported files and API errors come in six languages; external programs get an open API with keys, rate limiting and usage accounting; the rule library in the repository can be used as is, while the material library, truth table and sample BOMs are the deployer's own data.
 
-Scale (2026-12-24 per repository count): 14 business modules, 72 business collections, 206 route handler files, 55 pages, 6 queues, 44 permission points, 75 migrations; on the test side 211 unit and regression spec files, 97 integration spec files and 68 end-to-end spec files.
+Scale (2026-12-24 per repository count): 14 business modules, 73 business collections, 211 route handler files, 56 pages, 6 queues, 44 permission points, 76 migrations; on the test side 213 unit and regression spec files, 99 integration spec files and 69 end-to-end spec files.
 
 ## One diagram {#at-a-glance}
 
@@ -79,7 +79,7 @@ Three sentences:
 | Layer | Technology |
 | --- | --- |
 | Frontend | Next.js 16 (App Router, React 19, strict TypeScript); no UI component framework, styling is one hand-written CSS file |
-| Application and admin | Payload CMS 3: data modelling (72 business collections, 1 global config), Local API, the `/admin` panel; `@payloadcms/db-postgres` and `@payloadcms/richtext-lexical` at the same version |
+| Application and admin | Payload CMS 3: data modelling (73 business collections, 1 global config), Local API, the `/admin` panel; `@payloadcms/db-postgres` and `@payloadcms/richtext-lexical` at the same version |
 | Database | PostgreSQL 16 (`pg_trgm` extension) through `pg`; the schema is created and upgraded only by migrations |
 | Queues | Redis 7 with BullMQ, six queues: import, matching, export, notification, quotation, maintenance |
 | Object storage | Standard S3 interface (the bundled Compose files provide RustFS; any S3-compatible service works); falls back to the local directory `storage/objects/` when not configured |
@@ -134,7 +134,7 @@ AutoBOM/
 │  │  ├─ src/app/
 │  │  │  ├─ (site)/          # website: home, product, solutions, deployment and support, online demo
 │  │  │  ├─ (auth)/          # login, registration, password recovery
-│  │  │  ├─ (workbench)/     # the 44 workbench pages (used after login)
+│  │  │  ├─ (workbench)/     # the 45 workbench pages (used after login)
 │  │  │  ├─ (payload)/       # Payload admin (/admin) and the mount points of custom components
 │  │  │  └─ api/             # the application's own APIs: public APIs for the pages and the /api/v1 open API
 │  │  ├─ src/modules/<domain>/ # 14 business modules: collections/ configs, services/ domain logic, index.ts public entry

@@ -45,6 +45,8 @@ export const StoredFiles: CollectionConfig = {
         { label: L('规则库', 'Rule library'), value: 'rules' },
         { label: L('导出文件', 'Export file'), value: 'export' },
         { label: L('价格数据', 'Price data'), value: 'prices' },
+        // 客户列表导入（v2.35.0）：上传的客户表工作簿
+        { label: L('客户列表', 'Customer list'), value: 'customers' },
         // 用户头像（资料这一轮）：每个账号至多一份 384×384 的方形正本，换头像清旧记录；指针在 users.avatarStoredFile
         { label: L('用户头像', 'User avatar'), value: 'avatar' },
       ],

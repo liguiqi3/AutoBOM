@@ -51,3 +51,39 @@ export type CustomerPreferenceView = {
 
 export const PROJECT_STATUSES: readonly ProjectStatus[] = ['active', 'on_hold', 'archived']
 export const SUBSTITUTE_POLICIES: readonly SubstitutePolicy[] = ['allow', 'require_approval', 'strict_pn']
+
+export type CustomerStatus = 'active' | 'inactive'
+
+export type CustomerView = {
+  id: string
+  name: string
+  code: string
+  status: CustomerStatus
+  aliases: string[]
+  contact: string
+  phone: string
+  email: string
+  notes: string
+  projectCount: number
+  bomCount: number
+  updatedAt: string
+  createdAt: string
+}
+
+export type CustomerInput = {
+  name?: string
+  code?: string
+  status?: CustomerStatus
+  aliases?: string[]
+  contact?: string
+  phone?: string
+  email?: string
+  notes?: string
+}
+
+export const CUSTOMER_STATUSES: readonly CustomerStatus[] = ['active', 'inactive']
+
+export type CustomerListResult = {
+  customers: CustomerView[]
+  pagination: { page: number; limit: number; totalDocs: number; totalPages: number }
+}

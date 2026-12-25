@@ -20,7 +20,7 @@ export default async function RegisterPage() {
             <RegisterForm emailOpen={gate.open} inviteCodeRequired={gate.inviteRequired} smsOpen={gate.smsOpen} />
           ) : (
             <p className="muted" data-testid="register-closed">
-              {t('register.closed')}
+              {gate.enabled ? t('register.channelsMissing') : t('register.closed')}
             </p>
           )}
           <p className="muted">

@@ -168,6 +168,8 @@ export const selfRegistrationOpen = async (): Promise<boolean> =>
 // 判法与 selfRegistrationOpen 相同（系统设置开着、通道把码送得出去）。inviteRequired：设置里填了注册邀请码，
 // 注册表单显示邀请码输入框、注册接口校验它；没填的时候输入框收起、接口也不看
 export type RegistrationGate = {
+  // 系统设置里是否允许自助注册（打开开关；通道是否可用看下面两项）
+  enabled: boolean
   open: boolean
   smsOpen: boolean
   inviteRequired: boolean
@@ -178,8 +180,60 @@ export const registrationGate = async (): Promise<RegistrationGate> => {
   const settings = await loadSystemSettings({ fresh: true })
   const enabled = settings.enableSelfRegistration
   return {
+    enabled,
     open: enabled && codeChannelUsable('email'),
     smsOpen: enabled && codeChannelUsable('sms'),
     inviteRequired: enabled && settings.registrationInviteCode.length > 0,
   }
+}
+
+// 自助注册的前置条件（清单第 208 节）：运维台与注册页看同一份状态。
+// 一条注册路能走通要满足：系统设置里允许自助注册，并且这条路的验证码通道可用（邮箱注册要邮件通道，手机号注册要短信通道）。
+// 设置了注册邀请码时注册必须填对；条款每次注册都要勾选（版本号 REGISTER_TERMS_VERSION）
+export type RegistrationBlockReason = 'self_registration_disabled' | 'channels_missing'
+export type RegistrationPrerequisites = {
+  enabled: boolean
+  emailChannel: boolean
+  smsChannel: boolean
+  inviteRequired: boolean
+  inviteCodeSet: boolean
+  termsVersion: string
+  termsUrl: string
+  open: boolean
+  blockers: RegistrationBlockReason[]
+}
+
+export const registrationPrerequisitesOf = (input: {
+  enabled: boolean
+  emailChannel: boolean
+  smsChannel: boolean
+  inviteCodeSet: boolean
+  termsVersion?: string
+}): RegistrationPrerequisites => {
+  const open = input.enabled && (input.emailChannel || input.smsChannel)
+  const blockers: RegistrationBlockReason[] = []
+  if (!input.enabled) blockers.push('self_registration_disabled')
+  else if (!open) blockers.push('channels_missing')
+  return {
+    enabled: input.enabled,
+    emailChannel: input.emailChannel,
+    smsChannel: input.smsChannel,
+    inviteRequired: input.enabled && input.inviteCodeSet,
+    inviteCodeSet: input.inviteCodeSet,
+    termsVersion: input.termsVersion ?? REGISTER_TERMS_VERSION,
+    termsUrl: '/terms',
+    open,
+    blockers,
+  }
+}
+
+export const registrationPrerequisites = async (): Promise<RegistrationPrerequisites> => {
+  const settings = await loadSystemSettings({ fresh: true })
+  return registrationPrerequisitesOf({
+    enabled: settings.enableSelfRegistration,
+    emailChannel: codeChannelUsable('email'),
+    smsChannel: codeChannelUsable('sms'),
+    inviteCodeSet: settings.registrationInviteCode.length > 0,
+    termsVersion: REGISTER_TERMS_VERSION,
+  })
 }

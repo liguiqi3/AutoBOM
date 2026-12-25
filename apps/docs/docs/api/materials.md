@@ -60,6 +60,12 @@ sidebar_position: 5.5
 
 `POST /api/material-libraries/{id}/revisions`，请求体 `{ "revision": 2 }`：把库里的物料、参数与别名恢复成那一版的样子，写成新的一个修订（修订号加一、`kind` 为 `restore`、`restoredFrom` 是目标修订），不删历史；回 `{ revision, restoredFrom, summary }`。最新那一版多出来的物料，没有被匹配候选、复核结论、使用记录、价格、报价、真值记录或变更申请引用的删掉，仍被引用的停用（反激活、生命周期置为 `eol`，计入 `summary.deactivated`）。只有建立人、importer / manager 成员、或范围是「全部」的账号（系统库要「物料：维护」）能回滚；已经是当前修订、没有这个修订回 `422`。
 
+### 备份与恢复 {#library-backup}
+
+`GET /api/material-libraries/backup`：把当前账号自己建立的私有物料库整体导出成一份 JSON 备份（`format: "autobom-material-libraries-backup"`、`version: 1`、`libraries` 每项带名称、说明、修订号、物料数、内容摘要 `digest` 与该库的物料、参数、别名）。只含自己建立的私有库，不含系统物料库与共享给自己的库；要「物料库：自建维护」。
+
+`POST /api/material-libraries/backup`：上传一份备份 JSON（请求体直接是备份，或 `multipart/form-data` 字段 `file`），恢复成新的私有库：不会覆盖现有库，同名但内容不同的库自动加序号（`名称 (2)`），同一份备份（按内容摘要）再次恢复会跳过。每个库恢复后修订号为 2 并写一条 `import` 修订记录；最多 50 个物料库、每个库 20,000 只物料、请求不超过 20 MB。回 `{ restored, skipped, failed, libraries: [{ name, originalName, action, ... }] }`。
+
 以上是工作台用的接口（登录会话）。要让外部系统用 API Key 维护物料库、往库里导入物料表、管理成员、查看修订、导出，或读写客户与项目，用[开放 API](/api/open-api#libraries-endpoints)的 `/api/v1/material-libraries`、`/api/v1/customers` 与 `/api/v1/projects`（带 `libraries:read`、`libraries:write`、`customers:read`、`customers:write`、`projects:read`、`projects:write` 作用域）；上传 BOM 时也可以带 `materialLibraryId` 指定对着哪个库匹配。
 
 ## 检索建议 {#search}

@@ -90,6 +90,8 @@ Every successful import and every restore records a **revision history** entry (
 
 **Export** (since v2.34.0): click "Export Excel" on the row to download the whole library as a workbook with the same columns as the import format; after editing it can be imported back into the same library.
 
+**Backup and restore** (since v2.35.0): in "Backup and restore" on the "My material libraries" page, click "Export backup" to export your private material libraries as one JSON backup (the complete data of every material: material, parameters and aliases); later click "Restore backup" and upload that JSON to restore them as new private libraries — existing libraries are never overwritten, a name clash with different content gets a number suffix (`Name (2)`), and restoring the same backup again is skipped. The backup contains only private libraries you created (not the system library or libraries shared with you) and needs "Material libraries: manage own".
+
 A few limits, stated as they are:
 
 - A material library belongs to the account that created it and is not shared through the customer scope; to let others use it, share it with members (see above). Without sharing, colleagues who have the customer in their scope can see the BOM and its candidates, but the material a candidate points to is in your library, so they cannot read it (the material column stays empty; the score breakdown still carries the material code and part number from the match). To share one set of material data across a team, share it with members or have an administrator import it into the system library.

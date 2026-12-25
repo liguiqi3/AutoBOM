@@ -26,6 +26,7 @@ export const DEPENDENT_LABELS = {
   stagedRuleRecords: L('规则暂存记录', 'staged rule records'),
   stagedTruthRecords: L('真值暂存记录', 'staged truth records'),
   stagedPriceRecords: L('价格暂存记录', 'staged price records'),
+  stagedCustomerRecords: L('客户暂存记录', 'staged customer records'),
   priceItems: L('价格条目', 'price items'),
   quotations: L('报价单', 'quotations'),
   quotationProfiles: L('报价条款', 'quotation profiles'),

@@ -35,6 +35,8 @@ const navGroups: Array<{ labelKey: string; items: NavItem[] }> = [
       // 我的物料库（清单第 205 节）：建自己的物料库、导入自己的物料数据；系统库也在这里看
       ['nav.libraries', '/libraries', ['libraries.own'], 'database'],
       ['nav.matchingRuns', '/matching-runs', ['bom.read'], 'target'],
+      // 客户列表（清单第 208 节）：客户主档的增删改查、导入与导出
+      ['nav.customers', '/customers', ['customers.read'], 'users'],
       // 项目与客户偏好（阶段 5 N5-01）：按客户范围管理项目主线与默认偏好
       ['nav.projects', '/projects', ['customers.read'], 'layers'],
       // 报价单里有成本与毛利：有「报价单：查看」权限点才出入口（默认管理员、物料工程师、审计员）
@@ -167,6 +169,7 @@ const detailTitles: Array<[prefix: string, key: string]> = [
 const rootTitles: Record<string, string> = {
   '/dashboard': 'nav.dashboard',
   '/review': 'nav.reviewQueue',
+  '/customers': 'nav.customers',
   '/projects': 'nav.projects',
   '/quotations': 'nav.quotations',
   '/processing-fees': 'nav.processingFees',

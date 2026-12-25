@@ -133,6 +133,7 @@ export interface Config {
     'staging-rule-records': StagingRuleRecord;
     'staging-material-records': StagingMaterialRecord;
     'staging-truth-records': StagingTruthRecord;
+    'staging-customer-records': StagingCustomerRecord;
     'staging-price-records': StagingPriceRecord;
     'staging-bom-rows': StagingBomRow;
     notifications: Notification;
@@ -212,6 +213,7 @@ export interface Config {
     'staging-rule-records': StagingRuleRecordsSelect<false> | StagingRuleRecordsSelect<true>;
     'staging-material-records': StagingMaterialRecordsSelect<false> | StagingMaterialRecordsSelect<true>;
     'staging-truth-records': StagingTruthRecordsSelect<false> | StagingTruthRecordsSelect<true>;
+    'staging-customer-records': StagingCustomerRecordsSelect<false> | StagingCustomerRecordsSelect<true>;
     'staging-price-records': StagingPriceRecordsSelect<false> | StagingPriceRecordsSelect<true>;
     'staging-bom-rows': StagingBomRowsSelect<false> | StagingBomRowsSelect<true>;
     notifications: NotificationsSelect<false> | NotificationsSelect<true>;
@@ -330,7 +332,7 @@ export interface StoredFile {
   storageKey: string;
   bucket: string;
   uploadedBy?: (string | null) | User;
-  sourceType: 'bom' | 'materials' | 'truth' | 'rules' | 'export' | 'prices' | 'avatar';
+  sourceType: 'bom' | 'materials' | 'truth' | 'rules' | 'export' | 'prices' | 'customers' | 'avatar';
   updatedAt: string;
   createdAt: string;
 }
@@ -674,7 +676,7 @@ export interface MaterialLibrary {
  */
 export interface ImportJob {
   id: string;
-  jobType: 'rule_import' | 'material_import' | 'truth_import' | 'price_import' | 'bom_import';
+  jobType: 'rule_import' | 'material_import' | 'truth_import' | 'price_import' | 'customer_import' | 'bom_import';
   sourceFile?: (string | null) | StoredFile;
   library?: (string | null) | MaterialLibrary;
   sourceHash?: string | null;
@@ -2692,6 +2694,47 @@ export interface StagingTruthRecord {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "staging-customer-records".
+ */
+export interface StagingCustomerRecord {
+  id: string;
+  importJob: string | ImportJob;
+  sourceFile?: (string | null) | StoredFile;
+  rowNo?: number | null;
+  rawPayload:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  normalizedPayload?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  validationStatus?: ('pending' | 'valid' | 'invalid' | 'committed' | 'skipped') | null;
+  validationErrors?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  dedupeKey?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "staging-price-records".
  */
 export interface StagingPriceRecord {
@@ -3196,6 +3239,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'staging-truth-records';
         value: string | StagingTruthRecord;
+      } | null)
+    | ({
+        relationTo: 'staging-customer-records';
+        value: string | StagingCustomerRecord;
       } | null)
     | ({
         relationTo: 'staging-price-records';
@@ -4635,6 +4682,22 @@ export interface StagingMaterialRecordsSelect<T extends boolean = true> {
  * via the `definition` "staging-truth-records_select".
  */
 export interface StagingTruthRecordsSelect<T extends boolean = true> {
+  importJob?: T;
+  sourceFile?: T;
+  rowNo?: T;
+  rawPayload?: T;
+  normalizedPayload?: T;
+  validationStatus?: T;
+  validationErrors?: T;
+  dedupeKey?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "staging-customer-records_select".
+ */
+export interface StagingCustomerRecordsSelect<T extends boolean = true> {
   importJob?: T;
   sourceFile?: T;
   rowNo?: T;

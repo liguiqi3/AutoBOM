@@ -175,6 +175,7 @@ export default buildConfig({
     conversion.StagingRuleRecords,
     conversion.StagingMaterialRecords,
     conversion.StagingTruthRecords,
+    conversion.StagingCustomerRecords,
     conversion.StagingPriceRecords,
     conversion.StagingBomRows,
     // 站内通知是每个账号自己的收件箱：只在页头的铃铛与通知页里看

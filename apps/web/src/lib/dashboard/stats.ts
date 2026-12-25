@@ -11,6 +11,7 @@ export const jobTypeKeys: Record<string, string> = {
   material_import: 'dash.jobType.material_import',
   truth_import: 'dash.jobType.truth_import',
   price_import: 'dash.jobType.price_import',
+  customer_import: 'dash.jobType.customer_import',
 }
 
 export type WorklistItem = {

@@ -1150,6 +1150,10 @@ export const LABEL_TRANSLATIONS: Record<string, { ja: string; fr: string; de: st
   'File name': { ja: 'ファイル名', fr: 'Nom du fichier', de: 'Dateiname', ko: '파일 이름' },
   'Diff summary': { ja: '差分の概要', fr: 'Résumé des différences', de: 'Unterschiedsübersicht', ko: '차이 요약' },
   'Snapshot': { ja: 'スナップショット', fr: 'Instantané', de: 'Schnappschuss', ko: '스냅샷' },
+  // ── 客户列表导入与暂存（2026-12-25，清单第 208 节）──
+  'Customer list import': { ja: '顧客リストの取り込み', fr: 'Import de la liste des clients', de: 'Kundenlisten-Import', ko: '고객 목록 가져오기' },
+  'Customer list': { ja: '顧客リスト', fr: 'Liste des clients', de: 'Kundenliste', ko: '고객 목록' },
+  'staged customer records': { ja: '顧客ステージング記録', fr: 'enregistrements de clients en staging', de: 'Staging-Kundeneinträge', ko: '고객 스테이징 기록' },
   'The unit that material master data belongs to: the system library is maintained by the platform, private libraries belong to the account that created them. The material count and revision change with imports and are not edited here.': { ja: '部品マスターデータの帰属単位。システムライブラリはプラットフォームが管理し、プライベートライブラリは作成したアカウントに属します。部品数とリビジョンはインポートで更新され、ここでは編集しません。', fr: 'L’unité à laquelle appartiennent les données de référence des composants : la bibliothèque système est maintenue par la plateforme, les bibliothèques privées appartiennent au compte qui les a créées. Le nombre de composants et la révision changent avec les imports et ne se modifient pas ici.', de: 'Die Einheit, zu der Materialstammdaten gehören: Die Systembibliothek wird von der Plattform gepflegt, private Bibliotheken gehören dem Konto, das sie angelegt hat. Materialanzahl und Revision ändern sich mit Importen und werden hier nicht bearbeitet.', ko: '자재 마스터 데이터가 속하는 단위입니다. 시스템 라이브러리는 플랫폼이 관리하고, 개인 라이브러리는 만든 계정에 속합니다. 자재 수와 리비전은 가져오기에 따라 바뀌며 여기서는 편집하지 않습니다.' },
 }
 // 译文与英文写法相同的叫法（同源词与专有名词，如德语的 Import、Status，法语的 Note，产品名 Jira、Payload、文件格式 Excel、PDF）。

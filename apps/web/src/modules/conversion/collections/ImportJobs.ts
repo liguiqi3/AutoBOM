@@ -43,9 +43,10 @@ export const ImportJobs: CollectionConfig = {
       if (constraint === true) return true
       if (!constraint) return false
       const ownBom = { and: [constraint, { jobType: { equals: 'bom_import' } }] }
+      const ownCustomer = { and: [constraint, { jobType: { equals: 'customer_import' } }] }
       const { ownIds } = await libraryScopeOf(req.payload, req.user, req.context)
-      if (ownIds.length === 0) return ownBom
-      return { or: [ownBom, { and: [{ jobType: { equals: 'material_import' } }, { library: { in: ownIds } }] }] }
+      if (ownIds.length === 0) return { or: [ownBom, ownCustomer] }
+      return { or: [ownBom, ownCustomer, { and: [{ jobType: { equals: 'material_import' } }, { library: { in: ownIds } }] }] }
     },
     update: () => false,
     // 状态、统计、重试与回滚这些字段只由上传、重试、回滚在系统层面写入（带操作人、overrideAccess）；
@@ -63,6 +64,7 @@ export const ImportJobs: CollectionConfig = {
         { label: L('物料导入', 'Material import'), value: 'material_import' },
         { label: L('真值表导入', 'Truth table import'), value: 'truth_import' },
         { label: L('价格数据导入', 'Price data import'), value: 'price_import' },
+        { label: L('客户列表导入', 'Customer list import'), value: 'customer_import' },
         { label: L('BOM 转化', 'BOM conversion'), value: 'bom_import' },
       ],
       index: true,
@@ -120,6 +122,7 @@ export const ImportJobs: CollectionConfig = {
       { collection: 'staging-rule-records', field: 'importJob', label: DEPENDENT_LABELS.stagedRuleRecords },
       { collection: 'staging-truth-records', field: 'importJob', label: DEPENDENT_LABELS.stagedTruthRecords },
       { collection: 'staging-price-records', field: 'importJob', label: DEPENDENT_LABELS.stagedPriceRecords },
+      { collection: 'staging-customer-records', field: 'importJob', label: DEPENDENT_LABELS.stagedCustomerRecords },
     ])],
     afterChange: [auditAfterChange('import', 'import-jobs')],
     afterDelete: [auditAfterDelete('import', 'import-jobs')],

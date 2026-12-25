@@ -8,7 +8,7 @@ import { getPayloadClient } from '@/lib/payload'
 import { flushPendingOutboxJobs } from '@/lib/queue/outbox'
 import { getMaintenanceQueue, getNotificationQueue, getRedisConnection } from '@/lib/queue/queues'
 import { BOM_COMPARE_EXPORT_JOB, runBomCompareExportJob, type BomCompareExportJobData } from '@/modules/bom'
-import { backfillMaterialCosts, performRollback, processMaterialImport, processPriceImport, processRuleImport, processTruthImport, runDueScheduledReports, type RollbackJobData } from '@/modules/conversion'
+import { backfillMaterialCosts, performRollback, processCustomerImport, processMaterialImport, processPriceImport, processRuleImport, processTruthImport, runDueScheduledReports, type AdminImportJobData, type RollbackJobData } from '@/modules/conversion'
 import { AUTO_SYNC_JOB, type AutoSyncJobData } from '@/modules/integrations'
 import {
   hasScheduledMaintenanceSince,
@@ -44,6 +44,7 @@ const importWorker = createWorker(
     if (job.name === 'truth-import') return processTruthImport(job as any)
     if (job.name === 'material-import') return processMaterialImport(job as any)
     if (job.name === 'price-import') return processPriceImport(job)
+    if (job.name === 'customer-import') return processCustomerImport(job as Job<AdminImportJobData>)
     // 导入回滚：撤销一次导入产生的数据。失败不自动重试（入队时 attempts 为 1），原因记在任务上
     if (job.name === 'rollback-import') return performRollback(await getPayloadClient(), job.data as RollbackJobData)
     throw new Error(`未知导入任务类型：${job.name}`)

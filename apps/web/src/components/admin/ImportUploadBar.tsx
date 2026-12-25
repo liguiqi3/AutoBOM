@@ -14,9 +14,9 @@ type Props = {
   i18n?: { language?: string }
 }
 
-const IMPORT_TYPES = ['rule_import', 'truth_import', 'material_import', 'price_import']
+const IMPORT_TYPES = ['rule_import', 'truth_import', 'material_import', 'price_import', 'customer_import']
 // 有模板可下载的导入类型（价格数据的表头多、还有阶梯行的写法，照着模板填最省事）
-const TEMPLATE_TYPES = ['price_import']
+const TEMPLATE_TYPES = ['price_import', 'customer_import']
 
 // 导入任务列表上方的「后台数据导入」。数据导入是写操作，只对管理人员与物料工程师开放：
 // 这里只决定显不显示入口，真正的权限校验在接口层。

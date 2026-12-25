@@ -72,7 +72,8 @@ import * as migration_materialLibraries from './20261226_010000_material_librari
 import * as migration_librariesOwnPermissionEnum from './20261226_010100_libraries_own_permission_enum';
 import * as migration_librariesOwnRoles from './20261226_010200_libraries_own_roles';
 import * as migration_apiKeyLibraryCustomerScopes from './20261227_010000_api_key_library_customer_scopes';
-import * as migration_libraryMembersAndRevisions from './20261228_010000_library_members_and_revisions';
+import * as migration_libraryMembersAndRevisions from './20261228_010000_library_members_and_revisions'
+import * as migration_customerImport from './20261229_010000_customer_import';
 
 // 注意：payload.config.ts 只给适配器传了 migrationDir、没有传 migrations 数组，
 // 所以 `payload migrate` 并不读取本文件，而是按 migrationDir 下文件名的字母序自动发现并执行迁移
@@ -457,5 +458,11 @@ export const migrations = [
     up: migration_libraryMembersAndRevisions.up,
     down: migration_libraryMembersAndRevisions.down,
     name: '20261228_010000_library_members_and_revisions',
+  },
+  // 客户列表导入（清单第 208 节）：客户导入暂存表、任务类型与文件来源类型加一个值
+  {
+    up: migration_customerImport.up,
+    down: migration_customerImport.down,
+    name: '20261229_010000_customer_import',
   },
 ];

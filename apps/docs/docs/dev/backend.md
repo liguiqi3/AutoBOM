@@ -44,7 +44,7 @@ flowchart TB
 
 业务代码按域组织在 `apps/web/src/modules/<域>/`，每个模块三件套：
 
-- `collections/`：Payload 集合配置（字段、访问控制、钩子）。全仓库共 72 个业务集合加 1 个全局配置 `system-settings`，全部定义在各模块里（其中 5 个 `staging-*` 暂存集合由 `StagingRecords.ts` 的工厂函数生成），`src/payload.config.ts` 只做汇总。
+- `collections/`：Payload 集合配置（字段、访问控制、钩子）。全仓库共 73 个业务集合加 1 个全局配置 `system-settings`，全部定义在各模块里（其中 6 个 `staging-*` 暂存集合由 `StagingRecords.ts` 的工厂函数生成），`src/payload.config.ts` 只做汇总。
 - `services/`：领域逻辑。路由与 Worker 只做编排，业务规则都在这里。
 - `index.ts`：对外的唯一入口（服务端用，带着集合配置）；有浏览器也要用的类型与纯函数的模块另有 `client.ts`（14 个模块里有 10 个）。客户端组件引用 `index.ts` 会把 Payload 拉进浏览器包，所以守护强制客户端只能引 `client.ts`。
 
@@ -62,7 +62,7 @@ flowchart TB
 | 模块 | 职责 | 集合 | 主要服务 | 对应页面与接口 | 被谁依赖 |
 | --- | --- | --- | --- | --- | --- |
 | `bom` | BOM 与行、状态流转与冻结、交付、合并拆分、导出模板、子 BOM 的引用（多级 BOM）、换版对比、转换对比与两个上传文件的对比、对比记录与取舍 | `bom-files`、`bom-rows`、`bom-status-transitions`、`delivery-records`、`bom-export-templates`、`compare-sessions`、`compare-decisions` | `lifecycle`、`mergeSplit`、`conversionExport`、`exportTemplateEngine`、`detail`、`versionDiff`、`subBom`、`conversionDiff`、`fileCompare`、`compareSessions` | `/bom-import`、`/bom/[id]`、`/bom/[id]/diff`、`/bom/compare`、`/bom/compare/sessions`、`/bom/merge`、`/export-templates`；`api/bom`（30 个）、`api/export-templates`、`api/deliveries` | conversion、integrations、Worker |
-| `conversion` | 导入任务与暂存、文件库、后台数据导入与回滚、交付包、导入/转化配置 | `import-jobs`、`stored-files`、`bom-import-profiles`、`conversion-profiles`、5 个 `staging-*` 内部集合 | `imports/*`（规则、物料、真值、价格）、`jobs/*`（重试、回滚）、`deliveryPackages`、`legacyMigration` | `/import-jobs/[id]`、`/import-profiles`、`/conversion-profiles`；`api/import-jobs`、`api/import-profiles`、`api/conversion-profiles`、`api/stored-files` | integrations、Worker |
+| `conversion` | 导入任务与暂存、文件库、后台数据导入与回滚、交付包、导入/转化配置 | `import-jobs`、`stored-files`、`bom-import-profiles`、`conversion-profiles`、6 个 `staging-*` 内部集合 | `imports/*`（规则、物料、真值、价格）、`jobs/*`（重试、回滚）、`deliveryPackages`、`legacyMigration` | `/import-jobs/[id]`、`/import-profiles`、`/conversion-profiles`；`api/import-jobs`、`api/import-profiles`、`api/conversion-profiles`、`api/stored-files` | integrations、Worker |
 | `customers` | 客户与项目主数据、客户偏好 | `customers`、`projects` | `projects`、`customerCode` | `/projects`；`api/projects`、`api/customers` | 页面与路由 |
 | `identity` | 账号、角色、登录加固、两步验证、单点登录、通知语言 | `users`、`roles`、`verification-tokens` | `builtInRoles`、`roleGuards`、`roleResolution`、`security`、`loginTurn`、`loginEnumerationGuard`、`notificationLocale` | `/login`、`/account/security`；`api/auth`（17 个）、`api/admin/users` | conversion（旧数据迁移） |
 | `integrations` | 对外集成：Odoo 连接、异步转化、自动联动、遥测 | `integration-connections`、`external-links` | `headlessConvert`、`asyncConvert`、`autoSync`、`connectors`、`telemetry` | 后台 `/admin/integrations`；`api/v1/convert`、`api/v1/integrations` | Worker（异步回调与联动） |
@@ -108,7 +108,7 @@ flowchart TB
 
 ## 三层接口 {#api-tiers}
 
-`src/app` 下共 206 个路由处理文件（`route.ts`），分三层：
+`src/app` 下共 211 个路由处理文件（`route.ts`），分三层：
 
 | 层 | 数量 | 鉴权 | 说明 |
 | --- | --- | --- | --- |
@@ -239,7 +239,7 @@ Worker 进程里还有几个不走队列的定时循环：任务外箱中继（�
 ## 配置与启动 {#config}
 
 - **必填项只有两个**：`PAYLOAD_SECRET` 与 `DATABASE_URL`（`lib/env.ts` 的 `assertRequiredEnv`，`payload.config.ts` 在构建配置时调用）——缺失时启动直接失败，不带空配置静默运行。可选项缺失与可疑值走降级告警：`REDIS_URL`（队列不可用）、`S3_ENDPOINT`（退本地存储）、`PAYLOAD_SECRET` 少于 16 位、生产环境没配 `PAYLOAD_SERVER_URL`、生产环境邮件/短信提供方还是 mock、用量时区不合法（回退 UTC）。全部变量见[配置项](/dev/configuration)。
-- 表结构只经迁移创建与升级（75 条迁移，`pnpm migrate`）；按配置推送结构只在 `PAYLOAD_DB_PUSH=true` 且库名以 `_push` 结尾时生效。数据库要事先建好：Payload 默认的「连不上就自己建空库」被关掉了，库名写错时启动直接失败。
+- 表结构只经迁移创建与升级（76 条迁移，`pnpm migrate`）；按配置推送结构只在 `PAYLOAD_DB_PUSH=true` 且库名以 `_push` 结尾时生效。数据库要事先建好：Payload 默认的「连不上就自己建空库」被关掉了，库名写错时启动直接失败。
 - 邮件、短信、IM 群机器人与验证码的提供方在 `apps/web/config/messaging.json` 里选，仓库默认全部 mock（消息记进程内发件箱，不联网）；口令与密钥只放环境变量。
 - **`payload.config` 懒加载**（`lib/payload.ts`）：配置引用全部模块的集合，任何模块或平台文件在顶层引入它都会形成「模块 → 配置 → 模块」的初始化环；`getPayloadClient` 在第一次真正用到 Payload 时才 `import()` 配置并缓存，此后所有模块都已加载完。
 - Web 进程启动时 `src/instrumentation.ts` 只挂 HTTP 指标采集（动态引入，不拖进 Payload 与 BullMQ）。
@@ -262,7 +262,7 @@ Worker 进程里还有几个不走队列的定时循环：任务外箱中继（�
 ## 相关页面 {#see-also}
 
 - [系统架构](/dev/architecture)：全局分层、运行拓扑与端到端主流程
-- [数据模型](/dev/data-model)：72 个业务集合按域分组、实体关系与状态机
+- [数据模型](/dev/data-model)：73 个业务集合按域分组、实体关系与状态机
 - [导入流水线](/dev/import-pipeline)与[导入文件的格式](/dev/import-formats)：解析与暂存的细节
 - [匹配引擎](/dev/matching-engine)：匹配策略管线
 - [队列与 Worker](/dev/queues)：每条任务的幂等、重试与外箱

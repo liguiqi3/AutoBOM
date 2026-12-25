@@ -275,6 +275,7 @@ curl -s -H "X-API-Key: $AUTOBOM_API_KEY" "$BASE/api/v1/boms?limit=5"
 | `POST` | `/api/materials/merge` | 合并重复物料 | `materials.write` |
 | `GET` / `POST` | `/api/material-libraries` | 列出用得了的物料库（系统库、自己的私有库与共享给自己的库）；新建自己的私有库 | 读 `materials.read` 或 `libraries.own`；建 `libraries.own` |
 | `PATCH` / `DELETE` | `/api/material-libraries/{id}` | 改名与说明；删除私有库（库里的物料、参数、别名与收藏一起删） | 建立人、共享为 manager 的成员，或有 `materials.write` 且数据范围「全部」；删除只有建立人或范围「全部」 |
+| `GET` / `POST` | `/api/material-libraries/backup` | 导出自己私有物料库的 JSON 备份 / 从备份恢复成新的私有库 | `libraries.own` |
 | `GET` / `POST` / `DELETE` | `/api/material-libraries/{id}/members` | 成员清单；添加成员或改角色（viewer / importer / manager）；移除成员 | 能读这个库；管理要建立人、manager 成员或范围「全部」的 `materials.write` |
 | `POST` | `/api/material-libraries/{id}/preview` | 导入前预览（与库里的物料比对，不写库） | 与导入相同（建立人、importer / manager 成员、`jobs.import` 等） |
 | `GET` / `POST` | `/api/material-libraries/{id}/revisions` | 修订历史（含差异摘要）；回滚到某一版（写成新修订） | 读；回滚要建立人、importer / manager 成员或范围「全部」 |
@@ -290,6 +291,7 @@ curl -s -H "X-API-Key: $AUTOBOM_API_KEY" "$BASE/api/v1/boms?limit=5"
 | --- | --- | --- | --- |
 | `GET` / `POST` | `/api/projects`，`GET` / `PATCH` / `DELETE` `/api/projects/{id}` | 项目的增删改查 | 读 `customers.read`；写 `customers.write`；范围 |
 | `POST` | `/api/customers` | 新建客户（Payload REST；编码留空时按名称生成） | `customers.write` |
+| `GET` / `POST` | `/api/customers/manage`，`PATCH` / `DELETE` `/api/customers/manage/{id}` | 客户列表的查询 / 新建 / 修改 / 删除；`GET /api/customers/export` 导出，`POST /api/customers/import` 导入 | 读 `customers.read`；写 / 导入 `customers.write`（导入另需 `jobs.import`）；范围 |
 | `GET` / `PATCH` | `/api/customers/{id}/preferences` | 客户偏好：首选导出模板、首选匹配方案、替代料策略、复核时限、是否需要审批 | `customers.read` / `customers.write`；范围 |
 | `GET` / `POST` | `/api/deliveries` | 交付台账 / 生成交付包 | `bom.read` / `bom.export`；范围 |
 | `GET` | `/api/reports/analytics` | 运营统计报表 | `bom.read`；范围 |
