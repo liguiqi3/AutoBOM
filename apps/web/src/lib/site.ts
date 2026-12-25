@@ -27,6 +27,7 @@ export const SITE_PAGES = [
   { href: '/product', labelKey: 'site.nav.product' },
   { href: '/solutions', labelKey: 'site.nav.solutions' },
   { href: '/deploy', labelKey: 'site.nav.deploy' },
+  { href: '/devplan', labelKey: 'site.nav.devplan' },
 ] as const
 
 // 在线演示页：部署方公开了试用账号（AUTOBOM_DEMO_PUBLIC=true，见 lib/demo/account.ts）才出现在顶栏与页脚

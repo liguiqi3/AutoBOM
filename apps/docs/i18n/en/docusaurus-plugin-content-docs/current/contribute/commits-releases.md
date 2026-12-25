@@ -88,7 +88,7 @@ The configuration lives in `release.config.js` in the repository root. **It only
 
 ### Releasing locally when the pipeline cannot run {#local-release}
 
-Sometimes continuous integration cannot run (for example an Actions quota or billing problem). The maintainer can then run **the same** semantic-release locally; the artifacts are the ones the pipeline would have produced. v1.0.0, v2.0.0, v2.1.0, v2.2.0, v2.3.0, v2.4.0, v2.4.1, v2.5.0, v2.6.0, v2.7.0, v2.8.0, v2.9.0, v2.10.0, v2.11.0, v2.12.0, v2.13.0, v2.14.0, v2.14.1, v2.15.0, v2.16.0, v2.17.0, v2.18.0, v2.19.0, v2.19.1, v2.20.0, v2.20.1, v2.21.0, v2.22.0, v2.22.1, v2.23.0, v2.23.1, v2.24.0, v2.24.1, v2.24.2, v2.25.0, v2.26.0, v2.27.0, v2.28.0, v2.29.0, v2.30.0, v2.30.1, v2.31.0, v2.31.1, v2.32.0, v2.33.0, v2.33.1, v2.34.0, v2.35.0, v2.36.0 and v2.36.1 were released this way. Steps:
+Sometimes continuous integration cannot run (for example an Actions quota or billing problem). The maintainer can then run **the same** semantic-release locally; the artifacts are the ones the pipeline would have produced. v1.0.0, v2.0.0, v2.1.0, v2.2.0, v2.3.0, v2.4.0, v2.4.1, v2.5.0, v2.6.0, v2.7.0, v2.8.0, v2.9.0, v2.10.0, v2.11.0, v2.12.0, v2.13.0, v2.14.0, v2.14.1, v2.15.0, v2.16.0, v2.17.0, v2.18.0, v2.19.0, v2.19.1, v2.20.0, v2.20.1, v2.21.0, v2.22.0, v2.22.1, v2.23.0, v2.23.1, v2.24.0, v2.24.1, v2.24.2, v2.25.0, v2.26.0, v2.27.0, v2.28.0, v2.29.0, v2.30.0, v2.30.1, v2.31.0, v2.31.1, v2.32.0, v2.33.0, v2.33.1, v2.34.0, v2.35.0, v2.36.0, v2.36.1 and v2.37.0 were released this way. Steps:
 
 1. Make sure the commits on `main` have been verified locally (run the local checklist on the [Continuous integration](/contribute/ci) page).
 2. Push `main` to the remote. The tool requires the local branch head to equal the remote one; otherwise it reports that the local branch is behind the remote and does not release.
@@ -133,6 +133,10 @@ When a Release is published in the public repository, `.github/workflows/deploy-
 A deployment can also be started by hand from the Actions page with a version number (use this to go back to an older version). Pre-releases only build the image and are not deployed; one deployment runs at a time.
 
 The server address and credentials live only in the repository's Actions secrets: neither the workflow file nor the repository contains them. The image is pulled with a short-lived credential from that workflow run, which the server discards after pulling. To connect your own server, and for how the deploy key is restricted and how deployments are inspected and operated, read `deploy/production/README.md` at the repository root.
+
+## Release plan page {#devplan}
+
+The "Release plan" page on the public site (`/devplan`) lists a timeline of planned work (the next Web iteration, the Android app, the Windows desktop client) and released version milestones; each released version links to the matching Release tag created by semantic-release in the public repository. After every release, add a released milestone to `apps/web/src/lib/content/devplan.ts` and fill in the six-language dictionary (`site.devplan.*`); guard tests check the entry copy and tag links. Planned items (including the two clients) are planning only and start development once the maintainer confirms.
 
 ## What this means in practice {#implications}
 

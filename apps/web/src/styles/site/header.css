@@ -253,6 +253,23 @@
   }
 }
 
+/* 脚本没有运行（页头上还没有 data-fit 分档）时，981px 到 1279px 之间七项导航在文字较宽的法文、德文里会伸出自身那一块
+   （v2.37.0 加了「发版计划」之后在 981px 的法文里实测溢出 105 像素）：这一段先按窄屏的排法把导航收进菜单，
+   脚本接管后按这一行实际需要的宽度分档（full / compact），这条规则不再生效 */
+@media (min-width: 980.02px) and (max-width: 1279.98px) {
+  .site-header:not([data-fit]) .site-nav {
+    display: none;
+  }
+
+  .site-header:not([data-fit]) .site-menu {
+    display: block;
+  }
+
+  .site-header:not([data-fit]) .site-actions .button:not(.primary) {
+    display: none;
+  }
+}
+
 /* ---- 响应式 ---- */
 
 @media (max-width: 1100px) {

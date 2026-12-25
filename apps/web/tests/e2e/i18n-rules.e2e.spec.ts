@@ -215,6 +215,7 @@ test.describe('多语言回归与规则生命周期', () => {
       ['/solutions', 'main h1, main h2, main h3, main h4, main li, main p, main th, main td, nav a'],
       // 常见问题的答案收在折叠面板里，采集之前先全部展开
       ['/deploy', 'main h1, main h2, main h3, main li, main p, main summary, nav a'],
+      ['/devplan', 'main h1, main h2, main h3, main li, main p, main .devplan-badge, main .devplan-kind, main .devplan-tag, nav a, footer h4, footer a'],
       ['/login', 'aside h1, aside p, aside li, main h2'],
       ['/register', 'aside h1, aside p, aside li, main h2'],
       ['/forgot-password', 'aside h1, aside p, aside li, main h2'],

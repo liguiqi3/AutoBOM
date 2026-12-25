@@ -57,9 +57,9 @@ describe('在线演示的试用账号', () => {
     clear()
     delete process.env[DEMO_PUBLIC_ENV]
     const plain = sitePages().map((page) => page.href)
-    expect(plain).toEqual(['/product', '/solutions', '/deploy'])
+    expect(plain).toEqual(['/product', '/solutions', '/deploy', '/devplan'])
     process.env[DEMO_PUBLIC_ENV] = 'true'
-    expect(sitePages().map((page) => page.href)).toEqual(['/product', '/solutions', '/deploy', DEMO_PAGE.href])
+    expect(sitePages().map((page) => page.href)).toEqual(['/product', '/solutions', '/deploy', '/devplan', DEMO_PAGE.href])
     expect(DEMO_PAGE.labelKey).toBe('site.nav.demo')
   })
 })

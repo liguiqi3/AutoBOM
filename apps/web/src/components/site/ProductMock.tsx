@@ -28,6 +28,13 @@ export const ProductMock = async () => {
           <span>{t('site.mock.title')}</span>
           <span className="mock-tag">bundle-2026.11</span>
         </div>
+        <div className="mock-rulebar">
+          <span className="mock-rule-label">
+            <AppIcon name="lock" />
+            {t('site.mock.rule')}
+          </span>
+          <span className="mock-rule-text">{t('site.mock.ruleText')}</span>
+        </div>
         <div className="mock-queue">
           <span className="mock-queue-title">{t('site.mock.queue')}</span>
           <ul>
@@ -91,10 +98,6 @@ export const ProductMock = async () => {
       <div className="mock-float mock-float-a">
         <span>{t('site.mock.reason')}</span>
         <b>{t('site.mock.reasonText')}</b>
-      </div>
-      <div className="mock-float mock-float-b">
-        <span>{t('site.mock.rule')}</span>
-        <b>{t('site.mock.ruleText')}</b>
       </div>
       <div className="mock-float mock-float-c">
         <span className="mock-float-icon">

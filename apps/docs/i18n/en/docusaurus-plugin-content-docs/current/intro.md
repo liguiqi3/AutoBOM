@@ -84,4 +84,4 @@ From upload to delivery, and on to the systems around it:
 
 </div>
 
-To evaluate how far the project has got, what is still missing and what has to happen before launch: see [Status and roadmap](/dev/status-roadmap).
+To evaluate how far the project has got, what is still missing and what has to happen before launch: see [Status and roadmap](/dev/status-roadmap). For release cadence, released versions and future plans (including the Android app and Windows desktop client plans), see the "Release plan" page (`/devplan`) on the public site.

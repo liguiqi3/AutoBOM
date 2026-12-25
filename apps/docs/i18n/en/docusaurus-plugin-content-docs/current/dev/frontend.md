@@ -22,7 +22,7 @@ Writes never happen in pages: route handlers under `app/api` accept the request 
 
 Error-handling convention: queries are wrapped in `.catch(() => empty value)` — statistics that fail to load show 0 instead of breaking the page; detail pages call `notFound()` when the record cannot be loaded (a real HTTP 404, see [Route groups and layouts](#route-groups)).
 
-Rendering: 51 of the 56 pages declare `export const dynamic = 'force-dynamic'`; the four auth pages and the Payload-generated admin page do not declare it but also read cookies and request parameters, so in practice everything renders dynamically. Language and session state are cookie-driven; there is no statically generated content.
+Rendering: 52 of the 57 pages declare `export const dynamic = 'force-dynamic'`; the four auth pages and the Payload-generated admin page do not declare it but also read cookies and request parameters, so in practice everything renders dynamically. Language and session state are cookie-driven; there is no statically generated content.
 
 ```mermaid
 flowchart LR
@@ -51,9 +51,9 @@ There is no root `layout.tsx` under `src/app`; each of the four route groups car
 
 | Route group | Pages | Purpose | What the layout does |
 | --- | --- | --- | --- |
-| `(site)` | 6 | Marketing site: home, product, feature detail, solutions, deploy and support, online demo | `generateMetadata` per language; theme script and i18n context |
+| `(site)` | 7 | Marketing site: home, product, feature detail, solutions, deploy and support, release plan, online demo | `generateMetadata` per language; theme script and i18n context |
 | `(auth)` | 4 | Sign-in, registration, the terms page, forgot password | No auth guard; floating language and theme switches (available before sign-in) |
-| `(workbench)` | 44 | The workbench after sign-in | `requireAuthenticatedUser()` guard; unread notification count and system settings (site name, maintenance notice); wraps content in `WorkShell` (sidebar + header + content) |
+| `(workbench)` | 45 | The workbench after sign-in | `requireAuthenticatedUser()` guard; unread notification count and system settings (site name, maintenance notice); wraps content in `WorkShell` (sidebar + header + content) |
 | `(payload)` | 1 | Payload admin `/admin` | Payload-generated layout (do not hand-edit); an extra `layout.tsx` gate shows a no-permission page to signed-in users without the `admin.access` permission |
 
 All four layouts share three jobs: `<html lang>` follows the interface language; `ThemeScript` reads the stored `autobom-theme` (light / follow the system / dark; the rules are under [Theme](#theme)) before the first paint and resolves it to light or dark on the `<html>` element (no flash); `I18nProvider` injects the locale into the client context. The workbench layout additionally passes the signed-in user (display fields and permissions only) to the sidebar and header.
@@ -68,7 +68,7 @@ Auxiliary files:
 
 The sidebar navigation is defined in `src/components/SidebarNav.tsx`: a `navGroups` array declares four groups and the **permission requirements** of every entry. The pages it links to (<AppLink to="/review">review queue</AppLink>, <AppLink to="/bom-import">BOM upload</AppLink> and friends) are the workbench pages in the inventory below. The groups map to the dictionary keys `nav.group.workbench`, `nav.group.rules`, `nav.group.pricing` and `nav.group.admin`. Each entry is either `'any'` (visible to every signed-in user) or a list of permission points (**all** of which must be held) — the same `lib/access` source backs navigation, collection access control and route guards (the 44 permission points in [Access control and audit](/dev/access-control)). Entries in the rules and administration groups that point into the Payload admin take their addresses from `ADMIN_ROUTES` in `lib/adminRoutes.ts`; none are hand-written. The same file exports `Breadcrumb` (the header trail "site name / current page"), which maps paths back to dictionary keys.
 
-The 55 `page.tsx` files, grouped by function:
+The 57 `page.tsx` files, grouped by function:
 
 | Area | Pages | Purpose |
 | --- | --- | --- |
@@ -101,7 +101,7 @@ The 55 `page.tsx` files, grouped by function:
 | | `account/profile`, `account/my-boms`, `account/favorites` | User profile (avatar and profile fields), my BOMs (two tabs: uploaded by me and reviewed by me), material favorites |
 | | `notifications` | In-app notification centre with per-category filters and channel status |
 | | `help` | In-app help: six-language user guide plus the docs-site entry |
-| Marketing site | 6 pages in `(site)` | Home, product and feature detail, solutions, deploy and support, online demo (content registered in `src/lib/content/`) |
+| Marketing site | 7 pages in `(site)` | Home, product and feature detail, solutions, deploy and support, release plan, online demo (content registered in `src/lib/content/`) |
 | Auth | 4 pages in `(auth)` | Sign-in (password / code / SSO), registration, the terms page, forgot password |
 | Admin | 1 page in `(payload)/admin` | The Payload admin catch-all route; customization in [Admin customization](/dev/admin) |
 
@@ -230,7 +230,7 @@ The language switcher `LanguageSwitcher` was also moved from a native `<select>`
 
 ## Where i18n sits in the frontend {#i18n}
 
-The frontend part: the dictionary lives in `src/i18n/dictionaries.ts` (one file, six language blocks, 4360 namespaced keys); server-side lookup `getT()` and per-request locale `localeOfRequest()` are in `src/i18n/server.ts`, client-side `useT()` / `useLocale()` in `src/i18n/I18nProvider.tsx`. Two cookies decide the language: `autobom-locale` (workbench) and `payload-lng` (Payload admin) — the workbench language switcher writes both to the same value, switching inside the admin writes only the latter, and lookups prefer it, so admin and workbench always share one language. Admin custom components read the language with `components/admin/useAdminLocale.ts`; wrap them in `AppLocaleProvider` to reuse workbench components that depend on `I18nProvider`.
+The frontend part: the dictionary lives in `src/i18n/dictionaries.ts` (one file, six language blocks, 4418 namespaced keys); server-side lookup `getT()` and per-request locale `localeOfRequest()` are in `src/i18n/server.ts`, client-side `useT()` / `useLocale()` in `src/i18n/I18nProvider.tsx`. Two cookies decide the language: `autobom-locale` (workbench) and `payload-lng` (Payload admin) — the workbench language switcher writes both to the same value, switching inside the admin writes only the latter, and lookups prefer it, so admin and workbench always share one language. Admin custom components read the language with `components/admin/useAdminLocale.ts`; wrap them in `AppLocaleProvider` to reuse workbench components that depend on `I18nProvider`.
 
 Hard-coded Chinese is guarded against: `src/i18n/wiredText.test.ts` checks a file list (currently 80 files) for Chinese outside comments; `dictionaryKeys.test.ts` checks key completeness, placeholder parity, and that English, French, German and Korean values contain no Han characters; `enumKeys.test.ts` checks keys composed from enum values. The six-language procedure for adding copy, the lookup usage table and the not-yet-wired areas are documented in [i18n](/dev/i18n) and not repeated here.
 

@@ -18,11 +18,11 @@ import { AppLink } from '@site/src/components/AppLink';
 2. **服务端组件用 Payload Local API 直接查**（`getPayloadClient()` + `payload.find`）。适合一页聚合多个集合的场合。例：BOM 转化上传页 `app/(workbench)/bom-import/page.tsx` 用一个 `Promise.all` 并行取客户、最近任务、四类配置与项目；工作台总览的统计在 `src/lib/dashboard/stats.ts`，它直连 SQL 做聚合，同一份查询也供 Payload 后台的总览组件（`components/admin/Overview.tsx`）使用。用 Local API 时带上当前用户并显式 `overrideAccess: false`，让集合的访问控制生效（原因与规则见[权限、访问控制与审计](/dev/access-control)）。
 3. **客户端组件 `fetch` 应用自己的 `/api/...` 路由**。写操作与需要交互反馈的读操作走这条路。例：上传表单 `BomImportForm.tsx` POST `/api/bom/import/preview`（上传前的解析预览）与 `/api/bom/import`（提交）；复核台的行结论 POST `/api/bom-rows/{行 ID}/review`。
 
-写操作不发生在页面里：`app/api` 下的路由处理函数收请求、调对应模块的服务（198 个路由文件里有 48 个是 `/api/v1` 开放 API，147 个是页面用的公共 API，3 个是 Payload 自带的接口）。Payload 后台的增删改查走 Payload 自己的 REST，不经过应用路由。
+写操作不发生在页面里：`app/api` 下的路由处理函数收请求、调对应模块的服务（212 个路由文件里有 52 个是 `/api/v1` 开放 API，157 个是页面用的公共 API，3 个是 Payload 自带的接口）。Payload 后台的增删改查走 Payload 自己的 REST，不经过应用路由。
 
 错误兜底的惯例：查询包一层 `.catch(() => 空值)`，统计查不到就按 0 显示，不让整页报错；详情页查不到就 `notFound()`（返回真实的 HTTP 404，见下面的[路由组与布局](#route-groups)）。
 
-渲染模式：56 个页面里 51 个写了 `export const dynamic = 'force-dynamic'`；没写的四个认证页与 Payload 生成的后台页也读 Cookie 与请求参数，实际同样是动态渲染。语言、登录态都由 Cookie 驱动，没有静态生成的内容页。
+渲染模式：57 个页面里 52 个写了 `export const dynamic = 'force-dynamic'`；没写的四个认证页与 Payload 生成的后台页也读 Cookie 与请求参数，实际同样是动态渲染。语言、登录态都由 Cookie 驱动，没有静态生成的内容页。
 
 ```mermaid
 flowchart LR
@@ -51,9 +51,9 @@ flowchart LR
 
 | 路由组 | 页面 | 职责 | 布局做的事 |
 | --- | --- | --- | --- |
-| `(site)` | 6 | 官网：首页、产品、能力详情、解决方案、部署与支持、在线演示 | 按语言生成 `generateMetadata`；注入主题脚本与语言上下文 |
+| `(site)` | 7 | 官网：首页、产品、能力详情、解决方案、部署与支持、发版计划、在线演示 | 按语言生成 `generateMetadata`；注入主题脚本与语言上下文 |
 | `(auth)` | 4 | 登录、注册、注册条款、找回密码 | 不做登录守卫；右上角悬浮语言与主题切换（登录前可换） |
-| `(workbench)` | 44 | 登录后的工作台 | `requireAuthenticatedUser()` 登录守卫；查未读通知数与系统设置（站点名、维护公告）；套 `WorkShell`（侧栏 + 页头 + 内容区） |
+| `(workbench)` | 45 | 登录后的工作台 | `requireAuthenticatedUser()` 登录守卫；查未读通知数与系统设置（站点名、维护公告）；套 `WorkShell`（侧栏 + 页头 + 内容区） |
 | `(payload)` | 1 | Payload 后台 `/admin` | Payload 生成的布局（不要手改）；另加一层 `layout.tsx` 门禁：已登录但没有 `admin.access` 权限点的账号显示「没有进入后台的权限」 |
 
 四个布局共同的三件事：`<html lang>` 随界面语言变化；`ThemeScript` 在首帧之前读本机存储的 `autobom-theme`（浅色 / 跟随系统 / 深色，口径见下面的[主题](#theme)）解析出深浅写到 `<html>` 上（避免闪烁）；`I18nProvider` 把语言注入客户端上下文。工作台布局额外把登录人（只带展示字段与权限点）传给侧栏与页头。
@@ -68,7 +68,7 @@ flowchart LR
 
 侧栏导航在 `src/components/SidebarNav.tsx` 里定义：一个 `navGroups` 数组声明了四个分组与每个入口的**权限点要求**。侧栏点进去的页面（<AppLink to="/review">复核队列</AppLink>、<AppLink to="/bom-import">BOM 转化</AppLink> 这些）就是下面清单里的工作台页面。四个分组对应词典的 `nav.group.workbench`（工作台）、`nav.group.rules`（规则配置）、`nav.group.pricing`（成本与报价）、`nav.group.admin`（后台管理）。每个入口要么 `'any'`（所有登录人可见），要么列出一组权限点（**全部满足**才显示）——权限点与集合访问控制、路由守卫用的是同一份 `lib/access`（44 个权限点的清单见[权限、访问控制与审计](/dev/access-control)）。规则配置与后台管理两组里指向 Payload 后台的入口，地址统一取自 `lib/adminRoutes.ts` 的 `ADMIN_ROUTES`，不手写。同一个文件还导出 `Breadcrumb`（页头的「站点名 / 当前页」），它按路径反查词典键。
 
-按功能归类的页面清单（55 个 `page.tsx`）：
+按功能归类的页面清单（57 个 `page.tsx`）：
 
 | 分区 | 页面 | 说明 |
 | --- | --- | --- |
@@ -101,7 +101,7 @@ flowchart LR
 | | `account/profile`、`account/my-boms`、`account/favorites` | 用户资料（头像与资料字段）、我的 BOM（「我上传的」与「我复核过的」两个页签）、物料收藏 |
 | | `notifications` | 通知中心：站内通知、按分类筛选、渠道状态 |
 | | `help` | 应用内帮助：六语用户指南与文档站入口 |
-| 官网 | `(site)` 6 页 | 首页、产品与能力详情、解决方案、部署与支持、在线演示（内容登记在 `src/lib/content/`） |
+| 官网 | `(site)` 7 页 | 首页、产品与能力详情、解决方案、部署与支持、发版计划、在线演示（内容登记在 `src/lib/content/`） |
 | 认证 | `(auth)` 4 页 | 登录（密码 / 验证码 / 单点登录）、注册、注册条款、找回密码 |
 | 后台 | `(payload)/admin` 1 页 | Payload 后台的通配路由，自定义组件见[后台定制](/dev/admin) |
 
@@ -230,7 +230,7 @@ Payload 后台里的表单校验写在集合钩子里，后台表单与接口共
 
 ## 国际化 {#i18n}
 
-前端的位置：词典在 `src/i18n/dictionaries.ts`（一个文件里六个语言块，4360 个带命名空间的键）；服务端取词 `getT()`、请求路由取语言 `localeOfRequest()` 在 `src/i18n/server.ts`，客户端 `useT()` / `useLocale()` 在 `src/i18n/I18nProvider.tsx`。语言由两个 Cookie 决定：`autobom-locale`（工作台）与 `payload-lng`（Payload 后台）——工作台的语言切换器把两个都写成同一个值，后台里切换只写后者，取词以它为准，所以前台与后台始终同一种语言。后台的自定义组件用 `components/admin/useAdminLocale.ts` 取语言，要复用依赖 `I18nProvider` 的工作台组件时外面套 `AppLocaleProvider`。
+前端的位置：词典在 `src/i18n/dictionaries.ts`（一个文件里六个语言块，4418 个带命名空间的键）；服务端取词 `getT()`、请求路由取语言 `localeOfRequest()` 在 `src/i18n/server.ts`，客户端 `useT()` / `useLocale()` 在 `src/i18n/I18nProvider.tsx`。语言由两个 Cookie 决定：`autobom-locale`（工作台）与 `payload-lng`（Payload 后台）——工作台的语言切换器把两个都写成同一个值，后台里切换只写后者，取词以它为准，所以前台与后台始终同一种语言。后台的自定义组件用 `components/admin/useAdminLocale.ts` 取语言，要复用依赖 `I18nProvider` 的工作台组件时外面套 `AppLocaleProvider`。
 
 写死中文会被守护查出来：`src/i18n/wiredText.test.ts` 按文件清单（现在 80 个）检查注释之外不出现汉字；`dictionaryKeys.test.ts` 查词典的键齐全、占位符一致、英文与法、德、韩的取值不夹汉字；`enumKeys.test.ts` 查按取值拼出来的键。新增文案的六语步骤、取词用法表与还没接全的地方都写在[国际化](/dev/i18n)里，本页不重复。
 

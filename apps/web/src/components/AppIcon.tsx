@@ -26,6 +26,8 @@ export type AppIconName =
   | 'panel-collapse'
   | 'panel-expand'
   | 'quote'
+  | 'monitor'
+  | 'smartphone'
   | 'regex'
   | 'roles'
   | 'rules'
@@ -225,6 +227,19 @@ const icons: Record<AppIconName, ReactNode> = {
     </>
   ),
   moon: <path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a7 7 0 0 0 10.7 10.7z" />,
+  // 设备（发版计划：桌面客户端与移动端）
+  monitor: (
+    <>
+      <rect height="12" rx="2" width="18" x="3" y="4" />
+      <path d="M8 20h8M12 16v4" />
+    </>
+  ),
+  smartphone: (
+    <>
+      <rect height="19" rx="2" width="10" x="7" y="2.5" />
+      <path d="M11 18.5h2" />
+    </>
+  ),
   // 开放接口：一对花括号中间一条连线（系统之间对接）
   api: (
     <>

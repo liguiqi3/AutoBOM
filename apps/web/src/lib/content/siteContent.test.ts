@@ -9,6 +9,7 @@ import { SITE_PAGES } from '@/lib/site'
 
 import { coCreateCards } from './coCreate'
 import { deployWays, faq, requirements, roadmap, roadmapOf, roadmapStatuses, securityPoints, supportChannels } from './deploy'
+import { plannedEntries, releasedEntries, releaseTagUrl } from './devplan'
 import type { Solution } from './solutions'
 import { SOLUTION_POINTS, assertSolutionFeatures, compareRows, findSolution, homeSolutions, solutions } from './solutions'
 
@@ -100,6 +101,53 @@ describe('部署与支持页的词典完整性', () => {
       expect(way.code.length).toBeGreaterThan(0)
       for (const line of way.code) expect(line).not.toMatch(/[\u4e00-\u9fff]/)
     }
+  })
+})
+
+describe('发版计划页的内容完整性', () => {
+  it.each(LOCALES)('%s 词典包含规划项与已发布版本的标题、说明与规划要点', (locale) => {
+    for (const key of [
+      'site.devplan.page.title',
+      'site.devplan.page.desc',
+      'site.devplan.stat.version',
+      'site.devplan.stat.released',
+      'site.devplan.stat.planned',
+      'site.devplan.allReleases',
+      'site.devplan.status.released',
+      'site.devplan.status.planned',
+      'site.devplan.releaseLink',
+      'site.devplan.planned.eyebrow',
+      'site.devplan.planned.title',
+      'site.devplan.planned.desc',
+      'site.devplan.planned.note',
+      'site.devplan.released.eyebrow',
+      'site.devplan.released.title',
+      'site.devplan.released.desc',
+    ]) has(locale, key)
+    for (const entry of plannedEntries) {
+      for (const suffix of ['t', 'd', 'p1', 'p2', 'p3']) has(locale, `site.devplan.${entry.id}.${suffix}`)
+    }
+    for (const entry of releasedEntries) {
+      for (const suffix of ['t', 'd']) has(locale, `site.devplan.${entry.id}.${suffix}`)
+    }
+  })
+
+  it('规划项只做规划、没有版本号与日期；已发布版本有版本号、日期并按时间倒序、链接到公开仓库的 tag', () => {
+    expect(plannedEntries.map((entry) => entry.kind)).toEqual(['web', 'android', 'windows'])
+    expect(plannedEntries.every((entry) => entry.status === 'planned' && !entry.version && !entry.date)).toBe(true)
+    expect(releasedEntries.every((entry) => entry.status === 'released' && /^v\d+\.\d+\.\d+$/.test(entry.version ?? '') && /^\d{4}-\d{2}-\d{2}$/.test(entry.date ?? ''))).toBe(true)
+    const dates = releasedEntries.map((entry) => entry.date ?? '')
+    expect([...dates].sort().reverse()).toEqual(dates)
+    const ids = [...plannedEntries, ...releasedEntries].map((entry) => entry.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    // Android 与 Windows 客户端明确写着仅在计划中、尚未开始正式开发
+    for (const kind of ['android', 'windows']) {
+      const entry = plannedEntries.find((item) => item.kind === kind)!
+      expect(translate('zh', `site.devplan.${entry.id}.d`)).toContain('尚未开始正式开发')
+    }
+    // tag 链接指向公开仓库的 Release 标签（仓库地址可由 REPO_URL 覆盖，这里核对路径与版本号）
+    expect(releaseTagUrl('v2.36.1')).toMatch(/\/releases\/tag\/v2\.36\.1$/)
+    expect(releasedEntries[0]?.version).toBe('v2.36.1')
   })
 })
 

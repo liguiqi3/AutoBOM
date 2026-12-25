@@ -1177,3 +1177,261 @@
     overflow-x: auto;
   }
 }
+
+/* ---- 发版计划页：后续计划与已发布版本的纵向时间线 ---- */
+
+.devplan-timeline {
+  position: relative;
+  display: grid;
+  gap: 18px;
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 左侧的时间线：从第一颗圆点连到最后一颗圆点 */
+.devplan-timeline::before {
+  content: '';
+  position: absolute;
+  top: 20px;
+  bottom: 20px;
+  left: 19px;
+  width: 2px;
+  border-radius: 2px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--site-brand) 38%, var(--site-line-soft)) 0%,
+    var(--site-line-soft) 100%
+  );
+}
+
+.devplan-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.devplan-marker {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border: 1px solid var(--site-line);
+  border-radius: 50%;
+  background: var(--site-card);
+  color: var(--site-muted);
+  box-shadow: 0 0 0 4px var(--site-paper);
+}
+
+.devplan-item.is-released .devplan-marker {
+  border-color: color-mix(in srgb, var(--site-brand) 36%, var(--site-line));
+  background: var(--site-brand-soft);
+  color: var(--site-brand);
+}
+
+.devplan-item.is-planned .devplan-marker {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--site-brand) 42%, var(--site-line));
+  background: var(--site-card);
+  color: var(--site-brand);
+  box-shadow: 0 0 0 4px var(--site-paper);
+}
+
+.devplan-marker svg {
+  width: 18px;
+  height: 18px;
+}
+
+.devplan-card {
+  min-width: 0;
+  padding: 18px 20px;
+  border: 1px solid var(--site-line);
+  border-radius: var(--site-radius);
+  background: var(--site-card);
+  box-shadow: var(--site-shadow-card);
+}
+
+.devplan-item.is-planned .devplan-card {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--site-brand) 28%, var(--site-line));
+  background: color-mix(in srgb, var(--site-card) 78%, var(--site-brand-soft));
+}
+
+.devplan-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  color: var(--site-muted);
+  font-size: 12.5px;
+}
+
+.devplan-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.devplan-badge.is-released {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.devplan-badge.is-planned {
+  background: var(--site-brand-soft);
+  color: var(--site-brand-deep);
+}
+
+.devplan-kind {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border: 1px solid var(--site-line);
+  border-radius: 999px;
+  background: var(--site-wash);
+  color: var(--site-body);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.devplan-date {
+  color: var(--site-faint);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.devplan-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  padding: 3px 10px;
+  border: 1px solid var(--site-line);
+  border-radius: 999px;
+  background: var(--site-paper);
+  color: var(--site-ink);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    border-color 0.15s,
+    color 0.15s,
+    background-color 0.15s;
+}
+
+.devplan-tag svg {
+  width: 13px;
+  height: 13px;
+  color: var(--site-muted);
+}
+
+.devplan-tag:hover {
+  border-color: var(--site-brand);
+  background: var(--site-brand-soft);
+  color: var(--site-brand-deep);
+  text-decoration: none;
+}
+
+.devplan-tag:hover svg {
+  color: var(--site-brand);
+}
+
+.devplan-card h3 {
+  margin: 10px 0 6px;
+  color: var(--site-ink);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.devplan-card p {
+  margin: 0;
+  color: var(--site-body);
+  font-size: 14px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.devplan-points {
+  display: grid;
+  gap: 7px;
+  margin: 14px 0 0;
+  padding: 12px 0 0;
+  border-top: 1px dashed var(--site-line);
+  list-style: none;
+}
+
+.devplan-points li {
+  position: relative;
+  padding-left: 16px;
+  color: var(--site-body);
+  font-size: 13.5px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.devplan-points li::before {
+  content: '';
+  position: absolute;
+  top: 0.62em;
+  left: 2px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--site-brand);
+}
+
+.devplan-note {
+  margin: 18px 0 0 56px;
+  color: var(--site-muted);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+@media (max-width: 640px) {
+  .devplan-timeline::before {
+    left: 15px;
+  }
+
+  .devplan-item {
+    grid-template-columns: 32px minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .devplan-marker {
+    width: 32px;
+    height: 32px;
+  }
+
+  .devplan-marker svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .devplan-card {
+    padding: 14px 14px 15px;
+  }
+
+  .devplan-tag {
+    margin-left: 0;
+  }
+
+  .devplan-card h3 {
+    font-size: 16.5px;
+  }
+
+  .devplan-note {
+    margin-left: 44px;
+  }
+}

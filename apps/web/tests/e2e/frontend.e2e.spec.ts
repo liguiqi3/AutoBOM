@@ -13,7 +13,7 @@ import { cleanupTestUser, seedTestUser } from '../helpers/seedUser'
 
 const serverURL = 'http://localhost:3000'
 // 官网上不登录就能打开的页面（能力详情页拿正则与焊接两页代表）
-const publicRoutes = ['/', '/product', '/product/regex', '/product/solder', '/solutions', '/deploy', '/demo', '/login', '/register']
+const publicRoutes = ['/', '/product', '/product/regex', '/product/solder', '/solutions', '/deploy', '/devplan', '/demo', '/login', '/register']
 
 // 给几种语言各下好语言 Cookie，逐档宽度、逐页量页面级的横向溢出；widen 为真时每页先把文字人为加宽。
 // scripts 为假时（脚本文件被拦下来的那一遍）不等页头的分档、不量页头的高度与折行（那时按样式表的兜底排，账号区可以折行），
@@ -55,17 +55,19 @@ test.describe('守卫与公开页', () => {
     await expect(page.locator('.site-header .brand-name')).toHaveText('AutoBOM')
     // 官网的页脚链接到独立的文档站，而不是只有应用内的帮助页
     await expect(page.locator('.site-footer a[href^="/docs/"]').first()).toBeVisible()
-    // 官网是一个整体的站点：顶栏列出三个子页面，当前页面的那一项带 aria-current
+    // 官网是一个整体的站点：顶栏列出四个子页面，当前页面的那一项带 aria-current
     const nav = page.locator('.site-nav')
     await expect(nav.getByRole('link', { name: '产品', exact: true })).toHaveAttribute('href', '/product')
     await expect(nav.getByRole('link', { name: '解决方案', exact: true })).toHaveAttribute('href', '/solutions')
     await expect(nav.getByRole('link', { name: '部署与支持', exact: true })).toHaveAttribute('href', '/deploy')
+    await expect(nav.getByRole('link', { name: '发版计划', exact: true })).toHaveAttribute('href', '/devplan')
     await expect(nav.locator('[aria-current="page"]')).toHaveCount(0)
 
     for (const [route, navLabel] of [
       ['/product', '产品'],
       ['/solutions', '解决方案'],
       ['/deploy', '部署与支持'],
+      ['/devplan', '发版计划'],
     ] as const) {
       const response = await page.goto(`${serverURL}${route}`)
       expect(response?.status(), route).toBe(200)
@@ -78,6 +80,32 @@ test.describe('守卫与公开页', () => {
 
     await page.goto(`${serverURL}/register`)
     await expect(page.getByRole('heading', { name: '注册账号' })).toBeVisible()
+  })
+
+  test('发版计划页：规划中的 Android 与 Windows 客户端，已发布版本链到公开仓库的 tag', async ({ page }) => {
+    const response = await page.goto(`${serverURL}/devplan`)
+    expect(response?.status()).toBe(200)
+    await expect(page.locator('[data-testid="devplan-page"]')).toBeVisible()
+    await expect(page.locator('.site-nav [aria-current="page"]')).toHaveText('发版计划')
+    // 规划项：Web 下一迭代、Android APP、Windows 桌面客户端，写明尚未开始正式开发，没有 Release 链接
+    const planned = page.getByTestId('devplan-planned')
+    await expect(planned.locator('li.devplan-item')).toHaveCount(3)
+    await expect(planned).toContainText('Web 平台迭代')
+    await expect(planned).toContainText('Android APP 适配计划')
+    await expect(planned).toContainText('Windows 桌面客户端开发计划')
+    await expect(planned).toContainText('尚未开始正式开发')
+    await expect(planned.locator('a.devplan-tag')).toHaveCount(0)
+    await expect(page.getByTestId('devplan-planned-note')).toContainText('尚未开始开发或排期')
+    // 已发布版本：倒序的主要版本，最新的 v2.36.1 链接到公开仓库的 Release 标签
+    const released = page.getByTestId('devplan-released')
+    await expect(released.locator('li.devplan-item').first()).toContainText('v2.36.1')
+    const tag = page.getByTestId('devplan-tag-v2.36.1')
+    await expect(tag).toBeVisible()
+    await expect(tag).toHaveAttribute('href', /\/releases\/tag\/v2\.36\.1$/)
+    await expect(tag).toHaveAttribute('target', '_blank')
+    await expect(page.getByTestId('devplan-tag-v2.35.0')).toHaveAttribute('href', /\/releases\/tag\/v2\.35\.0$/)
+    // 页脚的产品一组与顶栏取自同一份登记表
+    await expect(page.locator('.site-footer a[href="/devplan"]')).toBeVisible()
   })
 
   // 特色说明并进了「产品」页：旧地址永久重定向，书签、文档与外链照旧能到
