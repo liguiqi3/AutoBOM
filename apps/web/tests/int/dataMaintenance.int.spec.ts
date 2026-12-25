@@ -631,7 +631,8 @@ describe('v0.43.0：数据维护', () => {
 
   it('每日维护：对账 + 保留期清理，记录由 Worker 建、以完成收尾；回收与否跟着系统设置', async () => {
     const settings = await readSystemSettings(payload, { fresh: true })
-    const { runId } = await runScheduledMaintenance(payload, { now: later() })
+    // 用真实当前时间：保留期里的过期会话清理按传入的当前时间判断，拨到 40 天之后会删掉并行用例刚登录的有效会话
+    const { runId } = await runScheduledMaintenance(payload, { now: new Date() })
     runIds.push(runId)
     const run = await runOf(runId)
     expect(run).toMatchObject({ status: 'completed', kind: 'scheduled', origin: 'scheduled', requested_by_id: null, error: null })
@@ -647,24 +648,19 @@ describe('v0.43.0：数据维护', () => {
   it('路由与后台数据：没有登录 401；能进后台但没有「数据维护」权限点 403；发起回收要确认；有权限的拿到对账结果与维护记录', async () => {
     const url = `${ORIGIN}/api/admin/maintenance`
     const sameOrigin = { 'sec-fetch-site': 'same-origin' }
-    // 每日维护测过把时钟拨到 40 天之后（S3 模式下），那时的过期会话清理会把测试账号早先的会话删掉——这里重新登录拿新会话
-    const freshCookie = async (slug: 'admin' | 'auditor') =>
-      `payload-token=${(await appLogin(payload, { email: `${marker}-${slug}@autobom.local`, password: PASSWORD })).token}`
-    const auditorCookie = await freshCookie('auditor')
-    const adminCookie = await freshCookie('admin')
     expect((await getDeskRoute(new Request(url))).status).toBe(401)
 
-    const auditorGet = await getDeskRoute(new Request(url, { headers: { cookie: auditorCookie, ...sameOrigin } }))
+    const auditorGet = await getDeskRoute(new Request(url, { headers: { cookie: sessions.auditor, ...sameOrigin } }))
     expect(auditorGet.status).toBe(403)
     expect(await auditorGet.json()).toMatchObject({ success: false, message: deniedMessage('data.maintain') })
     const auditorPost = await postRunRoute(
-      new Request(`${url}/runs`, { method: 'POST', headers: { 'Content-Type': 'application/json', cookie: auditorCookie, ...sameOrigin }, body: JSON.stringify({ kind: 'storage_scan' }) }),
+      new Request(`${url}/runs`, { method: 'POST', headers: { 'Content-Type': 'application/json', cookie: sessions.auditor, ...sameOrigin }, body: JSON.stringify({ kind: 'storage_scan' }) }),
     )
     expect(auditorPost.status).toBe(403)
     // 维护记录这个集合本身：审计员（能进后台）按访问控制读会被拒绝，有权限点的账号读得到
     await expect(readAs(auditorId)).rejects.toMatchObject({ name: 'Forbidden', status: 403 })
 
-    const adminHeaders = { 'Content-Type': 'application/json', cookie: adminCookie, ...sameOrigin }
+    const adminHeaders = { 'Content-Type': 'application/json', cookie: sessions.admin, ...sameOrigin }
     const ok = await getDeskRoute(new Request(url, { headers: adminHeaders }))
     expect(ok.status).toBe(200)
     const body = (await ok.json()) as { desk: Awaited<ReturnType<typeof loadMaintenanceDesk>> }

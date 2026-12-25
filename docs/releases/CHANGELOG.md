@@ -1,3 +1,10 @@
+## [2.36.1](https://github.com/liguiqi3/AutoBOM/compare/v2.36.0...v2.36.1) (2026-12-25)
+
+
+### 缺陷修复
+
+* 数据维护测试改用真实当前时间，避免过期会话清理误删并行用例会话
+
 # [2.36.0](https://github.com/liguiqi3/AutoBOM/compare/v2.35.0...v2.36.0) (2026-12-25)
 
 
