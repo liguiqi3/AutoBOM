@@ -251,13 +251,14 @@ test.describe('普通用户的 BOM 转化链路', () => {
     await expect(page.locator('main h1')).toHaveText('My material libraries')
     await expect(page.getByRole('button', { name: 'Create', exact: true })).toBeVisible()
     // 系统库那一行：名字、类型与「查看物料」都是英文；v2.34.0 起系统库也有「导出 Excel」与「修订历史」（能读这个库就能导出、看修订），
-    // 但没有改名、删除、成员与导入（系统库不共享、不能删、导入只在有权限时出现，这个账号没有）
+    // v2.36.0 起还有「复用报告」；但没有改名、删除、成员与导入（系统库不共享、不能删、导入只在有权限时出现，这个账号没有）
     const systemRow = page.locator('main tbody tr').filter({ hasText: 'System material library' })
     await expect(systemRow).toBeVisible()
     await expect(systemRow).toContainText('System')
     await expect(systemRow.getByRole('link', { name: 'View materials' })).toHaveAttribute('href', /\/materials\?library=/)
     await expect(systemRow.getByRole('button', { name: 'Export Excel' })).toBeVisible()
     await expect(systemRow.getByRole('button', { name: 'Revisions' })).toBeVisible()
-    await expect(systemRow.getByRole('button')).toHaveCount(2)
+    await expect(systemRow.getByRole('button', { name: 'Reuse report' })).toBeVisible()
+    await expect(systemRow.getByRole('button')).toHaveCount(3)
   })
 })

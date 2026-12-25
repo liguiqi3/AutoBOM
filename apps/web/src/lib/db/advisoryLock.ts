@@ -36,3 +36,20 @@ export const lockInTransaction = async (payload: Payload, req: PayloadRequest, c
   await client.query('SELECT pg_advisory_xact_lock($1::int, hashtext($2::text))', [classId, key])
   return true
 }
+
+// 试取会话级咨询锁：拿到才执行 work，拿不到立刻走 whenBusy（不排队）。留给「每分钟的定时轮」这类周期任务——
+// 多个 Worker 同时到点时只有一个执行，其余这一轮直接跳过，下一轮再来；锁在同一个连接上取、做完就放，连接断自动放开
+export const tryWithAdvisoryLock = async <T>(classId: number, key: string, work: () => Promise<T>, whenBusy: () => T): Promise<T> => {
+  const client = await getDbPool().connect()
+  try {
+    const result = await client.query<{ locked: boolean }>('SELECT pg_try_advisory_lock($1::int, hashtext($2::text)) AS locked', [classId, key])
+    if (result.rows[0]?.locked !== true) return whenBusy()
+    try {
+      return await work()
+    } finally {
+      await client.query('SELECT pg_advisory_unlock($1::int, hashtext($2::text))', [classId, key]).catch(() => undefined)
+    }
+  } finally {
+    client.release()
+  }
+}

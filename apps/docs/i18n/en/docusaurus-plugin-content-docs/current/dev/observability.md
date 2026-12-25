@@ -83,7 +83,9 @@ The four health cards at the top of `/admin/integrations`: BOM conversions of th
 
 ## Data maintenance desk {#maintenance}
 
-`/admin/maintenance` (needs the "Data: maintain" permission point): storage reconciliation (objects against the file library, sorted into matched / orphan objects / missing objects / size mismatch), orphan object sweeps (report only by default; four safeguards), retention periods and what can be pruned right now (four kinds: job outbox, webhook delivery log, maintenance runs and request error records), and the latest 30 maintenance runs. The implementation is in [Queues and workers · Data maintenance](/dev/queues#maintenance).
+`/admin/maintenance` (needs the "Data: maintain" permission point): storage reconciliation (objects against the file library, sorted into matched / orphan objects / missing objects / size mismatch), orphan object sweeps (report only by default; four safeguards), retention periods and what can be pruned right now (five kinds: job outbox, webhook delivery log, maintenance runs, request error records and expired login sessions), and the latest 30 maintenance runs. The implementation is in [Queues and workers · Data maintenance](/dev/queues#maintenance).
+
+The "Capacity and multi-instance" panel on the ops console (`/admin/ops`) (`lib/capacity.ts`) is read-only: database connection limit and counts by state, per-process pools and the estimated number of processes, login sessions and multi-instance readiness; the same data is in `loadSystemDiagnostics().capacity` and `GET /api/admin/diagnostics`.
 
 ## Logs and audits {#logs-audit}
 

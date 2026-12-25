@@ -60,6 +60,10 @@ sidebar_position: 5.5
 
 `POST /api/material-libraries/{id}/revisions`，请求体 `{ "revision": 2 }`：把库里的物料、参数与别名恢复成那一版的样子，写成新的一个修订（修订号加一、`kind` 为 `restore`、`restoredFrom` 是目标修订），不删历史；回 `{ revision, restoredFrom, summary }`。最新那一版多出来的物料，没有被匹配候选、复核结论、使用记录、价格、报价、真值记录或变更申请引用的删掉，仍被引用的停用（反激活、生命周期置为 `eol`，计入 `summary.deactivated`）。只有建立人、importer / manager 成员、或范围是「全部」的账号（系统库要「物料：维护」）能回滚；已经是当前修订、没有这个修订回 `422`。
 
+### 复用报告 {#library-usage}
+
+`GET /api/material-libraries/{id}/usage`，读得到这个库的账号都能看；使用数据按账号的客户范围收窄（范围是「全部」的账号看全量）。返回 `report`：`library`（`id`、`name`、`kind`、`description`）、`customerScoped`（使用数据是否按客户范围收窄）、`totals`（`materials`、`usedMaterials`、`usageRatePct`、`usageRows`、`bomCount`、`projectCount`、`firstUsedAt`、`lastUsedAt`）、`topMaterials`（最多 15 只，带 `materialId`、`materialCode`、`legacyCode`、`normalizedName`、`manufacturerPN`、`bomCount`、`projectCount`、`usageRows`、`lastUsedAt`）与 `unusedMaterials`（`total` 与最多 20 只的 `sample`，每只带 `materialId`、`materialCode`、`normalizedName`）。口径与物料详情的复用统计相同：一只物料的复用次数是确认用过它的 BOM 份数。库不存在回 `422`，读不到这个库回 `403`。
+
 ### 备份与恢复 {#library-backup}
 
 `GET /api/material-libraries/backup`：把当前账号自己建立的私有物料库整体导出成一份 JSON 备份（`format: "autobom-material-libraries-backup"`、`version: 1`、`libraries` 每项带名称、说明、修订号、物料数、内容摘要 `digest` 与该库的物料、参数、别名）。只含自己建立的私有库，不含系统物料库与共享给自己的库；要「物料库：自建维护」。

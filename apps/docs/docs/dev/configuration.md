@@ -31,6 +31,17 @@ sidebar_position: 9
 Payload 的 `number` 字段只要配了 `defaultValue`（共 7 列），drizzle 的 push 比对就永远认为默认值有差异，每次启动都会执行 `ALTER TABLE … SET DEFAULT`。这是上游的比对逻辑，应用侧改不了。它们是空操作，但会短暂拿表级排他锁：多个进程同时启动时可能互相等待。测试进程照旧设 `PAYLOAD_DB_PUSH=false`。
 :::
 
+## 数据库连接池 {#db-pool}
+
+每个进程（Web 与每个 Worker 各自开一组）有两个连接池：Payload 的查询池与平台层的共享查询池。默认值 20 + 5 = 每进程最多 25 条连接；多实例部署时按数据库的 `max_connections` 调整（`docker-compose.prod.yml` 把它设为 `POSTGRES_MAX_CONNECTIONS`，默认 200，约合 7 个进程）。运维台的「容量与多实例」一屏按实际配置估算还能起几个进程，说明见[部署与运维 · 扩展与多实例](/deploy/production#scale)。
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `PAYLOAD_DB_POOL_MAX` | `20` | Payload 连接池上限（每个进程）；2 到 100 的整数，写错回退 20 并在启动时告警 |
+| `APP_DB_POOL_MAX` | `5` | 共享查询池上限（每个进程）；2 到 100 的整数，写错回退 5 并在启动时告警 |
+
+物料导入的并发写入数按 `PAYLOAD_DB_POOL_MAX` 算（最多一半再留余量），调小连接池时它会跟着变小。
+
 ## 对外地址 {#urls}
 
 | 变量 | 说明 |

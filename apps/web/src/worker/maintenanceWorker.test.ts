@@ -103,6 +103,7 @@ const retentionReport = {
   webhookDeliveries: { retentionDays: 90, deleted: 0 },
   maintenanceRuns: { retentionDays: 90, deleted: 0 },
   requestErrors: { retentionDays: 90, deleted: 0 },
+  expiredSessions: { retentionDays: 0, deleted: 2 },
 }
 const samples = { orphans: [], missing: [], sizeMismatch: [], swept: ['raw/export/2026/11/01/a.xlsx'] }
 

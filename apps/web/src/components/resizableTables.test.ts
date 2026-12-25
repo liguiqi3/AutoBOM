@@ -102,10 +102,10 @@ describe('工作台与后台自定义页面的表格都接了列宽拖拽', () =
     expect(problems, problems.join('\n')).toEqual([])
     // 这一刻全应用接了的表与键：110 张（工作台 86 张 = 列表页 17 张 + 详情页与工作台 53 张 + 并排差异表 3 张
     // + 加工费规则库的版本、基线、检查项与代码映射 4 张 + 报价详情的可制造性评审 1 张 + BOM焊接的板子列表与板子工作台 2 张
-    // + 我的收藏与我的 BOM 2 张 + 账号安全页的企业账号块 1 张 + 我的物料库 3 张〔清单、成员、修订历史〕 + 客户列表 1 张；后台自定义页面 24 张）
-    expect(owners.size).toBe(110)
+    // + 我的收藏与我的 BOM 2 张 + 账号安全页的企业账号块 1 张 + 我的物料库 4 张〔清单、成员、修订历史、复用报告〕 + 客户列表 1 张；后台自定义页面 25 张〔含运维台容量与多实例〕）
+    expect(owners.size).toBe(112)
     // 后台的键都归在 admin. 这一组下面
-    expect([...owners.keys()].filter((key) => key.startsWith('admin.')).length).toBe(24)
+    expect([...owners.keys()].filter((key) => key.startsWith('admin.')).length).toBe(25)
   })
 
   it('组件自己的样式表带着拖拽要的规则，热区的宽与组件里的 EDGE 一致', () => {

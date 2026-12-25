@@ -173,6 +173,8 @@ docker compose -f docker-compose.prod.yml --env-file .env.production exec web pn
 | `AUTOBOM_ADMIN_PASSWORD` | 初始管理员的口令，**必须自己设**。生产环境不肯用文档里公开的默认口令：没设这一项时 `pnpm seed:dev` 建不出管理员，见[首次初始化](#first-run) |
 | `AUTOBOM_ADMIN_EMAIL`、`AUTOBOM_ALLOW_DEFAULT_PASSWORD` | 初始管理员的邮箱（不设时是 `admin@autobom.local`）；后者设为 `true` 时放行默认口令，只用于内部网络里试用 |
 | `WEB_PORT`、`WEB_BIND` | 宿主机上暴露的端口；后者是端口绑定的地址，默认 `0.0.0.0`（全部网卡）。前面有 Nginx 这类反向代理、应用只经它对外时设成 `127.0.0.1`，代理转到 `127.0.0.1:WEB_PORT`。这一项只核对过写法，还没有在真实的 Docker 环境里跑过 |
+| `POSTGRES_MAX_CONNECTIONS` | PostgreSQL 的 `max_connections`，Compose 把它传给 postgres 做启动参数（默认 200）。多实例时每个 Web / Worker 进程最多占 25 条连接，按「每进程 25 条 + 10 条余量 + 保留连接」调整 |
+| `PAYLOAD_DB_POOL_MAX`、`APP_DB_POOL_MAX` | 每个进程的数据库连接池上限：Payload 连接池默认 20、共享查询池默认 5（2 到 100 的整数，写错回退默认并告警）。一般不用改；要缩每个进程的连接数时再调 |
 | `S3_CONSOLE_PORT` | 对象存储控制台在宿主机上的端口，只绑定在 `127.0.0.1`，经 SSH 隧道访问（`ssh -L 9001:127.0.0.1:9001 服务器`），登录用 `S3_ROOT_USER` / `S3_ROOT_PASSWORD` |
 | `MESSAGING_EMAIL_PROVIDER`、`EMAIL_*`、`MESSAGING_SMS_PROVIDER`、`ALIYUN_*` | 邮件与短信。提供方由 `apps/web/config/messaging.json` 决定（可以把 `config/messaging.local.json` 挂进容器的 `config/` 目录），这些变量覆盖其中的项。仓库默认是 mock——**对外的部署不要用 mock**：模板里已把邮件选成 `smtp`，填齐主机、账号与口令才会真的发。没配好邮件服务时注册入口自动收起，没配短信服务时登录页没有短信登录，见[验证码入口跟着服务走](#code-channels)。交付前逐项确认的事见[邮件与短信](/deploy/messaging) |
 | `ALIYUN_SMS_RETURN_VERIFY_CODE` | 生产环境必须为 `false` |
@@ -275,6 +277,17 @@ scrape_configs:
 | `autobom_queue_jobs{state="failed"} > 0` | 15 分钟 | 队列里有失败任务，去运维台看原因并重试 |
 | `autobom_outbox_jobs{state="failed"} > 0` | 5 分钟 | 事务任务外箱有派发失败的记录 |
 | `autobom_webhook_deliveries_stale > 0` | 10 分钟 | 有 Webhook 投递卡在待发 |
+
+## 扩展与多实例 {#scale}
+
+应用本身是无状态的：登录会话在 PostgreSQL、队列与限流 / 登录排队 / 定时调度在 Redis、文件在对象存储，所以可以在反向代理后面起多个 Web 实例、多个 Worker 实例，不需要粘性会话。先看口径：按 2026-12-22 在开发机绑 4 核（近似线上 4 核、7.8 GiB）上的压测，单 Web + 单 Worker 时约 50 个并发活跃用户余量充足，100 个并发接近临界（页面 p95 2.1–2.9 秒），150 个并发超过 3 秒口径；瓶颈是单个 Node 进程的事件循环，不是数据库、Redis 或 Worker。要支撑更多并发，先横向扩 Web 实例。
+
+- **Web 实例**：同一个镜像、同一组环境变量（`DATABASE_URL`、`REDIS_URL`、`PAYLOAD_SECRET`、`PAYLOAD_SERVER_URL` 必须一致），在反向代理后面加实例。本仓库的 Compose 只带一个 `web` 服务；多开时按你的部署方式再起容器（同一网络里的不同端口，或给每个实例不同的 `WEB_PORT`），反向代理做负载均衡。`PAYLOAD_SERVER_URL` 必须是对外的访问地址（Payload REST 的 CSRF 来源白名单）；反向代理要保留真实的 `X-Forwarded-For`（登录限流按来源地址计数）。
+- **Worker 实例**：同一镜像、同一命令（`src/worker/index.ts`）多起几个即可；BullMQ 从共享的 Redis 分配任务，同一个任务只会被一个 Worker 拿走。事务外箱中继、Webhook 超时恢复、用量维护、物料复用统计与定时报表扫描都对多 Worker 安全（定时报表每分钟的扫描另用一把数据库咨询锁，只有一个 Worker 进入）。
+- **数据库连接**：每个进程（Web 或 Worker）最多占 `PAYLOAD_DB_POOL_MAX`（默认 20）+ `APP_DB_POOL_MAX`（默认 5）= 25 条连接。Compose 把 PostgreSQL 的 `max_connections` 设为 `POSTGRES_MAX_CONNECTIONS`（默认 200，约 7 个进程 = 每进程 25 条 + 10 条余量 + 3 条保留）；实例更多时调高它，或者把连接池调小。改 `POSTGRES_MAX_CONNECTIONS` 会让 Compose 重建 postgres 容器（数据卷不受影响，期间应用短暂断开）；改连接池环境变量只需重启应用与 Worker。
+- **看容量**：运维台（`/admin/ops`）的「容量与多实例」一屏显示连接上限与保留、当前连接与各状态条数、每进程连接池、可容纳进程数估算、登录会话（活跃 / 已过期 / 全部）与会话最多的账号，以及多实例就绪项；同一份数据也在 `GET /api/admin/diagnostics` 的 `capacity` 字段里。
+- **过期会话**：登录会话过了有效期（`expires_at`）之后由每日维护与「保留期清理」直接删除（保留期固定，不走系统设置），会话表不会随登录次数一直增长。
+- **没有在线上实测多实例**：这一版准备的是连接上限配置、容量面板与多 Worker 的互斥；同一台服务器上的多个 Web 实例没有在公网上压测过，扩容前请在目标机器上用 `pnpm loadtest` 重新量一遍。
 
 ## 资源与性能 {#resources}
 

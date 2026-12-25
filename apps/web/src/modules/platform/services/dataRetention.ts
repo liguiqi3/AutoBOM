@@ -9,6 +9,8 @@ import { recordAudit } from './audit/record'
 //   Webhook 投递日志   只清已送达的；失败与待发送的留着供排查与重放
 //   数据维护记录      清 90 天前已经结束的（排队中与执行中的不动）
 //   接口错误记录      清 90 天前的（清单第 141 节，保留期固定）
+//   已过期会话        清已经过了 expires_at 的登录会话（清单第 209 节，过期即清、不走系统设置）——
+//                     否则登录一次就多一行，公开演示账号与长期运行会让 users_sessions 越积越多
 // 「一天」都按自然时间差算，不按时区。保留天数配 0 表示一直保留，这一类一条都不删。
 // 清理一律「先查出 ID、放进事务、再按 ID 删」：表名与条件都是这里写死的常量，不带任何外部输入。
 // 真的删掉了才写一条审计（对象是截止日，快照里记删了多少行与保留天数）。
@@ -27,6 +29,7 @@ export type RetentionReport = {
   webhookDeliveries: RetentionCategoryReport
   maintenanceRuns: RetentionCategoryReport
   requestErrors: RetentionCategoryReport
+  expiredSessions: RetentionCategoryReport
 }
 
 export type RetentionSettings = {
@@ -40,6 +43,10 @@ type Category = {
   where: string
   auditAction: string
   retentionSetting: (settings: RetentionSettings, now: Date) => { days: number; cutoff: Date }
+  // 主键类型：多数表的 id 是 uuid，users_sessions 的 id 是 varchar
+  idType?: 'uuid' | 'text'
+  // 保留天数配 0 表示一直保留，但这一类例外（会话过期即清）
+  alwaysRun?: boolean
 }
 
 const DAY_MS = 86_400_000
@@ -75,6 +82,16 @@ export const retentionCategories: Category[] = [
     auditAction: 'prune_request_errors',
     retentionSetting: (_settings, now) => ({ days: REQUEST_ERRORS_RETENTION_DAYS, cutoff: new Date(now.getTime() - REQUEST_ERRORS_RETENTION_DAYS * DAY_MS) }),
   },
+  // 已过期会话（清单第 209 节）：过了 expires_at 就清，保留天数记 0（过期即清，不是「一直保留」）
+  {
+    key: 'expiredSessions',
+    table: 'users_sessions',
+    where: 'expires_at <= $1::timestamptz',
+    auditAction: 'prune_expired_sessions',
+    idType: 'text',
+    alwaysRun: true,
+    retentionSetting: (_settings, now) => ({ days: 0, cutoff: now }),
+  },
 ]
 
 const dayKey = (value: Date) => value.toISOString().slice(0, 10)
@@ -85,24 +102,35 @@ export const countRetentionCandidates = async (settings: RetentionSettings, now:
   const entries = await Promise.all(
     retentionCategories.map(async (category) => {
       const { days, cutoff } = category.retentionSetting(settings, now)
-      if (days <= 0) return [category.key, 0] as const
+      if (!category.alwaysRun && days <= 0) return [category.key, 0] as const
       const { rows } = await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${category.table} WHERE ${category.where}`, [cutoff])
       return [category.key, Number(rows[0]?.n || 0)] as const
     }),
   )
-  return { jobOutbox: 0, webhookDeliveries: 0, maintenanceRuns: 0, requestErrors: 0, ...Object.fromEntries(entries) } as Record<keyof RetentionReport, number>
+  return {
+    jobOutbox: 0,
+    webhookDeliveries: 0,
+    maintenanceRuns: 0,
+    requestErrors: 0,
+    expiredSessions: 0,
+    ...Object.fromEntries(entries),
+  } as Record<keyof RetentionReport, number>
 }
 
 const pruneCategory = async (category: Category, cutoff: Date): Promise<number> => {
   let deleted = 0
   const client = await getDbPool().connect()
+  const idCast = category.idType === 'text' ? 'text[]' : 'uuid[]'
   try {
     for (let batch = 0; batch < RETENTION_MAX_BATCHES; batch += 1) {
-      const selected = await client.query<{ id: string }>(`SELECT id FROM ${category.table} WHERE ${category.where} ORDER BY id LIMIT $2`, [cutoff, RETENTION_BATCH])
+      const selected = await client.query<{ id: string }>(
+        `SELECT id::text AS id FROM ${category.table} WHERE ${category.where} ORDER BY id LIMIT $2`,
+        [cutoff, RETENTION_BATCH],
+      )
       if (selected.rows.length === 0) break
       await client.query('BEGIN')
       try {
-        const result = await client.query(`DELETE FROM ${category.table} WHERE id = ANY($1::uuid[])`, [selected.rows.map((row) => row.id)])
+        const result = await client.query(`DELETE FROM ${category.table} WHERE id = ANY($1::${idCast})`, [selected.rows.map((row) => row.id)])
         await client.query('COMMIT')
         deleted += result.rowCount ?? 0
       } catch (error) {
@@ -127,12 +155,13 @@ export const pruneOperationalLogs = async (
     webhookDeliveries: { retentionDays: 0, deleted: 0 },
     maintenanceRuns: { retentionDays: 0, deleted: 0 },
     requestErrors: { retentionDays: 0, deleted: 0 },
+    expiredSessions: { retentionDays: 0, deleted: 0 },
   }
   const errors: string[] = []
   for (const category of retentionCategories) {
     const { days, cutoff } = category.retentionSetting(options.settings, options.now)
     report[category.key].retentionDays = days
-    if (days <= 0) continue
+    if (!category.alwaysRun && days <= 0) continue
     try {
       const deleted = await pruneCategory(category, cutoff)
       report[category.key].deleted = deleted

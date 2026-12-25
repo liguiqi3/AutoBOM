@@ -29,6 +29,8 @@ x-app-env: &app-env
 services:
   postgres:
     image: postgres:16-alpine
+    # 多实例准备（清单第 209 节）：连接上限默认 200（每个 Web / Worker 进程最多 20 + 5 条连接）
+    command: ["postgres", "-c", "max_connections=${POSTGRES_MAX_CONNECTIONS:-200}"]
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-autobom}
       POSTGRES_USER: ${POSTGRES_USER:-autobom}

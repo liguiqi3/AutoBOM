@@ -1,3 +1,12 @@
+# [2.36.0](https://github.com/liguiqi3/AutoBOM/compare/v2.35.0...v2.36.0) (2026-12-25)
+
+
+### 新功能
+
+* 匹配质量与容量可观测性：补料建议增强、私有库复用报告、过期会话清理、多实例准备
+
+匹配质量报表：未匹配原因改按统计窗口内当前待复核行的诊断统计（同一 BOM 重跑不重复计数），补料建议带涉及 BOM 数、主未匹配原因与物料检索入口。私有库复用报告：GET /api/material-libraries/{id}/usage 与「我的物料库」的复用报告面板（使用率、涉及 BOM 与项目、最常复用与未使用物料，按客户范围收窄）。过期会话清理：保留期清理删除已过期 users_sessions（过期即清、写审计 prune_expired_sessions），维护台展示。多实例准备：连接池环境变量 PAYLOAD_DB_POOL_MAX / APP_DB_POOL_MAX，容量报告与运维台「容量与多实例」面板，Compose 设置 POSTGRES_MAX_CONNECTIONS 默认 200，定时报表扫描加数据库咨询锁。同步六种语言词典、帮助中心六份指南、文档站中英、API 路由文档与测试。
+
 # [2.35.0](https://github.com/liguiqi3/AutoBOM/compare/v2.34.0...v2.35.0) (2026-12-25)
 
 

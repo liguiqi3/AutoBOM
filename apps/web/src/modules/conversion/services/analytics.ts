@@ -2,6 +2,7 @@ import { APIError, type Payload } from 'payload'
 
 import { translatorFor } from '@/i18n/language'
 import { accessibleCustomerIds, can, canAccessCustomer, deniedMessage, seesEverything, type Actor } from '@/lib/access/policy'
+import { tryWithAdvisoryLock } from '@/lib/db/advisoryLock'
 import { getDbPool } from '@/lib/db/pool'
 import { sendEmail, sendImMessage } from '@/lib/messaging'
 import { readSystemSettings } from '@/lib/settings'
@@ -29,6 +30,12 @@ export type ReplenishmentSuggestion = {
   sampleDescription: string
   samplePackage: string
   occurrences: number
+  // 这些行落在几份 BOM 里
+  bomCount: number
+  // 行上的主未匹配原因（同签名的行取出现最多的一个；没有诊断信息时为空）
+  reason: string | null
+  // 窗口内最后一次出现的行创建时间
+  lastSeenAt: string | null
 }
 
 export type ReviewerMetricRow = {
@@ -57,6 +64,8 @@ export type AnalyticsReport = {
   }
   quality: {
     confidenceBreakdown: { high: number; medium: number; low: number }
+    // 窗口内当前待复核（没有候选）的行数；未匹配原因按这些行的诊断信息统计（不是按历史匹配运行累加）
+    unmatchedRows: number
     unmatchedReasons: Array<{ reason: string; count: number }>
     manualOverrideCount: number
     totalReviewedRows: number
@@ -103,6 +112,7 @@ export const loadAnalyticsReport = async (
       },
       quality: {
         confidenceBreakdown: { high: 0, medium: 0, low: 0 },
+        unmatchedRows: 0,
         unmatchedReasons: [],
         manualOverrideCount: 0,
         totalReviewedRows: 0,
@@ -125,7 +135,7 @@ export const loadAnalyticsReport = async (
   const brFilter = customerFilter('br')
   const mrFilter = customerFilter('mr')
 
-  const [opsRes, trendRes, runStatsRes, unmatchedRes, reviewerRes] = await Promise.all([
+  const [opsRes, trendRes, runStatsRes, unmatchedReasonRes, unmatchedRes, reviewerRes] = await Promise.all([
     pool.query<{
       total_boms: number
       completed_boms: number
@@ -165,17 +175,32 @@ export const loadAnalyticsReport = async (
         WHERE mr.created_at >= $1 AND mr.status = 'completed'${mrFilter}`,
       baseParams,
     ),
-    pool.query<{ sig: string; sample_desc: string; sample_pkg: string; cnt: number }>(
-      `SELECT COALESCE(NULLIF(trim(br.manufacturer_p_n), ''), NULLIF(trim(br.customer_part_number), ''), left(COALESCE(br.description, ''), 60)) AS sig,
-              max(COALESCE(br.description, '')) AS sample_desc,
-              max(COALESCE(br.package_raw, '')) AS sample_pkg,
+    // 未匹配原因按当前待复核行的诊断信息统计（同一行重跑匹配不会重复计数；历史运行里的累加数留在匹配运行详情里）
+    pool.query<{ reason: string; cnt: number }>(
+      `SELECT COALESCE(NULLIF(trim(COALESCE(br.normalized_data->'matchingDiagnostics'->>'unmatchedReason', '')), ''), '') AS reason,
               count(*)::int AS cnt
          FROM bom_rows br
         WHERE br.created_at >= $1
           AND br.current_status = 'needs_review'${brFilter}
         GROUP BY 1
+        ORDER BY cnt DESC`,
+      baseParams,
+    ),
+    // 补料建议：按料号 / 客户编码 / 描述前缀归并当前待复核行，带涉及 BOM 数、主未匹配原因与最近出现时间
+    pool.query<{ sig: string; sample_desc: string; sample_pkg: string; cnt: number; bom_cnt: number; reason: string | null; last_seen_at: Date | null }>(
+      `SELECT COALESCE(NULLIF(trim(br.manufacturer_p_n), ''), NULLIF(trim(br.customer_part_number), ''), left(COALESCE(br.description, ''), 60)) AS sig,
+              max(COALESCE(br.description, '')) AS sample_desc,
+              max(COALESCE(br.package_raw, '')) AS sample_pkg,
+              count(*)::int AS cnt,
+              count(DISTINCT br.bom_file_id)::int AS bom_cnt,
+              NULLIF(trim(mode() within group (order by COALESCE(br.normalized_data->'matchingDiagnostics'->>'unmatchedReason', ''))), '') AS reason,
+              max(br.created_at) AS last_seen_at
+         FROM bom_rows br
+        WHERE br.created_at >= $1
+          AND br.current_status = 'needs_review'${brFilter}
+        GROUP BY 1
         HAVING COALESCE(NULLIF(trim(br.manufacturer_p_n), ''), NULLIF(trim(br.customer_part_number), ''), left(COALESCE(br.description, ''), 60)) <> ''
-        ORDER BY cnt DESC
+        ORDER BY cnt DESC, sig ASC
         LIMIT 15`,
       baseParams,
     ),
@@ -234,7 +259,6 @@ export const loadAnalyticsReport = async (
   const sumMatched = dailyTrend.reduce((a, b) => a + b.matchedRows, 0)
 
   const confidenceBreakdown = { high: 0, medium: 0, low: 0 }
-  const reasonCounter = new Map<string, number>()
   for (const row of runStatsRes.rows) {
     const st = row.stats
     if (!st || typeof st !== 'object') continue
@@ -243,12 +267,6 @@ export const loadAnalyticsReport = async (
       confidenceBreakdown.high += Number(cc.high || 0)
       confidenceBreakdown.medium += Number(cc.medium || 0)
       confidenceBreakdown.low += Number(cc.low || 0)
-    }
-    const ur = st.unmatchedReasonCounts as Record<string, unknown> | undefined
-    if (ur && typeof ur === 'object') {
-      for (const [k, v] of Object.entries(ur)) {
-        reasonCounter.set(k, (reasonCounter.get(k) || 0) + Number(v || 0))
-      }
     }
   }
 
@@ -285,8 +303,10 @@ export const loadAnalyticsReport = async (
     },
     quality: {
       confidenceBreakdown,
-      unmatchedReasons: [...reasonCounter.entries()]
-        .map(([reason, count]) => ({ reason, count }))
+      unmatchedRows: unmatchedReasonRes.rows.reduce((sum, row) => sum + Number(row.cnt || 0), 0),
+      unmatchedReasons: unmatchedReasonRes.rows
+        .filter((row) => row.reason)
+        .map((row) => ({ reason: row.reason, count: Number(row.cnt || 0) }))
         .sort((a, b) => b.count - a.count),
       manualOverrideCount,
       totalReviewedRows,
@@ -297,6 +317,9 @@ export const loadAnalyticsReport = async (
         sampleDescription: r.sample_desc,
         samplePackage: r.sample_pkg,
         occurrences: Number(r.cnt || 0),
+        bomCount: Number(r.bom_cnt || 0),
+        reason: r.reason ?? null,
+        lastSeenAt: r.last_seen_at ? new Date(r.last_seen_at).toISOString() : null,
       })),
     },
     reviewers,
@@ -410,25 +433,34 @@ export const runScheduledReport = async (
 
 // 后台 Worker 定时扫描并执行到期的定时报表（N7-04 生产闭环）：
 // 每分钟由 Worker 调用一次，通过 isCronDue 比对 cronExpression 与 lastRunAt，防止同一分钟重复发送。
+// 多 Worker 同时到点时用一把数据库咨询锁让只有一个进入扫描与发送，其余这一轮直接跳过（清单第 209 节多实例准备）
+export const SCHEDULED_REPORTS_LOCK_CLASS_ID = 2026122502
 export const runDueScheduledReports = async (payload: Payload, now = new Date()) => {
-  const list = await payload.find({
-    collection: 'scheduled-reports',
-    where: { isActive: { equals: true } },
-    limit: 100,
-    depth: 0,
-    overrideAccess: true,
-  })
-  const systemActor: NonNullable<Actor> = { roleCode: 'admin', dataScope: 'all', permissions: [] }
-  let executed = 0
-  let failed = 0
-  for (const doc of list.docs) {
-    if (!isCronDue(String(doc.cronExpression || ''), now, doc.lastRunAt)) continue
-    try {
-      await runScheduledReport(payload, { reportId: String(doc.id), user: systemActor })
-      executed += 1
-    } catch {
-      failed += 1
-    }
-  }
-  return { checked: list.docs.length, executed, failed }
+  return tryWithAdvisoryLock(
+    SCHEDULED_REPORTS_LOCK_CLASS_ID,
+    'scheduled-reports',
+    async () => {
+      const list = await payload.find({
+        collection: 'scheduled-reports',
+        where: { isActive: { equals: true } },
+        limit: 100,
+        depth: 0,
+        overrideAccess: true,
+      })
+      const systemActor: NonNullable<Actor> = { roleCode: 'admin', dataScope: 'all', permissions: [] }
+      let executed = 0
+      let failed = 0
+      for (const doc of list.docs) {
+        if (!isCronDue(String(doc.cronExpression || ''), now, doc.lastRunAt)) continue
+        try {
+          await runScheduledReport(payload, { reportId: String(doc.id), user: systemActor })
+          executed += 1
+        } catch {
+          failed += 1
+        }
+      }
+      return { checked: list.docs.length, executed, failed, skipped: false }
+    },
+    () => ({ checked: 0, executed: 0, failed: 0, skipped: true }),
+  )
 }

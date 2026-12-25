@@ -1,4 +1,5 @@
 import { readAppVersion } from '@/lib/appVersion'
+import { loadCapacityReport, type CapacityReport } from '@/lib/capacity'
 import { countActiveBomLocks } from '@/lib/db/bomMutex'
 import { getDbPool } from '@/lib/db/pool'
 import { runHealthChecks, type HealthReport } from '@/lib/health/checks'
@@ -59,6 +60,7 @@ export type SystemDiagnosticsReport = {
     lines: CheckLine[]
   }
   storage: StorageReport
+  capacity: CapacityReport
 }
 
 // 应用版本读一次留着（实现在 lib/appVersion.ts）；指标端点的 autobom_build_info（lib/metrics/collect.ts）与集成用例从这里取
@@ -121,7 +123,7 @@ export const loadStorageReport = async (): Promise<StorageReport> => {
 
 export const loadSystemDiagnostics = async (): Promise<SystemDiagnosticsReport> => {
   const pool = getDbPool()
-  const [pgVerRes, migCountRes, recentMigRes, health, activeBomLocks, storage] = await Promise.all([
+  const [pgVerRes, migCountRes, recentMigRes, health, activeBomLocks, storage, capacity] = await Promise.all([
     pool
       .query<{ version: string }>(`SELECT current_setting('server_version') AS version`)
       .catch(() => ({ rows: [{ version: 'unknown' }] })),
@@ -136,6 +138,7 @@ export const loadSystemDiagnostics = async (): Promise<SystemDiagnosticsReport> 
     runHealthChecks(),
     countActiveBomLocks().catch(() => 0),
     loadStorageReport(),
+    loadCapacityReport(),
   ])
 
   const msgCheck = messagingCheck()
@@ -161,5 +164,6 @@ export const loadSystemDiagnostics = async (): Promise<SystemDiagnosticsReport> 
       lines: msgCheck.lines,
     },
     storage,
+    capacity,
   }
 }

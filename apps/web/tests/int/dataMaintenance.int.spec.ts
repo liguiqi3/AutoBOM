@@ -455,6 +455,20 @@ describe('v0.43.0：数据维护', () => {
     const newRequestError = await seedRequestError(`NEW${randomBytes(5).toString('hex').toUpperCase()}`.slice(0, 12), ago(1))
     const requestErrorExists = async (requestId: string) =>
       (await pool.query('SELECT 1 FROM request_errors WHERE request_id = $1', [requestId])).rows.length > 0
+    // 已过期与仍有效的登录会话（users_sessions 的 id 是 varchar）：清理只删过期的，有效的留着
+    const seedSession = async (tag: string, expiresAt: Date) => {
+      const id = `${marker}-${tag}-${randomBytes(4).toString('hex')}`
+      await pool.query('INSERT INTO users_sessions (_order, _parent_id, id, created_at, expires_at) VALUES (1, $1, $2, $3, $4)', [
+        adminId,
+        id,
+        now,
+        expiresAt,
+      ])
+      return id
+    }
+    const expiredSession = await seedSession('expired', new Date(now.getTime() - 60_000))
+    const activeSession = await seedSession('active', new Date(now.getTime() + 3_600_000))
+    const sessionExists = async (id: string) => (await pool.query('SELECT 1 FROM users_sessions WHERE id = $1', [id])).rows.length > 0
 
     const settings = { jobOutboxRetentionDays: 30, webhookDeliveryRetentionDays: 90 }
     const candidates = await countRetentionCandidates(settings, now)
@@ -462,11 +476,13 @@ describe('v0.43.0：数据维护', () => {
     expect(candidates.webhookDeliveries).toBeGreaterThanOrEqual(1)
     expect(candidates.maintenanceRuns).toBeGreaterThanOrEqual(1)
     expect(candidates.requestErrors).toBeGreaterThanOrEqual(1)
+    expect(candidates.expiredSessions).toBeGreaterThanOrEqual(1)
     const keepAll = await countRetentionCandidates({ jobOutboxRetentionDays: 0, webhookDeliveryRetentionDays: 0 }, now)
     expect(keepAll.jobOutbox).toBe(0)
     expect(keepAll.webhookDeliveries).toBe(0)
-    // 两类可配置的配 0 之后，固定保留期的两类照旧计数
+    // 两类可配置的配 0 之后，固定保留期与过期即清的两类照旧计数
     expect(keepAll.requestErrors).toBe(candidates.requestErrors)
+    expect(keepAll.expiredSessions).toBeGreaterThanOrEqual(1)
 
     const { report, errors } = await pruneOperationalLogs(payload, { now, settings })
     expect(errors).toEqual([])
@@ -474,12 +490,16 @@ describe('v0.43.0：数据维护', () => {
     expect(report.webhookDeliveries).toEqual({ retentionDays: 90, deleted: expect.any(Number) })
     expect(report.maintenanceRuns).toEqual({ retentionDays: 90, deleted: expect.any(Number) })
     expect(report.requestErrors).toEqual({ retentionDays: 90, deleted: expect.any(Number) })
+    expect(report.expiredSessions).toEqual({ retentionDays: 0, deleted: expect.any(Number) })
     expect(report.jobOutbox.deleted).toBeGreaterThanOrEqual(1)
     expect(report.webhookDeliveries.deleted).toBeGreaterThanOrEqual(1)
     expect(report.maintenanceRuns.deleted).toBeGreaterThanOrEqual(1)
     expect(report.requestErrors.deleted).toBeGreaterThanOrEqual(1)
+    expect(report.expiredSessions.deleted).toBeGreaterThanOrEqual(1)
     expect(await requestErrorExists(oldRequestError)).toBe(false)
     expect(await requestErrorExists(newRequestError)).toBe(true)
+    expect(await sessionExists(expiredSession)).toBe(false)
+    expect(await sessionExists(activeSession)).toBe(true)
 
     expect(await exists('job_outbox', oldDispatched)).toBe(false)
     expect(await exists('job_outbox', newDispatched)).toBe(true)
@@ -493,14 +513,20 @@ describe('v0.43.0：数据维护', () => {
     expect(await exists('maintenance_runs', newRun)).toBe(true)
     expect(await exists('maintenance_runs', oldRunning)).toBe(true)
 
-    // 审计：四类各一条，对象是各自的截止日，快照里记着删了多少与保留天数
+    // 审计：五类各一条，对象是各自的截止日（过期会话是清理时刻），快照里记着删了多少与保留天数
     const audits = await pool.query<{ action: string; target_id: string; after_data: { deleted?: number; retentionDays?: number; before?: string } }>(
-      "SELECT action, target_id, after_data FROM audit_logs WHERE meta->>'source' = 'data-maintenance' AND action IN ('prune_job_outbox', 'prune_webhook_deliveries', 'prune_maintenance_runs', 'prune_request_errors') AND created_at >= $1 ORDER BY action",
+      "SELECT action, target_id, after_data FROM audit_logs WHERE meta->>'source' = 'data-maintenance' AND action IN ('prune_job_outbox', 'prune_webhook_deliveries', 'prune_maintenance_runs', 'prune_request_errors', 'prune_expired_sessions') AND created_at >= $1 ORDER BY action",
       [testStartedAt],
     )
-    expect(audits.rows.map((row) => row.action)).toEqual(['prune_job_outbox', 'prune_maintenance_runs', 'prune_request_errors', 'prune_webhook_deliveries'])
+    expect(audits.rows.map((row) => row.action)).toEqual([
+      'prune_expired_sessions',
+      'prune_job_outbox',
+      'prune_maintenance_runs',
+      'prune_request_errors',
+      'prune_webhook_deliveries',
+    ])
     for (const row of audits.rows) {
-      const days = row.action === 'prune_job_outbox' ? 30 : 90
+      const days = row.action === 'prune_job_outbox' ? 30 : row.action === 'prune_expired_sessions' ? 0 : 90
       expect(row.target_id).toBe(dayKey(ago(days)))
       expect(row.after_data?.retentionDays).toBe(days)
       expect(row.after_data?.deleted).toBeGreaterThanOrEqual(1)
@@ -512,6 +538,7 @@ describe('v0.43.0：数据维护', () => {
     expect(second.report.jobOutbox.deleted).toBe(0)
     expect(second.report.webhookDeliveries.deleted).toBe(0)
     expect(second.report.requestErrors.deleted).toBe(0)
+    expect(second.report.expiredSessions.deleted).toBe(0)
     const auditsAgain = await pool.query(
       "SELECT action FROM audit_logs WHERE meta->>'source' = 'data-maintenance' AND action LIKE 'prune_%' AND created_at >= $1",
       [testStartedAt],
@@ -526,6 +553,7 @@ describe('v0.43.0：数据维护', () => {
       webhookDeliveries: { retentionDays: 0, deleted: 0 },
       maintenanceRuns: { retentionDays: 90, deleted: 0 },
       requestErrors: { retentionDays: 90, deleted: 0 },
+      expiredSessions: { retentionDays: 0, deleted: 0 },
     })
     expect(await exists('job_outbox', kept)).toBe(true)
     expect(await requestErrorExists(newRequestError)).toBe(true)
@@ -619,19 +647,24 @@ describe('v0.43.0：数据维护', () => {
   it('路由与后台数据：没有登录 401；能进后台但没有「数据维护」权限点 403；发起回收要确认；有权限的拿到对账结果与维护记录', async () => {
     const url = `${ORIGIN}/api/admin/maintenance`
     const sameOrigin = { 'sec-fetch-site': 'same-origin' }
+    // 每日维护测过把时钟拨到 40 天之后（S3 模式下），那时的过期会话清理会把测试账号早先的会话删掉——这里重新登录拿新会话
+    const freshCookie = async (slug: 'admin' | 'auditor') =>
+      `payload-token=${(await appLogin(payload, { email: `${marker}-${slug}@autobom.local`, password: PASSWORD })).token}`
+    const auditorCookie = await freshCookie('auditor')
+    const adminCookie = await freshCookie('admin')
     expect((await getDeskRoute(new Request(url))).status).toBe(401)
 
-    const auditorGet = await getDeskRoute(new Request(url, { headers: { cookie: sessions.auditor, ...sameOrigin } }))
+    const auditorGet = await getDeskRoute(new Request(url, { headers: { cookie: auditorCookie, ...sameOrigin } }))
     expect(auditorGet.status).toBe(403)
     expect(await auditorGet.json()).toMatchObject({ success: false, message: deniedMessage('data.maintain') })
     const auditorPost = await postRunRoute(
-      new Request(`${url}/runs`, { method: 'POST', headers: { 'Content-Type': 'application/json', cookie: sessions.auditor, ...sameOrigin }, body: JSON.stringify({ kind: 'storage_scan' }) }),
+      new Request(`${url}/runs`, { method: 'POST', headers: { 'Content-Type': 'application/json', cookie: auditorCookie, ...sameOrigin }, body: JSON.stringify({ kind: 'storage_scan' }) }),
     )
     expect(auditorPost.status).toBe(403)
     // 维护记录这个集合本身：审计员（能进后台）按访问控制读会被拒绝，有权限点的账号读得到
     await expect(readAs(auditorId)).rejects.toMatchObject({ name: 'Forbidden', status: 403 })
 
-    const adminHeaders = { 'Content-Type': 'application/json', cookie: sessions.admin, ...sameOrigin }
+    const adminHeaders = { 'Content-Type': 'application/json', cookie: adminCookie, ...sameOrigin }
     const ok = await getDeskRoute(new Request(url, { headers: adminHeaders }))
     expect(ok.status).toBe(200)
     const body = (await ok.json()) as { desk: Awaited<ReturnType<typeof loadMaintenanceDesk>> }
@@ -639,7 +672,13 @@ describe('v0.43.0：数据维护', () => {
     expect(body.desk.settings).toMatchObject({ orphanObjectGraceDays: expect.any(Number), autoReclaimOrphanObjects: expect.any(Boolean), jobOutboxRetentionDays: expect.any(Number), webhookDeliveryRetentionDays: expect.any(Number) })
     expect(body.desk.lastStorage?.scan).toBeTruthy()
     expect(body.desk.lastStorage?.sweep === null).toBe(true)
-    expect(body.desk.retentionCandidates).toEqual({ jobOutbox: expect.any(Number), webhookDeliveries: expect.any(Number), maintenanceRuns: expect.any(Number), requestErrors: expect.any(Number) })
+    expect(body.desk.retentionCandidates).toEqual({
+      jobOutbox: expect.any(Number),
+      webhookDeliveries: expect.any(Number),
+      maintenanceRuns: expect.any(Number),
+      requestErrors: expect.any(Number),
+      expiredSessions: expect.any(Number),
+    })
     expect(body.desk.runs.map((run) => run.origin)).toContain('scheduled')
     expect(body.desk.runs.map((run) => run.origin)).toContain('manual')
     expect((await readAs(adminId)).totalDocs).toBeGreaterThan(0)

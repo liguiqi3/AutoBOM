@@ -83,7 +83,9 @@ HTTP 与进程指标是单个 Web 进程的数据，重启后从 0 开始（`rat
 
 ## 数据维护台 {#maintenance}
 
-`/admin/maintenance`（要「数据：维护」权限点）：存储对账（对象与文件库逐条对，分成对得上 / 孤儿对象 / 对象缺失 / 大小不一致）、孤儿对象回收（默认只报告；四道保险）、保留期与现在可清理的数量（任务外箱、Webhook 投递日志、数据维护记录、接口错误记录四类）、最近 30 条维护记录。实现见[队列与 Worker · 数据维护](/dev/queues#maintenance)。
+`/admin/maintenance`（要「数据：维护」权限点）：存储对账（对象与文件库逐条对，分成对得上 / 孤儿对象 / 对象缺失 / 大小不一致）、孤儿对象回收（默认只报告；四道保险）、保留期与现在可清理的数量（任务外箱、Webhook 投递日志、数据维护记录、接口错误记录、已过期登录会话五类）、最近 30 条维护记录。实现见[队列与 Worker · 数据维护](/dev/queues#maintenance)。
+
+运维台（`/admin/ops`）的「容量与多实例」一屏（`lib/capacity.ts`）只读展示数据库连接上限与各状态条数、每进程连接池与可容纳进程估算、登录会话与多实例就绪项；同一份数据在 `loadSystemDiagnostics().capacity` 与 `GET /api/admin/diagnostics` 里。
 
 ## 日志与审计 {#logs-audit}
 

@@ -1,3 +1,4 @@
+import { poolSizeWarnings } from '@/lib/db/pool'
 import { getMessagingConfig } from '@/lib/messaging/config'
 import { MIN_METRICS_TOKEN_LENGTH, metricsTokenConfigured } from '@/lib/metrics/token'
 import { USAGE_TIME_ZONE_ENV_KEY, USAGE_TIME_ZONE_FALLBACK, usageTimeZoneFromEnv } from '@/lib/utils/datetime'
@@ -50,6 +51,7 @@ export const assertRequiredEnv = () => {
       console.warn(`[env] ${key} 未配置：${note}。`)
     }
   }
+  for (const warning of poolSizeWarnings()) console.warn(warning)
   // 邮件与短信的提供方在 config/messaging.json 里选，仓库默认是 mock。读取失败（配置写坏了）在这里就抛出来
   const messaging = getMessagingConfig()
   if (process.env.NODE_ENV === 'production') {

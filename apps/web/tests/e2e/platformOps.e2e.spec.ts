@@ -82,6 +82,15 @@ test.describe('阶段 6：运维台、队列监控接口与系统设置', () => 
     await expect(page.getByTestId('ops-diag-kpis')).toContainText(/\d+ \(#\d+\)/)
     await expect(page.getByTestId('ops-diag-kpis')).toContainText('OK')
 
+    // 容量与多实例（清单第 209 节）：连接数、每进程连接池、可容纳进程数、会话与多实例就绪项
+    const capacity = page.getByTestId('ops-capacity-section')
+    await expect(capacity).toBeVisible()
+    await expect(page.getByTestId('ops-cap-connections')).toContainText(/\d+ \/ \d+/)
+    await expect(page.getByTestId('ops-cap-instances')).toContainText(/\d+/)
+    await expect(page.getByTestId('ops-cap-sessions')).toContainText(/\d+ \/ \d+/)
+    await expect(page.getByTestId('ops-capacity-rows')).toContainText('PAYLOAD_DB_POOL_MAX / APP_DB_POOL_MAX')
+    await expect(page.getByTestId('ops-cap-readiness')).toContainText(/PAYLOAD_SERVER_URL|REDIS_URL/)
+
     const queues = page.getByTestId('ops-queues-section')
     await expect(queues).toBeVisible()
     // 队列区里有两张表（上方 5 条队列概览 + 下方最近失败的任务），这里只数第一张表
@@ -153,6 +162,9 @@ test.describe('阶段 6：运维台、队列监控接口与系统设置', () => 
     expect(Number(pick(diagnostics.body, ['diagnostics', 'migrationsCount']))).toBeGreaterThanOrEqual(28)
     expect(pick(diagnostics.body, ['diagnostics', 'health', 'checks', 'database', 'ok'])).toBe(true)
     expect(pick(diagnostics.body, ['diagnostics', 'messaging', 'channels', 'im'])).toBeDefined()
+    expect(Number(pick(diagnostics.body, ['diagnostics', 'capacity', 'database', 'maxConnections']))).toBeGreaterThanOrEqual(50)
+    expect(Number(pick(diagnostics.body, ['diagnostics', 'capacity', 'database', 'estimatedInstances']))).toBeGreaterThanOrEqual(1)
+    expect(pick(diagnostics.body, ['diagnostics', 'capacity', 'env', 'payloadServerUrlConfigured'])).toEqual(expect.any(Boolean))
 
     // 操作：未知的队列 422、缺少任务 ID 422、任务不存在 404、不认识的动作 422
     expect((await call(admin.request, 'POST', '/api/admin/queues', { queue: 'not-a-queue', jobId: 'x', action: 'retry' })).status).toBe(422)

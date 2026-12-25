@@ -470,7 +470,7 @@ export const usageCustomerScope = (user: Actor): UsageCustomerScope => {
 
 // 同一个判定落进 SQL：col 是这条查询里指向客户 ID 的列，paramIndex 是这个条件的参数位（从 1 起）。
 // 只在客户范围受限时给条件；全局范围与拒绝两种情况由调用方各自处理（不收窄 / 不查询）
-const scopeClause = (scope: UsageCustomerScope, col: string, paramIndex: number): { clause: string; values: unknown[] } => {
+export const usageScopeClause = (scope: UsageCustomerScope, col: string, paramIndex: number): { clause: string; values: unknown[] } => {
   if (scope.kind !== 'customers') return { clause: '', values: [] }
   return { clause: ` AND ${col} = ANY($${paramIndex})`, values: [scope.customerIds] }
 }
@@ -504,7 +504,7 @@ export const loadMaterialUsageSummary = async (payload: Payload, materialId: str
   if (scope.kind === 'deny') return { bomCount: 0, projectCount: 0, firstUsedAt: null, lastUsedAt: null }
   const client = await getDbPool().connect()
   try {
-    const scopeFilter = scopeClause(scope, 'customer_id', 2)
+    const scopeFilter = usageScopeClause(scope, 'customer_id', 2)
     const result = await client.query<{ boms: string; projects: string; first_used_at: Date | null; last_used_at: Date | null }>(
       `SELECT count(DISTINCT bom_file_id) AS boms,
               count(DISTINCT (COALESCE(customer_id::text, ''), project_name)) AS projects,
@@ -536,7 +536,7 @@ export const loadMaterialUsageProjects = async (
   if (scope.kind === 'deny') return { total: 0, projects: [] }
   const client = await getDbPool().connect()
   try {
-    const scopeFilter = scopeClause(scope, 'u.customer_id', 2)
+    const scopeFilter = usageScopeClause(scope, 'u.customer_id', 2)
     const scopeValues = scopeFilter.values
     const totalRows = await client.query<{ count: string }>(
       `SELECT count(*) AS count FROM (
@@ -618,7 +618,7 @@ export const loadReuseCountsOfMaterials = async (payload: Payload, materialIds: 
   if (scope.kind === 'deny') return counts
   const client = await getDbPool().connect()
   try {
-    const scopeFilter = scopeClause(scope, 'customer_id', 2)
+    const scopeFilter = usageScopeClause(scope, 'customer_id', 2)
     const rows = await client.query<{ material_id: string; reuse: string }>(
       `SELECT material_id, count(DISTINCT bom_file_id) AS reuse
        FROM material_usages
@@ -735,7 +735,7 @@ export const listMaterialUsageEvents = async (
   if (scope.kind === 'deny') return { totalDocs: 0, items: [] }
   const client = await getDbPool().connect()
   try {
-    const scopeFilter = scopeClause(scope, 'e.customer_id', 2)
+    const scopeFilter = usageScopeClause(scope, 'e.customer_id', 2)
     const total = await client.query<{ count: string }>(
       `SELECT count(*) AS count FROM material_usage_events e WHERE e.material_id = $1${scopeFilter.clause}`,
       [materialId, ...scopeFilter.values],

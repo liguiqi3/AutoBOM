@@ -90,6 +90,8 @@ Every successful import and every restore records a **revision history** entry (
 
 **Export** (since v2.34.0): click "Export Excel" on the row to download the whole library as a workbook with the same columns as the import format; after editing it can be imported back into the same library.
 
+**Reuse report** (since v2.36.0): click "Reuse report" on the row to see how BOMs confirmed the materials in this library — materials used / total and the usage rate, BOMs, projects and confirmed rows, the most reused materials (material code, standard name, reuse count, projects, confirmed rows, last used) and the materials not used yet (up to 20 listed). Usage is counted within the customers this account can see; accounts with the "all" scope see the whole library. The definition matches the reuse statistics on the material detail page: a material's reuse count is the number of BOMs that confirmed it. API: see the [API reference](/api/materials#library-usage).
+
 **Backup and restore** (since v2.35.0): in "Backup and restore" on the "My material libraries" page, click "Export backup" to export your private material libraries as one JSON backup (the complete data of every material: material, parameters and aliases); later click "Restore backup" and upload that JSON to restore them as new private libraries — existing libraries are never overwritten, a name clash with different content gets a number suffix (`Name (2)`), and restoring the same backup again is skipped. The backup contains only private libraries you created (not the system library or libraries shared with you) and needs "Material libraries: manage own".
 
 A few limits, stated as they are:

@@ -514,5 +514,17 @@ describe('阶段 6：BOM 任务互斥锁、系统设置、队列监控与诊断'
     expect(diag.messaging.channels).toHaveProperty('email')
     expect(diag.messaging.channels).toHaveProperty('im')
     expect(diag.activeBomLocks).toBeGreaterThanOrEqual(0)
+    // 容量与多实例（清单第 209 节）：连接上限、每进程连接池、可容纳进程数与登录会话统计都能读到
+    expect(diag.capacity.database.maxConnections).toBeGreaterThanOrEqual(50)
+    expect(diag.capacity.database.perInstanceConnections).toBe(diag.capacity.database.payloadPoolMax + diag.capacity.database.sharedPoolMax)
+    expect(diag.capacity.database.perInstanceConnections).toBeGreaterThanOrEqual(7)
+    expect(diag.capacity.database.totalConnections).toBeGreaterThanOrEqual(diag.capacity.database.currentDatabaseConnections)
+    expect(diag.capacity.database.estimatedInstances).toBeGreaterThanOrEqual(1)
+    expect(diag.capacity.sessions.total).toBe(diag.capacity.sessions.active + diag.capacity.sessions.expired)
+    expect(diag.capacity.env).toEqual({
+      payloadServerUrlConfigured: expect.any(Boolean),
+      redisConfigured: expect.any(Boolean),
+      objectStorage: expect.stringMatching(/^(s3|local)$/),
+    })
   })
 })

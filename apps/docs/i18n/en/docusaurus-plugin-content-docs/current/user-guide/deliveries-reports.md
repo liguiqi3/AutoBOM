@@ -19,7 +19,8 @@ A day-by-day table of conversions and match rates (dates grouped by UTC, a BOM c
 ## Quality and suggestions {#quality}
 
 - **Confidence breakdown and manual override rate**: how many rows are high, medium and low confidence; the manual override rate is manually overridden rows ÷ reviewed rows (an override is a manual bind to another material or a rejection of the whole row). A high rate points to a systematic bias in the rules or the material library.
-- **Top unmatched items to add to the library (Top 15)**: the part numbers or characteristics that most often went unmatched inside the window, with a sample description, package and the number of occurrences. Working down this table is the most effective way to improve matching: import the materials or extend the truth table, then "re-run matching" on the affected BOMs in the workbench.
+- **Unmatched reasons** (since v2.36.0): counted from the current diagnostics of the BOM rows pending review in the window (rows without candidates), so re-running the same BOM does not count it twice; cumulative figures from historical matching runs are on the [matching run](/user-guide/matching-runs) detail. Rows are grouped by reason: no identifiable fields, part number not in the library, key parameters insufficient, filtered by lifecycle policy, below the minimum score, the corresponding strategy is off, and no match found.
+- **Top unmatched items to add to the library (Top 15)**: the part numbers or characteristics that most often went unmatched inside the window, with a sample description, package, number of occurrences, number of BOMs involved and the main unmatched reason; "Search materials" takes you straight to material search for that part number or description prefix. Working down this table is the most effective way to improve matching: import the materials or extend the truth table, then "re-run matching" on the affected BOMs in the workbench.
 
 ## Reviewer performance {#reviewers}
 

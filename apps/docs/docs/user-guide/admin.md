@@ -156,7 +156,7 @@ import { AppLink } from '@site/src/components/AppLink';
 
 - **存储概况**：当前存储位置（S3 的桶名或本地目录）、对象的总数与字节数、文件库记录的总数与字节数、孤儿对象与对象缺失的个数。数字来自最近一次带着对账结果的维护记录；还没有扫描过时显示「—」。
 - **存储对账**：「立即扫描」发起一轮对账（只扫描，不删任何东西）。上次扫描的时间、宽限期天数，按文件来源（导入、导出……）统计的对象数、字节数与孤儿对象，最大的 20 个孤儿对象、对象缺失的记录与大小不一致的记录（后两类可以点进文件库的记录）。有可回收的对象时出现「回收孤儿对象」按钮，点了先弹确认框，写明将删除多少个、共多少字节，确认之后才发起；还在宽限期里的孤儿对象不动。
-- **保留期**：「立即清理」发起一轮清理。表格里是四类运行记录各自的保留天数、现在可清理的条数与说明（任务外箱与投递日志的天数在[系统设置](#system-settings)里改；数据维护记录与接口错误记录固定 90 天）。
+- **保留期**：「立即清理」发起一轮清理。表格里是五类运行记录各自的保留天数、现在可清理的条数与说明（任务外箱与投递日志的天数在[系统设置](#system-settings)里改；数据维护记录与接口错误记录固定 90 天；登录会话过了有效期就清，不走系统设置）。
 - **维护记录**：最近 30 条记录（类型、触发方式、状态、开始、结束与一句话的结果）。记录在排队或执行时页面每 3 秒自动刷新一次；「全部记录」进到 `maintenance-runs` 集合的列表。
 
 :::note 扫描与清理都在 Worker 里执行
@@ -166,8 +166,8 @@ import { AppLink } from '@site/src/components/AppLink';
 回收与清理都会真的删东西，所以各有兜底：
 
 - **回收只碰孤儿对象**：只看当前存储位置上 `raw/` 前缀下的对象，文件库里有记录的不删，写入不到宽限期的不删，删之前按存储键再核一次文件库。回收不可恢复，所以必须过确认框。
-- **清理只碰已经完成使命的运行记录**：已派发的任务外箱、已送达的投递日志、90 天前已结束的维护记录、90 天前的接口错误记录。审计日志、候选、人工确认、匹配运行、暂存记录、导入任务与文件库是追溯依据，不在清理范围内。
-- **真的删掉了才写审计**：回收写 `sweep_storage_objects`，清理写 `prune_job_outbox`、`prune_webhook_deliveries`、`prune_maintenance_runs`、`prune_request_errors`。什么都没删的那一轮不留审计，维护记录里照常记着「已回收 0」。
+- **清理只碰已经完成使命的运行记录**：已派发的任务外箱、已送达的投递日志、90 天前已结束的维护记录、90 天前的接口错误记录、已经过了有效期的登录会话（`users_sessions`）。审计日志、候选、人工确认、匹配运行、暂存记录、导入任务与文件库是追溯依据，不在清理范围内。
+- **真的删掉了才写审计**：回收写 `sweep_storage_objects`，清理写 `prune_job_outbox`、`prune_webhook_deliveries`、`prune_maintenance_runs`、`prune_request_errors`、`prune_expired_sessions`。什么都没删的那一轮不留审计，维护记录里照常记着「已回收 0」。
 
 对象缺失（记录在、对象存储里没有）多半要从备份恢复文件，或者删掉这条记录；大小不一致要先核对是哪一边不对。这两类数据维护不替人处理。每天的 03:30 另有一次自动的维护：对账、按系统设置决定是否回收、按保留期清理，Worker 启动时发现当天还没跑过会补跑一次。做法见[队列与 Worker · 数据维护](/dev/queues#maintenance)。
 
@@ -176,6 +176,7 @@ import { AppLink } from '@site/src/components/AppLink';
 后台首页的「平台运维与诊断」打开 <AppLink to="/admin/ops">运维台</AppLink>（`/admin/ops`）。要有「进入后台」权限点（预置角色里是系统管理员、物料工程师与只读审计员），队列那一张表另外要「导入任务：查看」。页面从上到下：
 
 - **系统诊断**：应用版本、已执行的迁移条数与最新批次、存储用量、活跃的 BOM 任务互斥锁数量、依赖健康（数据库 / Redis / 对象存储全部连通才是 OK）。
+- **容量与多实例**（v2.36.0 起）：数据库连接上限与保留、当前连接（全部 / 当前库，按状态列出活跃、空闲、事务中空闲与锁等待）、每个进程的连接池（Payload 池 + 共享查询池，可用 `PAYLOAD_DB_POOL_MAX` / `APP_DB_POOL_MAX` 调整）、按连接上限估算的进程数、登录会话（活跃 / 已过期 / 全部，以及会话最多的 5 个账号），以及多实例就绪项（`PAYLOAD_SERVER_URL`、`REDIS_URL` 与对象存储后端）。说明见[部署与运维 · 扩展与多实例](/deploy/production#scale)。
 - **自助注册的前置条件**：当前能不能自助注册、系统设置「允许自助注册账号」开没开、邮件与短信通道各自可不可用、是否要求注册邀请码与条款版本（`2026-12`）。开关打开但没有一条可用通道时注册仍不开放，页面上写明差哪一项与去哪配置（见[验证码入口跟着服务走](/deploy/production#code-channels)）。
 - **按追踪号查接口错误**：接口回「服务处理失败」时，响应里带着一个追踪号（正文的 `requestId`，或响应头 `x-request-id`）。把追踪号填进输入框点「查询」，看得到这一条是哪个接口（方法与路径，不带查询串）、什么时候、状态码、原因与调用栈、是哪个登录账号出的、当时的应用版本；「全部记录」进到后台的接口错误记录（系统分组，只读）。输入框下面另列最近 20 条，每条的追踪号点进去是那一条记录。追踪号不分大小写；格式不对、查不到各有一句说明。查不到的常见原因：这一条早于升级到这一版、已经过了 90 天的保留期，或者出错时数据库不可用、当时没有落库——服务端日志里按追踪号还能找到。记录里的原因与调用栈是抹掉口令之后的样子；不记请求体、查询串与请求头。
 - **监控指标端点**：`GET /api/metrics` 的地址与当前的鉴权方式。配置了环境变量 `METRICS_TOKEN` 时显示「抓取令牌已启用」，并给出一份可以直接粘进 Prometheus 的抓取配置；没配置时提示只接受登录会话。给监控系统的指标清单与告警建议见[监控指标](/deploy/production#metrics)。
@@ -206,7 +207,7 @@ import { AppLink } from '@site/src/components/AppLink';
 | BOM | `bom_deliver`、`bom_reopen_delivery`、`bom_archive`、`bom_unarchive`、`bom_freeze`、`bom_unfreeze`、`merge_boms`、`split_bom`；对比记录 `compare_session_create`、`compare_decide`、`compare_revert`、`compare_finalize`；外部系统同步 `sync_odoo_bom`、`sync_jira_issue`、`publish_confluence_page`、`sync_external_all`、`sync_external_auto`、`retry_external_auto_sync` |
 | BOM 转化 | `import_profile_*`、`export_template_*`、`matching_profile_*`、`conversion_profile_*`（导入 / 导出模板 / 匹配 / 转化方案的增删改）、`create_delivery_package`、`run_scheduled_report`、`api_v1_upload_bom`、`api_v1_convert_bom`、`api_v1_convert_async` |
 | 系统 | `update_system_settings`、`retry_queue_job`、`remove_queue_job`、`flush_job_outbox`、`test_im_channel`、`create_api_key`、`revoke_api_key`、`update_api_key_quota`、`receive_jira_webhook`、`retry_webhook_delivery`、`replay_failed_webhook_deliveries` |
-| 数据维护 | `sweep_storage_objects`（回收孤儿对象）、`prune_job_outbox`、`prune_webhook_deliveries`、`prune_maintenance_runs`、`prune_request_errors`、`prune_api_usage`（清理运行记录；真的删掉了才记） |
+| 数据维护 | `sweep_storage_objects`（回收孤儿对象）、`prune_job_outbox`、`prune_webhook_deliveries`、`prune_maintenance_runs`、`prune_request_errors`、`prune_expired_sessions`、`prune_api_usage`（清理运行记录与会话；真的删掉了才记） |
 
 列表里的「模块」「动作」按后台语言显示叫法；库里存的是上面的代码。代码与词典的对应由单元用例 `auditNames.test.ts` 守着：新增一个审计动作而没有补叫法时，测试会失败。
 

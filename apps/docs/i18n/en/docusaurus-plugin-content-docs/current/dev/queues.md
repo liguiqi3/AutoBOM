@@ -137,7 +137,7 @@ Daily maintenance on `maintenance-queue` (platform blueprint 4.10): storage reco
   4. Before deleting, the registry is checked again by storage key: a key registered after the records were read is kept.
 - **Whether daily maintenance sweeps** follows the "Reclaim orphan objects automatically" system setting (off by default: scan and report only, and a person clicks "Reclaim orphans" on the [data maintenance page](/user-guide/admin#maintenance)). One run deletes at most 10,000 objects; the rest wait for the next run. A `sweep_storage_objects` audit entry is written only when something was actually deleted, and it targets that maintenance run.
 - **Freshly registered records are not reported as missing**: a record registered less than 10 minutes ago is left out of the "missing objects" check, because its object may have been written after the listing started.
-- **Retention** covers four kinds of run logs. Rows are always selected by ID first, then deleted by ID inside a transaction, and an audit entry is written only when something was actually deleted:
+- **Retention** covers five kinds of run logs. Rows are always selected by ID first, then deleted by ID inside a transaction, and an audit entry is written only when something was actually deleted:
 
   | Category | What is pruned | Retention |
   | --- | --- | --- |
@@ -145,8 +145,9 @@ Daily maintenance on `maintenance-queue` (platform blueprint 4.10): storage reco
   | Webhook delivery log | Delivered entries; failed and pending entries stay for investigation and replay | "Delivered webhook log retention (days)" system setting, 90 by default |
   | Maintenance runs | Finished runs (queued and running ones stay) | Fixed at 90 days |
   | Request error records (`request_errors`) | Every record, by creation time; there is no status | Fixed at 90 days (not a system setting) |
+  | Expired sessions (`users_sessions`) | Login sessions past `expires_at`; still-valid ones stay | Cleared at expiry (fixed, not a system setting; the `id` column is varchar and is deleted as a text array) |
 
-  A retention of `0` keeps everything in that category (the last two are not configurable). **Never pruned**: audit logs, candidates, manual decisions, matching runs, staging rows, import jobs and the stored-file registry. They are the traceability record and are append-only.
+  A retention of `0` keeps everything in that category (the last three are not configurable; expired sessions use a zero-day grace and always run). **Never pruned**: audit logs, candidates, manual decisions, matching runs, staging rows, import jobs and the stored-file registry. They are the traceability record and are append-only.
 
 - **Started by hand**: the admin page calls `POST /api/admin/maintenance/runs`. The server creates one "queued" run in the same transaction as its outbox row; the worker claims it (queued → running, compare-and-set) and executes it by kind. A given run is executed at most once. When a step fails, the reason is recorded on the run and it ends as failed; it is not retried automatically.
 

@@ -52,7 +52,8 @@ const createQueuedRun = (payload: Payload, input: { kind: ManualMaintenanceRunKi
   })
 
 // 升级到带接口错误记录的版本之前跑的那几轮，存下来的汇总里没有这一类
-type StoredRetentionReport = Omit<RetentionReport, 'requestErrors'> & Partial<Pick<RetentionReport, 'requestErrors'>>
+type StoredRetentionReport = Omit<RetentionReport, 'requestErrors' | 'expiredSessions'> &
+  Partial<Pick<RetentionReport, 'requestErrors' | 'expiredSessions'>>
 
 export type MaintenanceDesk = {
   storage: { backend: 's3' | 'local'; bucket: string }

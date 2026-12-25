@@ -340,7 +340,12 @@ describe('N7-03 / N7-04：交付包台账与运营/质量/人员报表', () => {
     expect(report.operations.totalBoms).toBeGreaterThanOrEqual(1)
     expect(report.operations.averageMatchRatePct).toBe(50)
     expect(report.quality.confidenceBreakdown.high).toBeGreaterThanOrEqual(1)
-    expect(report.quality.topUnmatchedItems.some((i) => i.signature === `${marker}-MISSING-IC`)).toBe(true)
+    // 未匹配原因按当前待复核行的诊断统计，补料建议带着原因、涉及 BOM 数与最近出现时间
+    expect(report.quality.unmatchedRows).toBeGreaterThanOrEqual(1)
+    expect(report.quality.unmatchedReasons.some((r) => r.reason === 'no_pn_in_library' && r.count >= 1)).toBe(true)
+    const suggestion = report.quality.topUnmatchedItems.find((i) => i.signature === `${marker}-MISSING-IC`)
+    expect(suggestion).toMatchObject({ bomCount: 1, reason: 'no_pn_in_library', occurrences: 1 })
+    expect(suggestion?.lastSeenAt).toEqual(expect.any(String))
 
     // 人员复核绩效：engineerUser 的 1 条 confirm_candidate 随后被 adminUser 改判为 manual_bind
     const engMetric = report.reviewers.find((r) => r.userId === String(engineerUser.id))

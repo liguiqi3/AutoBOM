@@ -9,7 +9,7 @@ const serverURL = 'http://localhost:3000'
 const QUEUES = '[data-resizable-table="admin.ops.queues"]'
 const GOLDEN = '[data-resizable-table="admin.benchmark.golden"]'
 const CHANGES = '[data-resizable-table="admin.audit.changes"]'
-// 后台自定义页面上登记过的 24 个键（components/resizableTables.test.ts 守着源码里的写法）
+// 后台自定义页面上登记过的 25 个键（components/resizableTables.test.ts 守着源码里的写法）
 const KEYS = [
   'admin.audit.changes',
   'admin.benchmark.golden',
@@ -28,6 +28,7 @@ const KEYS = [
   'admin.maintenance.retention',
   'admin.maintenance.runs',
   'admin.maintenance.storage',
+  'admin.ops.capacity',
   'admin.ops.failed-jobs',
   'admin.ops.largest-files',
   'admin.ops.migrations',

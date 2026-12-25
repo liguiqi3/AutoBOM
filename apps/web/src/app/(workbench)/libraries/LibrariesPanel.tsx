@@ -6,8 +6,10 @@ import { useEffect, useState } from 'react'
 
 import { ResizableTable } from '@/components/ResizableTable'
 import { StatusBadge } from '@/components/StatusBadge'
-import { useT } from '@/i18n/I18nProvider'
+import { useLocale, useT } from '@/i18n/I18nProvider'
+import { translate } from '@/i18n/dictionaries'
 import { importJobRoute } from '@/lib/adminRoutes'
+import { formatDateTime } from '@/lib/utils/datetime'
 
 // 「我的物料库」的面板（清单第 205 节，第 207 节加上成员共享、修订历史/回滚、导入预览与导出）。
 // 清单的数据由服务端页面取（物料模块的服务），这里只有表单与操作：新建走 POST /api/material-libraries，
@@ -75,6 +77,37 @@ type PreviewResult = {
     invalid: Array<{ rowNo: number; messages: string[] }>
   }
   truncated: boolean
+}
+type UsageTopMaterial = {
+  materialId: string
+  materialCode: string
+  legacyCode: string | null
+  normalizedName: string
+  manufacturerPN: string | null
+  bomCount: number
+  projectCount: number
+  usageRows: number
+  lastUsedAt: string | null
+}
+type UsageReport = {
+  generatedAt: string
+  library: { id: string; name: string; kind: 'system' | 'private'; description: string }
+  customerScoped: boolean
+  totals: {
+    materials: number
+    usedMaterials: number
+    usageRatePct: number
+    usageRows: number
+    bomCount: number
+    projectCount: number
+    firstUsedAt: string | null
+    lastUsedAt: string | null
+  }
+  topMaterials: UsageTopMaterial[]
+  unusedMaterials: {
+    total: number
+    sample: Array<{ materialId: string; materialCode: string; normalizedName: string }>
+  }
 }
 
 const readMessage = async (response: Response, fallback: string) => {
@@ -763,6 +796,153 @@ const LibraryRevisionsPanel = ({ library, displayName, canRestore }: { library: 
   )
 }
 
+// 私有库复用报告（清单第 209 节）：这个库里的物料被 BOM 确认使用的情况——用上的比例、涉及 BOM 与项目、最常复用的物料与还没用上的物料
+const LibraryUsagePanel = ({ library }: { library: LibraryRow }) => {
+  const t = useT()
+  const locale = useLocale()
+  const [report, setReport] = useState<UsageReport | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let cancelled = false
+    const failedText = translate(locale, 'lib.usage.failed')
+    fetch(`/api/material-libraries/${library.id}/usage`)
+      .then(async (response) => {
+        const data = (await response.json().catch(() => ({}))) as { message?: string; report?: UsageReport }
+        if (cancelled) return
+        if (!response.ok || !data.report) {
+          setError(data.message || failedText)
+          return
+        }
+        setReport(data.report)
+      })
+      .catch(() => {
+        if (!cancelled) setError(failedText)
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [library.id, locale])
+
+  if (loading) {
+    return (
+      <div data-testid={`library-usage-panel-${library.id}`}>
+        <p className="muted">{t('lib.usage.loading')}</p>
+      </div>
+    )
+  }
+  if (error || !report) {
+    return (
+      <div data-testid={`library-usage-panel-${library.id}`}>
+        <p className="error" data-testid={`library-usage-error-${library.id}`} role="alert">
+          {error || t('lib.usage.failed')}
+        </p>
+      </div>
+    )
+  }
+
+  const totals = report.totals
+  return (
+    <div data-testid={`library-usage-panel-${library.id}`}>
+      <p className="muted" data-testid={`library-usage-scope-${library.id}`}>
+        {t('lib.usage.scopeNote')}
+      </p>
+      <div className="kpi-grid" data-testid={`library-usage-kpis-${library.id}`} style={{ marginBottom: 12 }}>
+        <div className="card kpi-card">
+          <div className="kpi-label">{t('lib.usage.used')}</div>
+          <div className="kpi-value mono">
+            {totals.usedMaterials} / {totals.materials}
+          </div>
+        </div>
+        <div className="card kpi-card">
+          <div className="kpi-label">{t('lib.usage.rate')}</div>
+          <div className="kpi-value mono">{totals.usageRatePct}%</div>
+        </div>
+        <div className="card kpi-card">
+          <div className="kpi-label">{t('lib.usage.boms')}</div>
+          <div className="kpi-value mono">{totals.bomCount}</div>
+        </div>
+        <div className="card kpi-card">
+          <div className="kpi-label">{t('lib.usage.projects')}</div>
+          <div className="kpi-value mono">{totals.projectCount}</div>
+        </div>
+        <div className="card kpi-card">
+          <div className="kpi-label">{t('lib.usage.rows')}</div>
+          <div className="kpi-value mono">{totals.usageRows}</div>
+        </div>
+      </div>
+
+      {totals.usedMaterials === 0 ? (
+        <p className="muted" data-testid={`library-usage-empty-${library.id}`}>
+          {t('lib.usage.empty')}
+        </p>
+      ) : (
+        <>
+          <h5>{t('lib.usage.topTitle')}</h5>
+          <ResizableTable storageKey="libraries.usage-top">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>{t('lib.usage.col.code')}</th>
+                  <th>{t('lib.usage.col.name')}</th>
+                  <th>{t('lib.usage.col.boms')}</th>
+                  <th>{t('lib.usage.col.projects')}</th>
+                  <th>{t('lib.usage.col.rows')}</th>
+                  <th>{t('lib.usage.col.lastUsed')}</th>
+                </tr>
+              </thead>
+              <tbody data-testid={`library-usage-top-${library.id}`}>
+                {report.topMaterials.map((item) => (
+                  <tr key={item.materialId}>
+                    <td className="mono">
+                      <Link href={`/materials/${item.materialId}`}>{item.materialCode}</Link>
+                    </td>
+                    <td>{item.normalizedName}</td>
+                    <td className="mono">{item.bomCount}</td>
+                    <td className="mono">{item.projectCount}</td>
+                    <td className="mono">{item.usageRows}</td>
+                    <td className="mono">{item.lastUsedAt ? formatDateTime(item.lastUsedAt, locale) : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </ResizableTable>
+        </>
+      )}
+
+      <h5 style={{ marginTop: 12 }}>{t('lib.usage.unusedTitle')}</h5>
+      {report.unusedMaterials.total === 0 ? (
+        <p className="muted" data-testid={`library-usage-unused-empty-${library.id}`}>
+          {t('lib.usage.unusedEmpty')}
+        </p>
+      ) : (
+        <div data-testid={`library-usage-unused-${library.id}`}>
+          <ul>
+            {report.unusedMaterials.sample.map((item) => (
+              <li key={item.materialId}>
+                <Link className="mono" href={`/materials/${item.materialId}`}>
+                  {item.materialCode}
+                </Link>
+                {' · '}
+                {item.normalizedName}
+              </li>
+            ))}
+          </ul>
+          {report.unusedMaterials.total > report.unusedMaterials.sample.length && (
+            <p className="muted">
+              {t('lib.usage.unusedMore').replace('{n}', String(report.unusedMaterials.total - report.unusedMaterials.sample.length))}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 // 备份与恢复（清单第 208 节）：把自己建立的私有物料库整体导出成 JSON 备份，或选一份备份恢复成新的私有库
 type BackupItem = { name: string; originalName: string; action: 'restored' | 'skipped' | 'failed'; materialCount?: number; message?: string }
 const LibraryBackupPanel = () => {
@@ -900,7 +1080,7 @@ export const LibrariesPanel = ({ libraries, canCreate, templateHref }: { librari
   const [description, setDescription] = useState('')
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState('')
-  const [panel, setPanel] = useState<{ libraryId: string; tab: 'members' | 'revisions' } | null>(null)
+  const [panel, setPanel] = useState<{ libraryId: string; tab: 'members' | 'revisions' | 'usage' } | null>(null)
 
   // 有导入任务在排队或运行时每 4 秒刷新一次列表（服务端重新取物料数与任务状态），任务到终态就停
   const importing = libraries.some((library) => library.lastImport && ['queued', 'running'].includes(library.lastImport.status))
@@ -937,7 +1117,7 @@ export const LibrariesPanel = ({ libraries, canCreate, templateHref }: { librari
 
   const selected = panel ? libraries.find((library) => library.id === panel.libraryId) : undefined
   const displayNameOf = (library: LibraryRow) => (library.kind === 'system' ? t('lib.systemName') : library.name)
-  const togglePanel = (libraryId: string, tab: 'members' | 'revisions') => {
+  const togglePanel = (libraryId: string, tab: 'members' | 'revisions' | 'usage') => {
     setPanel((current) => (current && current.libraryId === libraryId && current.tab === tab ? null : { libraryId, tab }))
   }
 
@@ -1033,6 +1213,9 @@ export const LibrariesPanel = ({ libraries, canCreate, templateHref }: { librari
                             {t('lib.members')}
                           </button>
                         )}
+                        <button className="button sm" data-testid={`library-usage-open-${library.id}`} onClick={() => togglePanel(library.id, 'usage')} type="button">
+                          {t('lib.usage')}
+                        </button>
                         <button className="button sm" data-testid={`library-revisions-open-${library.id}`} onClick={() => togglePanel(library.id, 'revisions')} type="button">
                           {t('lib.revisions')}
                         </button>
@@ -1057,7 +1240,7 @@ export const LibrariesPanel = ({ libraries, canCreate, templateHref }: { librari
           <div className="library-detail" data-testid={`library-detail-${selected.id}`} style={{ marginTop: 16 }}>
             <div className="inline-actions" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
               <h4>
-                {(panel.tab === 'members' ? t('lib.members.title') : t('lib.revisions.title')).replace('{name}', displayNameOf(selected))}
+                {(panel.tab === 'members' ? t('lib.members.title') : panel.tab === 'usage' ? t('lib.usage.title') : t('lib.revisions.title')).replace('{name}', displayNameOf(selected))}
               </h4>
               <button className="button sm" onClick={() => setPanel(null)} type="button">
                 {t('common.close')}
@@ -1065,6 +1248,8 @@ export const LibrariesPanel = ({ libraries, canCreate, templateHref }: { librari
             </div>
             {panel.tab === 'members' ? (
               <LibraryMembersPanel canManage={selected.canManageMembers} displayName={displayNameOf(selected)} key={`${selected.id}-members`} library={selected} />
+            ) : panel.tab === 'usage' ? (
+              <LibraryUsagePanel key={`${selected.id}-usage`} library={selected} />
             ) : (
               <LibraryRevisionsPanel canRestore={selected.canRestore} displayName={displayNameOf(selected)} key={`${selected.id}-revisions`} library={selected} />
             )}

@@ -388,7 +388,8 @@ test.describe('v0.43.0：数据维护', () => {
     const page = await context.newPage()
     await page.goto(`${serverURL}/admin/maintenance`)
     await expect(page.getByTestId('maintenance-retention-rows')).toBeVisible()
-    await expect(page.getByTestId('maintenance-retention-rows').locator('tr')).toHaveCount(4)
+    await expect(page.getByTestId('maintenance-retention-rows').locator('tr')).toHaveCount(5)
+    await expect(page.getByTestId('maintenance-retention-expired-sessions')).toContainText(/过期即清|cleared at expiry/)
 
     const [response] = await Promise.all([
       page.waitForResponse((item) => item.url().endsWith('/api/admin/maintenance/runs') && item.request().method() === 'POST'),
@@ -401,7 +402,7 @@ test.describe('v0.43.0：数据维护', () => {
 
     const row = rowOf(page, runId)
     await expect(row).toHaveAttribute('data-run-status', 'completed', { timeout: 90_000 })
-    await expect(row).toContainText(/清理外箱 \d+、投递日志 \d+、维护记录 \d+、接口错误记录 \d+|pruned \d+ \/ \d+ \/ \d+ \/ \d+/)
+    await expect(row).toContainText(/清理外箱 \d+、投递日志 \d+、维护记录 \d+、接口错误记录 \d+、过期会话 \d+|pruned \d+ \/ \d+ \/ \d+ \/ \d+ \/ \d+/)
 
     // 「全部记录」进到维护记录的列表（Payload 的列表页会自己带上分页与排序的查询参数）
     await page.getByRole('link', { name: either('全部记录', 'All runs') }).click()

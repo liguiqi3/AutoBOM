@@ -45,6 +45,13 @@ export const OpsView = async ({ initPageResult }: AdminViewServerProps) => {
   const recentErrors = user ? await listRecentRequestErrors(req.payload, user).catch(() => []) : []
   const accountLabels: Record<string, string> = recentErrors.length > 0 ? await requestErrorAccountLabels(req.payload, recentErrors).catch(() => ({})) : {}
   const failedJobs = monitor.queues.flatMap((q) => q.recentFailed)
+  const capacity = diag.capacity
+  const connectionPct = capacity.database.maxConnections > 0 ? Math.round((capacity.database.totalConnections / capacity.database.maxConnections) * 100) : 0
+  const readinessParts = [
+    `PAYLOAD_SERVER_URL: ${capacity.env.payloadServerUrlConfigured ? t('adm.ops.capConfigured') : t('adm.ops.capMissing')}`,
+    `REDIS_URL: ${capacity.env.redisConfigured ? t('adm.ops.capConfigured') : t('adm.ops.capMissing')}`,
+    `${capacity.env.objectStorage === 's3' ? 'S3' : t('adm.ops.capLocalStorage')}`,
+  ]
 
   return (
     <div className="ab" data-testid="admin-ops-view">
@@ -101,6 +108,126 @@ export const OpsView = async ({ initPageResult }: AdminViewServerProps) => {
           <span className="ab__kpi-label">{t('adm.ops.health')}</span>
           <span className="ab__kpi-value">{diag.health.ok ? 'OK' : 'DEGRADED'}</span>
         </div>
+      </section>
+
+      {/* 容量与多实例（清单第 209 节）：数据库连接、会话、每进程连接池与多实例就绪项一屏看清 */}
+      <section className="ab__panel" data-testid="ops-capacity-section" style={{ marginTop: 18 }}>
+        <h2>{t('adm.ops.capTitle')}</h2>
+        <p className="ab__muted" style={{ marginBottom: 8 }}>
+          {t('adm.ops.capDesc')}
+        </p>
+        <div className="ab__kpis">
+          <div className={`ab__kpi${connectionPct >= 80 ? ' ab__kpi--danger' : ''}`} data-testid="ops-cap-connections">
+            <span className="ab__kpi-label">{t('adm.ops.capConnections')}</span>
+            <span className="ab__kpi-value mono">
+              {capacity.database.totalConnections} / {capacity.database.maxConnections}
+            </span>
+          </div>
+          <div className="ab__kpi" data-testid="ops-cap-active">
+            <span className="ab__kpi-label">{t('adm.ops.capActive')}</span>
+            <span className="ab__kpi-value mono">{capacity.database.activeConnections}</span>
+          </div>
+          <div className="ab__kpi" data-testid="ops-cap-pool">
+            <span className="ab__kpi-label">{t('adm.ops.capPerInstance')}</span>
+            <span className="ab__kpi-value mono">
+              {capacity.database.payloadPoolMax} + {capacity.database.sharedPoolMax}
+            </span>
+          </div>
+          <div className="ab__kpi" data-testid="ops-cap-instances">
+            <span className="ab__kpi-label">{t('adm.ops.capInstances')}</span>
+            <span className="ab__kpi-value mono">{capacity.database.estimatedInstances}</span>
+          </div>
+          <div className={`ab__kpi${capacity.sessions.expired > 0 ? ' ab__kpi--danger' : ''}`} data-testid="ops-cap-sessions">
+            <span className="ab__kpi-label">{t('adm.ops.capSessions')}</span>
+            <span className="ab__kpi-value mono">
+              {capacity.sessions.active} / {capacity.sessions.expired}
+            </span>
+          </div>
+        </div>
+        <ResizableTable className="ab__table-wrap" storageKey="admin.ops.capacity" style={{ marginTop: 10 }}>
+          <table className="ab__table">
+            <thead>
+              <tr>
+                <th>{t('adm.ops.capColItem')}</th>
+                <th>{t('adm.ops.capColValue')}</th>
+                <th>{t('adm.ops.capColNote')}</th>
+              </tr>
+            </thead>
+            <tbody data-testid="ops-capacity-rows">
+              <tr>
+                <td>{t('adm.ops.capRowLimit')}</td>
+                <td className="mono">
+                  {capacity.database.maxConnections} ({t('adm.ops.capReserved')} {capacity.database.reservedConnections})
+                </td>
+                <td className="ab__muted">POSTGRES_MAX_CONNECTIONS</td>
+              </tr>
+              <tr>
+                <td>{t('adm.ops.capRowNow')}</td>
+                <td className="mono">
+                  {capacity.database.totalConnections} / {capacity.database.currentDatabaseConnections}
+                </td>
+                <td className="ab__muted">
+                  {t('adm.ops.capNowNote')
+                    .replace('{active}', String(capacity.database.activeConnections))
+                    .replace('{idle}', String(capacity.database.idleConnections))
+                    .replace('{idleTx}', String(capacity.database.idleInTransactionConnections))
+                    .replace('{waiting}', String(capacity.database.waitingConnections))}
+                </td>
+              </tr>
+              <tr>
+                <td>{t('adm.ops.capRowPool')}</td>
+                <td className="mono">
+                  {capacity.database.payloadPoolMax} + {capacity.database.sharedPoolMax} = {capacity.database.perInstanceConnections}
+                </td>
+                <td className="ab__muted">PAYLOAD_DB_POOL_MAX / APP_DB_POOL_MAX</td>
+              </tr>
+              <tr>
+                <td>{t('adm.ops.capRowEstimate')}</td>
+                <td className="mono">{capacity.database.estimatedInstances}</td>
+                <td className="ab__muted">{t('adm.ops.capEstimateNote')}</td>
+              </tr>
+              <tr>
+                <td>{t('adm.ops.capRowSessions')}</td>
+                <td className="mono">
+                  {capacity.sessions.active} / {capacity.sessions.expired} / {capacity.sessions.total}
+                </td>
+                <td className="ab__muted">{t('adm.ops.capSessionsNote')}</td>
+              </tr>
+              <tr data-testid="ops-cap-readiness">
+                <td>{t('adm.ops.capRowReadiness')}</td>
+                <td className="mono">{readinessParts.join(' · ')}</td>
+                <td className="ab__muted">{t('adm.ops.capReadinessNote')}</td>
+              </tr>
+            </tbody>
+          </table>
+        </ResizableTable>
+        {capacity.sessions.topAccounts.length > 0 && (
+          <div data-testid="ops-cap-top-sessions" style={{ marginTop: 10 }}>
+            <h3>{t('adm.ops.capTopSessions')}</h3>
+            <ul className="ab__list">
+              {capacity.sessions.topAccounts.map((account) => (
+                <li className="ab__row" key={account.userId}>
+                  <span className="ab__row-main">
+                    <Link className="ab__row-title" href={`/admin/collections/users/${account.userId}`}>
+                      {account.email}
+                    </Link>
+                    <span className="ab__row-note">
+                      {t('adm.ops.capTopSessionsItem')
+                        .replace('{active}', String(account.active))
+                        .replace('{expired}', String(account.expired))
+                        .replace('{total}', String(account.total))}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <p className="ab__muted" style={{ marginTop: 8 }}>
+          <Link className="ab__link" href="/docs/deploy/production#scale" target="_blank">
+            {t('adm.ops.capGuide')}
+          </Link>
+        </p>
       </section>
 
       {/* 自助注册的前置条件（清单第 208 节）：开关、邮件 / 短信通道、邀请码与条款版本一屏看清；不满足时写明差哪一项 */}

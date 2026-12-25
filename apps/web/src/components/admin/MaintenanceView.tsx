@@ -55,7 +55,8 @@ const outcomeOf = (run: MaintenanceRunRow, t: ReturnType<typeof translatorOf>) =
     const deliveries = number(asRecord(retention.webhookDeliveries).deleted)
     const runs = number(asRecord(retention.maintenanceRuns).deleted)
     const requestErrors = number(asRecord(retention.requestErrors).deleted)
-    parts.push(t('adm.maint.outcome.pruned', { outbox, deliveries, runs, requestErrors }))
+    const sessions = number(asRecord(retention.expiredSessions).deleted)
+    parts.push(t('adm.maint.outcome.pruned', { outbox, deliveries, runs, requestErrors, sessions }))
   }
   if (run.status === 'failed') parts.push(run.error || t('adm.maint.outcome.failed'))
   return parts.join(' · ') || '—'
@@ -295,8 +296,9 @@ export const MaintenanceView = async ({ initPageResult }: AdminViewServerProps) 
                   `${t('adm.maint.outbox')} ${desk.lastRetention.report.jobOutbox.deleted}`,
                   `${t('adm.maint.deliveryLogs')} ${desk.lastRetention.report.webhookDeliveries.deleted}`,
                   `${t('adm.maint.maintenanceRuns')} ${desk.lastRetention.report.maintenanceRuns.deleted}`,
-                  // 升级前跑的那一轮没有这一类：按 0 显示
+                  // 升级前跑的那一轮没有这两类：按 0 显示
                   `${t('adm.maint.requestErrors')} ${desk.lastRetention.report.requestErrors?.deleted ?? 0}`,
+                  `${t('adm.maint.expiredSessions')} ${desk.lastRetention.report.expiredSessions?.deleted ?? 0}`,
                 ].join(listSeparator(locale))}${sentenceEnd(locale)}`}
             </p>
             <ResizableTable
@@ -337,6 +339,12 @@ export const MaintenanceView = async ({ initPageResult }: AdminViewServerProps) 
                     <td className="mono">90</td>
                     <td className="mono">{desk.retentionCandidates.requestErrors}</td>
                     <td className="ab__muted">{t('adm.maint.requestErrorsNote')}</td>
+                  </tr>
+                  <tr data-testid="maintenance-retention-expired-sessions">
+                    <td>{t('adm.maint.expiredSessions')}</td>
+                    <td className="mono">{t('adm.maint.expiredImmediately')}</td>
+                    <td className="mono">{desk.retentionCandidates.expiredSessions}</td>
+                    <td className="ab__muted">{t('adm.maint.expiredSessionsNote')}</td>
                   </tr>
                 </tbody>
               </table>

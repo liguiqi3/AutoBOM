@@ -52,6 +52,6 @@ describe('lockInTransaction（事务级咨询锁）', () => {
     expect(source).toContain('SELECT pg_advisory_lock($1::int, hashtext($2::text))')
     expect(source).toContain('SELECT pg_advisory_unlock($1::int, hashtext($2::text))')
     expect(source).toContain('SELECT pg_advisory_xact_lock($1::int, hashtext($2::text))')
-    expect(source.match(/\(\$1::int, hashtext\(\$2::text\)\)/g)).toHaveLength(3)
+    expect(source.match(/\(\$1::int, hashtext\(\$2::text\)\)/g)).toHaveLength(5)
   })
 })

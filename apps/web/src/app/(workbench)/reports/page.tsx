@@ -208,8 +208,11 @@ export default async function ReportsPage({
                   .replace('{total}', String(report.quality.totalReviewedRows))}
               </span>
             </div>
+            <p className="muted" data-testid="reports-unmatched-basis" style={{ marginTop: 10 }}>
+              {t('rpt.unmatchedBasis').replace('{n}', String(report.quality.unmatchedRows))}
+            </p>
             {report.quality.unmatchedReasons.length > 0 && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
                 {report.quality.unmatchedReasons.map((r) => {
                   // 原因代码认得才显示叫法（取法与匹配运行详情页一致），认不出的原样显示代码
                   const code = r.reason as UnmatchedReason
@@ -225,6 +228,9 @@ export default async function ReportsPage({
 
           <div className="card" style={{ padding: 16 }}>
             <h3 style={{ marginBottom: 10 }}>{t('rpt.unmatchedTitle')}</h3>
+            <p className="muted" style={{ marginBottom: 8 }}>
+              {t('rpt.unmatchedNote')}
+            </p>
             <ResizableTable storageKey="reports.unmatched">
               <table className="table">
                 <thead>
@@ -233,20 +239,38 @@ export default async function ReportsPage({
                     <th>{t('rpt.col.sampleDesc')}</th>
                     <th>{t('rpt.col.samplePackage')}</th>
                     <th>{t('rpt.col.occurrences')}</th>
+                    <th>{t('rpt.col.bomCount')}</th>
+                    <th>{t('rpt.col.reason')}</th>
+                    <th>{t('rpt.col.action')}</th>
                   </tr>
                 </thead>
-                <tbody>
-                  {report.quality.topUnmatchedItems.map((item) => (
-                    <tr key={item.signature}>
-                      <td className="mono">{item.signature}</td>
-                      <td>{item.sampleDescription || '—'}</td>
-                      <td className="mono">{item.samplePackage || '—'}</td>
-                      <td className="mono">{item.occurrences}</td>
-                    </tr>
-                  ))}
+                <tbody data-testid="reports-unmatched-rows">
+                  {report.quality.topUnmatchedItems.map((item) => {
+                    const reasonCode = (item.reason || '') as UnmatchedReason
+                    const reasonLabel = item.reason
+                      ? UNMATCHED_REASON_META[reasonCode]
+                        ? unmatchedReasonText(reasonCode, locale)
+                        : item.reason
+                      : '—'
+                    return (
+                      <tr key={item.signature}>
+                        <td className="mono">{item.signature}</td>
+                        <td>{item.sampleDescription || '—'}</td>
+                        <td className="mono">{item.samplePackage || '—'}</td>
+                        <td className="mono">{item.occurrences}</td>
+                        <td className="mono">{item.bomCount}</td>
+                        <td>{reasonLabel}</td>
+                        <td>
+                          <Link className="button sm" href={`/materials?q=${encodeURIComponent(item.signature)}`}>
+                            {t('rpt.findMaterial')}
+                          </Link>
+                        </td>
+                      </tr>
+                    )
+                  })}
                   {report.quality.topUnmatchedItems.length === 0 && (
                     <tr>
-                      <td className="muted" colSpan={4}>
+                      <td className="muted" colSpan={7}>
                         {t('rpt.unmatchedEmpty')}
                       </td>
                     </tr>

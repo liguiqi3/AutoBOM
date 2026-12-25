@@ -31,6 +31,17 @@ The schema is created and upgraded only through migrations (`pnpm migrate`). Pus
 Whenever a `number` field of Payload has a `defaultValue` (7 columns in total), the push comparison of drizzle always sees a difference in the default value and executes `ALTER TABLE … SET DEFAULT` at every startup. This is upstream comparison logic and cannot be changed on the app side. The statements are no-ops, but they briefly take an exclusive table lock, and several processes starting at the same time may wait on each other. Test processes still set `PAYLOAD_DB_PUSH=false`.
 :::
 
+## Database pools {#db-pool}
+
+Each process (every web instance and every worker opens its own pair) has two pools: Payload's query pool and the platform's shared query pool. The defaults are 20 + 5 = at most 25 connections per process; with multiple instances size them against the database's `max_connections` (`docker-compose.prod.yml` sets it from `POSTGRES_MAX_CONNECTIONS`, 200 by default, about 7 processes). The "Capacity and multi-instance" panel on the ops console estimates how many processes fit under the actual settings; see [Deployment and operations: scaling and multiple instances](/deploy/production#scale).
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `PAYLOAD_DB_POOL_MAX` | `20` | Payload pool limit per process; an integer from 2 to 100, a bad value falls back to 20 and warns at startup |
+| `APP_DB_POOL_MAX` | `5` | Shared query pool limit per process; an integer from 2 to 100, a bad value falls back to 5 and warns at startup |
+
+The concurrency of material import writes is derived from `PAYLOAD_DB_POOL_MAX` (at most half with headroom), so it shrinks when the pool shrinks.
+
 ## Public addresses {#urls}
 
 | Variable | Description |
