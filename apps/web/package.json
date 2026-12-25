@@ -98,7 +98,7 @@
     "jszip": "3.10.1",
     "prettier": "^3.4.2",
     "typescript": "5.7.3",
-    "vite-tsconfig-paths": "6.0.5",
+    "vite-tsconfig-paths": "6.1.1",
     "vitest": "4.1.12"
   },
   "engines": {
