@@ -82,20 +82,30 @@ test.describe('守卫与公开页', () => {
     await expect(page.getByRole('heading', { name: '注册账号' })).toBeVisible()
   })
 
-  test('发版计划页：规划中的 Android 与 Windows 客户端，已发布版本链到公开仓库的 tag', async ({ page }) => {
+  test('发版计划页：Windows 客户端优先推进与 Android 搁置为 TODO，已发布版本链到公开仓库的 tag', async ({ page }) => {
     const response = await page.goto(`${serverURL}/devplan`)
     expect(response?.status()).toBe(200)
     await expect(page.locator('[data-testid="devplan-page"]')).toBeVisible()
     await expect(page.locator('.site-nav [aria-current="page"]')).toHaveText('发版计划')
-    // 规划项：Web 下一迭代、Android APP、Windows 桌面客户端，写明尚未开始正式开发，没有 Release 链接
+    // 推进中 / 规划中：Windows 桌面客户端（优先开发）与 Web 下一迭代；Windows 卡片带客户端仓库与下载链接
     const planned = page.getByTestId('devplan-planned')
-    await expect(planned.locator('li.devplan-item')).toHaveCount(3)
+    await expect(planned.locator('li.devplan-item')).toHaveCount(2)
+    await expect(planned.locator('li.devplan-item').first()).toContainText('Windows 桌面客户端')
+    await expect(planned).toContainText('离线本地模式')
+    await expect(planned).toContainText('Setup.exe')
     await expect(planned).toContainText('Web 平台迭代')
-    await expect(planned).toContainText('Android APP 适配计划')
-    await expect(planned).toContainText('Windows 桌面客户端开发计划')
-    await expect(planned).toContainText('尚未开始正式开发')
-    await expect(planned.locator('a.devplan-tag')).toHaveCount(0)
-    await expect(page.getByTestId('devplan-planned-note')).toContainText('尚未开始开发或排期')
+    await expect(page.getByTestId('devplan-repo-windows')).toHaveAttribute('href', /github\.com\/.+\/AutoBOM-Windows$/)
+    await expect(page.getByTestId('devplan-downloads-windows')).toHaveAttribute('href', '/assets/autobom/windows/')
+    // 规划中 / 推进中的卡片没有 Release 版本标签链接（客户端仓库与下载是普通入口按钮）
+    await expect(planned.locator('a[data-testid^="devplan-tag-"]')).toHaveCount(0)
+    // 搁置（TODO）：Android APP 暂不启动、不做日期跟踪
+    const todo = page.getByTestId('devplan-todo')
+    await expect(todo.locator('li.devplan-item')).toHaveCount(1)
+    await expect(todo).toContainText('Android APP 适配计划')
+    await expect(todo).toContainText('暂不启动')
+    await expect(todo).toContainText('TODO')
+    await expect(page.getByTestId('devplan-todo-note-android')).toContainText('TODO')
+    await expect(todo.locator('a.devplan-tag')).toHaveCount(0)
     // 已发布版本：倒序的主要版本，最新的 v2.36.1 链接到公开仓库的 Release 标签
     const released = page.getByTestId('devplan-released')
     await expect(released.locator('li.devplan-item').first()).toContainText('v2.36.1')

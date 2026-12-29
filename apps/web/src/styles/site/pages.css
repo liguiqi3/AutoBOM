@@ -1435,3 +1435,38 @@
     margin-left: 44px;
   }
 }
+
+/* ---- 发版计划页：推进中项目的仓库 / 下载链接与 TODO 说明 ---- */
+
+.devplan-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  margin-top: 14px;
+}
+
+.devplan-links .devplan-tag {
+  margin-left: 0;
+}
+
+.devplan-item.is-todo .devplan-card {
+  background: var(--site-wash);
+  border-style: dotted;
+}
+
+.devplan-item.is-todo .devplan-marker {
+  border-style: dotted;
+  color: var(--site-faint);
+}
+
+.devplan-item.is-todo .devplan-badge.is-todo {
+  background: var(--site-wash);
+  border: 1px solid var(--site-line);
+  color: var(--site-muted);
+}
+
+.devplan-item.is-todo .devplan-card .devplan-note {
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--site-line);
+}

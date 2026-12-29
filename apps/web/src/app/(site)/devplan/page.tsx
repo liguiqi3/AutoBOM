@@ -6,10 +6,12 @@ import { SiteCTA } from '@/components/site/SiteCTA'
 import { SiteShell } from '@/components/site/SiteShell'
 import {
   KIND_LABELS,
+  inProgressEntries,
   plannedEntries,
   releasedEntries,
   releaseTagUrl,
   releasesUrl,
+  todoEntries,
   type DevplanEntry,
   type DevplanKind,
 } from '@/lib/content/devplan'
@@ -29,14 +31,17 @@ const markerIcon = (entry: DevplanEntry): AppIconName => {
   return icon[entry.kind]
 }
 
+const statusLabelKey = (status: DevplanEntry['status']) =>
+  status === 'released' ? 'site.devplan.status.released' : status === 'todo' ? 'site.devplan.status.todo' : 'site.devplan.status.planned'
+
 // 发版计划页：后续计划（Web 下一迭代、Android APP、Windows 桌面客户端）与已发布的版本里程碑。
 // 时间线从上到下：先列规划项，再按发布时间倒序列已发布版本；已发布版本的版本号链接到公开仓库对应的 Release 标签
 export default async function DevplanPage() {
   const { t } = await getT()
-  const plannedCount = plannedEntries.length
+  const plannedCount = plannedEntries.length + inProgressEntries.length
   const releasedCount = releasedEntries.length
   const renderEntry = (entry: DevplanEntry) => {
-    const planned = entry.status === 'planned'
+    const planned = entry.status === 'planned' || entry.status === 'todo'
     const tagUrl = entry.version ? releaseTagUrl(entry.version) : null
     return (
       <li className={`devplan-item is-${entry.status}`} data-testid={`devplan-item-${entry.id}`} key={entry.id}>
@@ -45,7 +50,7 @@ export default async function DevplanPage() {
         </span>
         <article className="devplan-card">
           <div className="devplan-meta">
-            <span className={`devplan-badge is-${entry.status}`}>{t(`site.devplan.status.${entry.status}`)}</span>
+            <span className={`devplan-badge is-${entry.status}`}>{t(statusLabelKey(entry.status))}</span>
             <span className="devplan-kind">{KIND_LABELS[entry.kind]}</span>
             {entry.date && <span className="devplan-date">{entry.date}</span>}
             {entry.version && tagUrl && (
@@ -70,6 +75,25 @@ export default async function DevplanPage() {
                 <li key={suffix}>{t(`site.devplan.${entry.id}.${suffix}`)}</li>
               ))}
             </ul>
+          )}
+          {entry.status === 'todo' && entry.noteKey && (
+            <p className="devplan-note" data-testid={`devplan-todo-note-${entry.id}`}>
+              {t(entry.noteKey)}
+            </p>
+          )}
+          {entry.repoUrl && (
+            <div className="devplan-links">
+              <a className="devplan-tag" data-testid={`devplan-repo-${entry.id}`} href={entry.repoUrl} rel="noopener noreferrer" target="_blank">
+                {t('site.devplan.repoLink')}
+                <AppIcon name="external" />
+              </a>
+              {entry.downloadsUrl && (
+                <a className="devplan-tag" data-testid={`devplan-downloads-${entry.id}`} href={entry.downloadsUrl} rel="noopener noreferrer" target="_blank">
+                  {t('site.devplan.downloadsLink')}
+                  <AppIcon name="external" />
+                </a>
+              )}
+            </div>
           )}
         </article>
       </li>
@@ -104,11 +128,24 @@ export default async function DevplanPage() {
               title={t('site.devplan.planned.title')}
             />
             <ol className="devplan-timeline" data-testid="devplan-planned">
-              {plannedEntries.map(renderEntry)}
+              {[...inProgressEntries, ...plannedEntries].map(renderEntry)}
             </ol>
             <p className="devplan-note" data-testid="devplan-planned-note">
               {t('site.devplan.planned.note')}
             </p>
+          </div>
+        </section>
+
+        <section className="section" id="todo">
+          <div className="wrap">
+            <SectionHead
+              desc={t('site.devplan.todo.desc')}
+              eyebrow={t('site.devplan.todo.eyebrow')}
+              title={t('site.devplan.todo.title')}
+            />
+            <ol className="devplan-timeline" data-testid="devplan-todo">
+              {todoEntries.map(renderEntry)}
+            </ol>
           </div>
         </section>
 

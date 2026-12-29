@@ -9,7 +9,7 @@ import { SITE_PAGES } from '@/lib/site'
 
 import { coCreateCards } from './coCreate'
 import { deployWays, faq, requirements, roadmap, roadmapOf, roadmapStatuses, securityPoints, supportChannels } from './deploy'
-import { plannedEntries, releasedEntries, releaseTagUrl } from './devplan'
+import { WINDOWS_DOWNLOADS_URL, WINDOWS_REPO_URL, inProgressEntries, plannedEntries, releasedEntries, releaseTagUrl, todoEntries } from './devplan'
 import type { Solution } from './solutions'
 import { SOLUTION_POINTS, assertSolutionFeatures, compareRows, findSolution, homeSolutions, solutions } from './solutions'
 
@@ -105,7 +105,7 @@ describe('部署与支持页的词典完整性', () => {
 })
 
 describe('发版计划页的内容完整性', () => {
-  it.each(LOCALES)('%s 词典包含规划项与已发布版本的标题、说明与规划要点', (locale) => {
+  it.each(LOCALES)('%s 词典包含规划项、推进中项目、TODO 项与已发布版本的标题、说明与要点', (locale) => {
     for (const key of [
       'site.devplan.page.title',
       'site.devplan.page.desc',
@@ -115,36 +115,55 @@ describe('发版计划页的内容完整性', () => {
       'site.devplan.allReleases',
       'site.devplan.status.released',
       'site.devplan.status.planned',
+      'site.devplan.status.todo',
       'site.devplan.releaseLink',
+      'site.devplan.repoLink',
+      'site.devplan.downloadsLink',
       'site.devplan.planned.eyebrow',
       'site.devplan.planned.title',
       'site.devplan.planned.desc',
       'site.devplan.planned.note',
+      'site.devplan.todo.eyebrow',
+      'site.devplan.todo.title',
+      'site.devplan.todo.desc',
       'site.devplan.released.eyebrow',
       'site.devplan.released.title',
       'site.devplan.released.desc',
     ]) has(locale, key)
-    for (const entry of plannedEntries) {
+    for (const entry of [...inProgressEntries, ...plannedEntries, ...todoEntries]) {
       for (const suffix of ['t', 'd', 'p1', 'p2', 'p3']) has(locale, `site.devplan.${entry.id}.${suffix}`)
+    }
+    for (const entry of todoEntries) {
+      expect(entry.noteKey).toBeTruthy()
+      has(locale, entry.noteKey!)
     }
     for (const entry of releasedEntries) {
       for (const suffix of ['t', 'd']) has(locale, `site.devplan.${entry.id}.${suffix}`)
     }
   })
 
-  it('规划项只做规划、没有版本号与日期；已发布版本有版本号、日期并按时间倒序、链接到公开仓库的 tag', () => {
-    expect(plannedEntries.map((entry) => entry.kind)).toEqual(['web', 'android', 'windows'])
+  it('推进中与规划项没有版本号与日期；已发布版本有版本号、日期并按时间倒序、链接到公开仓库的 tag', () => {
+    // Windows 桌面客户端优先推进；Web 下一迭代在规划中；Android APP 只保留为 TODO
+    expect(inProgressEntries.map((entry) => entry.kind)).toEqual(['windows'])
+    expect(plannedEntries.map((entry) => entry.kind)).toEqual(['web'])
+    expect(todoEntries.map((entry) => entry.kind)).toEqual(['android'])
+    expect(inProgressEntries.every((entry) => entry.status === 'planned' && !entry.version && !entry.date)).toBe(true)
     expect(plannedEntries.every((entry) => entry.status === 'planned' && !entry.version && !entry.date)).toBe(true)
+    expect(todoEntries.every((entry) => entry.status === 'todo' && !entry.version && !entry.date)).toBe(true)
     expect(releasedEntries.every((entry) => entry.status === 'released' && /^v\d+\.\d+\.\d+$/.test(entry.version ?? '') && /^\d{4}-\d{2}-\d{2}$/.test(entry.date ?? ''))).toBe(true)
     const dates = releasedEntries.map((entry) => entry.date ?? '')
     expect([...dates].sort().reverse()).toEqual(dates)
-    const ids = [...plannedEntries, ...releasedEntries].map((entry) => entry.id)
+    const ids = [...inProgressEntries, ...plannedEntries, ...todoEntries, ...releasedEntries].map((entry) => entry.id)
     expect(new Set(ids).size).toBe(ids.length)
-    // Android 与 Windows 客户端明确写着仅在计划中、尚未开始正式开发
-    for (const kind of ['android', 'windows']) {
-      const entry = plannedEntries.find((item) => item.kind === kind)!
-      expect(translate('zh', `site.devplan.${entry.id}.d`)).toContain('尚未开始正式开发')
-    }
+    // Windows 客户端指向独立仓库与下载目录；Android 项明确写着暂不启动
+    const windows = inProgressEntries[0]!
+    expect(windows.repoUrl).toBe(WINDOWS_REPO_URL)
+    expect(windows.downloadsUrl).toBe(WINDOWS_DOWNLOADS_URL)
+    has('zh', 'site.devplan.windows.t')
+    expect(translate('zh', 'site.devplan.windows.p1')).toContain('离线')
+    expect(translate('zh', 'site.devplan.windows.p2')).toContain('Setup.exe')
+    expect(translate('zh', 'site.devplan.android.d')).toContain('暂不启动')
+    expect(translate('zh', 'site.devplan.android.todo')).toContain('TODO')
     // tag 链接指向公开仓库的 Release 标签（仓库地址可由 REPO_URL 覆盖，这里核对路径与版本号）
     expect(releaseTagUrl('v2.36.1')).toMatch(/\/releases\/tag\/v2\.36\.1$/)
     expect(releasedEntries[0]?.version).toBe('v2.36.1')

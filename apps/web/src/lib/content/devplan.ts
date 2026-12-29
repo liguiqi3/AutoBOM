@@ -3,7 +3,7 @@
 // 已发布版本的版本号链接到公开仓库对应的 Release 标签（REPO_URL/releases/tag/<版本号>）；缺键与链接由 siteContent.test.ts 守住
 import { REPO_URL } from '@/lib/site'
 
-export type DevplanStatus = 'released' | 'planned'
+export type DevplanStatus = 'released' | 'planned' | 'todo'
 export type DevplanKind = 'web' | 'android' | 'windows'
 
 export type DevplanEntry = {
@@ -13,6 +13,11 @@ export type DevplanEntry = {
   // 已发布版本的版本号（与公开仓库的 Release 标签同名）与发布日期（YYYY-MM-DD）
   version?: string
   date?: string
+  // 进行中项目的仓库、下载页与安装包（规划项不填）
+  repoUrl?: string
+  downloadsUrl?: string
+  // 只用于 todo 项：说明为什么现在不做、什么时候再做
+  noteKey?: string
 }
 
 export const KIND_LABELS: Record<DevplanKind, string> = {
@@ -21,11 +26,24 @@ export const KIND_LABELS: Record<DevplanKind, string> = {
   windows: 'Windows',
 }
 
+// 维护人 2026-12-29 的规划：Windows 桌面客户端优先（已开工），Android APP 搁置为 TODO（只在网页端与客户端功能完备、运行稳定后再考虑）
+export const WINDOWS_REPO_URL = `${REPO_URL}-Windows`
+// 客户端安装包的下载目录（官网静态资源目录下的 windows/，由 Setup.exe 与「客户端下载」页挂出）
+export const WINDOWS_DOWNLOADS_URL = '/assets/autobom/windows/'
+
+// 正在推进的项目：Windows 桌面客户端（PySide6 / Qt 技术栈，离线本地模式，免安装包 + Setup.exe 向导安装）
+export const inProgressEntries: readonly DevplanEntry[] = [
+  { id: 'windows', status: 'planned', kind: 'windows', repoUrl: WINDOWS_REPO_URL, downloadsUrl: WINDOWS_DOWNLOADS_URL },
+]
+
 // 规划中的项目：只做规划，尚未开始开发；经维护人确认后按迭代推进
 export const plannedEntries: readonly DevplanEntry[] = [
   { id: 'web_next', status: 'planned', kind: 'web' },
-  { id: 'android', status: 'planned', kind: 'android' },
-  { id: 'windows', status: 'planned', kind: 'windows' },
+]
+
+// TODO（搁置）：Android APP，等网页端与 Windows 客户端功能完备、运行稳定后再考虑
+export const todoEntries: readonly DevplanEntry[] = [
+  { id: 'android', status: 'todo', kind: 'android', noteKey: 'site.devplan.android.todo' },
 ]
 
 // 已发布的版本里程碑（按时间倒序，节选主要版本而不是全部补丁）

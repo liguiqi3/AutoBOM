@@ -1,3 +1,12 @@
+# [2.38.0](https://github.com/liguiqi3/AutoBOM/compare/v2.37.0...v2.38.0) (2026-12-29)
+
+
+### 新功能
+
+* 发版计划页更新——Windows 桌面客户端优先推进并增加仓库与下载入口，Android APP 搁置为 TODO
+
+按维护人 2026-12-29 的规划：/devplan 分三段「推进中 / 规划中」（Windows 桌面客户端优先开发 + Web 下一迭代）、「搁置（TODO）」（Android APP，只登记待办不做日期跟踪）、「已发布」；Windows 条目带客户端仓库 liguiqi3/AutoBOM-Windows 与下载目录 /assets/autobom/windows/ 的链接，文案说明离线本地模式、解压免安装与 Setup.exe 向导安装；站点词典新增 7 个键（4425 键）；产品需求 v1.121 / A.12、平台蓝图与文档站同步；内容与守护用例更新。
+
 # [2.37.0](https://github.com/liguiqi3/AutoBOM/compare/v2.36.1...v2.37.0) (2026-12-25)
 
 
