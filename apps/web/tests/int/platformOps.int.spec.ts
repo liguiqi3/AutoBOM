@@ -7,6 +7,7 @@ import config from '@/payload.config'
 import { deniedMessage } from '@/lib/access/policy'
 import { countActiveBomLocks, isBomJobLocked, withBomJobLock } from '@/lib/db/bomMutex'
 import { getDbPool } from '@/lib/db/pool'
+import { loadCapacityTrendReport, recordCapacitySnapshot, runCapacitySnapshotTick } from '@/lib/capacityTrendStore'
 import { loadStorageReport, loadSystemDiagnostics } from '@/lib/diagnostics'
 import { loadQueueMonitor, operateQueueJob, type QueueJobAuditInput, type QueueJobOperation } from '@/lib/queue/monitor'
 import { getImportQueue, getRedisConnection } from '@/lib/queue/queues'
@@ -171,7 +172,7 @@ describe('阶段 6：BOM 任务互斥锁、系统设置、队列监控与诊断'
     expect(normalizeSystemSettings({ jobOutboxRetentionDays: 0, webhookDeliveryRetentionDays: 0 } as never)).toMatchObject({ jobOutboxRetentionDays: 0, webhookDeliveryRetentionDays: 0 })
     expect(normalizeSystemSettings({ autoReclaimOrphanObjects: true } as never).autoReclaimOrphanObjects).toBe(true)
 
-    // 审计快照取系统设置的那十五项（含数据维护的四项、发布前仿真的三项与注册邀请码）
+    // 审计快照取系统设置的这十七项（含数据维护的四项、发布前仿真的三项、注册邀请码与容量告警的两个阈值）
     expect(Object.keys(pickSystemSettings(null))).toEqual([
       'siteName',
       'defaultReviewSlaHours',
@@ -188,6 +189,8 @@ describe('阶段 6：BOM 任务互斥锁、系统设置、队列监控与诊断'
       'ruleSimulationMaxRateDrop',
       'ruleSimulationSampleBomIds',
       'registrationInviteCode',
+      'capacityAlertWarnPct',
+      'capacityAlertCriticalPct',
     ])
 
     // 缓存：两次读取是同一份对象，失效之后重新读
@@ -526,5 +529,35 @@ describe('阶段 6：BOM 任务互斥锁、系统设置、队列监控与诊断'
       redisConfigured: expect.any(Boolean),
       objectStorage: expect.stringMatching(/^(s3|local)$/),
     })
+    // 容量与会话趋势（v2.39.0）：最近 14 天的连续日序列与告警阈值
+    expect(diag.capacityTrend.points).toHaveLength(14)
+    expect(diag.capacityTrend.alertSettings).toEqual({ warnPct: 80, criticalPct: 95 })
+    expect(['ok', 'warn', 'critical']).toContain(diag.capacityTrend.summary.level)
+  })
+
+  it('容量快照（v2.39.0）：当天第一次采一行写入 system_metrics_daily，同一天再跑不重复写；趋势报告读到它', async () => {
+    const pool = getDbPool()
+    const today = new Date()
+    const dayKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(today)
+    const before = await pool.query<{ snapshot: unknown }>('SELECT snapshot FROM system_metrics_daily WHERE day = $1', [dayKey]).catch(() => null)
+    try {
+      const first = await runCapacitySnapshotTick(today)
+      expect(first.day).toBe(dayKey)
+      expect(typeof first.recorded).toBe('boolean')
+      const second = await runCapacitySnapshotTick(today)
+      expect(second.recorded).toBe(false)
+      const report = await loadCapacityTrendReport({ days: 14, alertSettings: { warnPct: 80, criticalPct: 95 } })
+      const point = report.points.find((item) => item.day === dayKey)
+      expect(point?.recorded).toBe(true)
+      expect(point?.maxConnections).toBeGreaterThanOrEqual(50)
+      expect(report.summary.latest?.day).toBe(dayKey)
+      // 同一天再采一次覆盖同一行（只更新，不新增）
+      await recordCapacitySnapshot({ now: today })
+      const rows = await pool.query<{ n: number }>('SELECT count(*)::int AS n FROM system_metrics_daily WHERE day = $1', [dayKey])
+      expect(rows.rows[0]?.n).toBe(1)
+    } finally {
+      // 还原：用例开始前今天没有记录就删掉
+      if (!before || before.rows.length === 0) await pool.query('DELETE FROM system_metrics_daily WHERE day = $1', [dayKey]).catch(() => undefined)
+    }
   })
 })

@@ -118,6 +118,8 @@ const WIRED_FILES = [
   'components/UserChip.tsx',
   'components/FavoriteStar.tsx',
   'components/SidebarNav.tsx',
+  // 运维台（v2.39.0 起：容量与会话趋势面板也走词典）
+  'components/admin/OpsView.tsx',
 ]
 
 // 清单里的文件中，这几句中文字面量是数据、不是界面文字：导入任务上存的取值（排列方式、匹配模式）、

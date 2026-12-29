@@ -90,6 +90,13 @@ test.describe('阶段 6：运维台、队列监控接口与系统设置', () => 
     await expect(page.getByTestId('ops-cap-sessions')).toContainText(/\d+ \/ \d+/)
     await expect(page.getByTestId('ops-capacity-rows')).toContainText('PAYLOAD_DB_POOL_MAX / APP_DB_POOL_MAX')
     await expect(page.getByTestId('ops-cap-readiness')).toContainText(/PAYLOAD_SERVER_URL|REDIS_URL/)
+    // 容量与会话趋势（v2.39.0）：最近 14 天的快照（空库上还没采到快照时显示空提示），告警级别与阈值提示都在
+    const trend = page.getByTestId('ops-capacity-trend-section')
+    await expect(trend).toBeVisible()
+    await expect(page.getByTestId('ops-cap-trend-summary')).toContainText(/\d+%/)
+    await expect(page.getByTestId('ops-cap-trend-level')).toContainText(/Normal|正常|Warning|警告|Critical|严重/)
+    await expect(page.getByTestId('ops-cap-trend-export')).toHaveAttribute('href', '/api/admin/diagnostics/capacity-trend')
+    await expect(page.getByTestId('ops-cap-trend-rows').or(page.getByTestId('ops-cap-trend-empty'))).toBeVisible()
 
     const queues = page.getByTestId('ops-queues-section')
     await expect(queues).toBeVisible()
@@ -165,6 +172,8 @@ test.describe('阶段 6：运维台、队列监控接口与系统设置', () => 
     expect(Number(pick(diagnostics.body, ['diagnostics', 'capacity', 'database', 'maxConnections']))).toBeGreaterThanOrEqual(50)
     expect(Number(pick(diagnostics.body, ['diagnostics', 'capacity', 'database', 'estimatedInstances']))).toBeGreaterThanOrEqual(1)
     expect(pick(diagnostics.body, ['diagnostics', 'capacity', 'env', 'payloadServerUrlConfigured'])).toEqual(expect.any(Boolean))
+    expect(pick(diagnostics.body, ['diagnostics', 'capacityTrend', 'alertSettings', 'warnPct'])).toEqual(expect.any(Number))
+    expect(Array.isArray(pick(diagnostics.body, ['diagnostics', 'capacityTrend', 'points']))).toBe(true)
 
     // 操作：未知的队列 422、缺少任务 ID 422、任务不存在 404、不认识的动作 422
     expect((await call(admin.request, 'POST', '/api/admin/queues', { queue: 'not-a-queue', jobId: 'x', action: 'retry' })).status).toBe(422)

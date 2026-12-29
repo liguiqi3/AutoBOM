@@ -308,7 +308,9 @@ The safeguards on sweeping and pruning (the `raw/` prefix only, the grace period
 
 ## System diagnostics {#diagnostics}
 
-`GET /api/admin/diagnostics` (requires the "Open the admin panel" permission point) — the same data as the ops console: app version, Node and platform, uptime and memory, PostgreSQL version, migration count / latest batch / last 10 migrations, active BOM job locks, dependency health, messaging channel status (provider names and missing items only, never secrets) and storage usage (per file type, plus the 20 largest files). Excerpt:
+`GET /api/admin/diagnostics/capacity-trend` (requires the "Open the admin panel" permission point; `?days=` 1–90, default 14) — exports the capacity and session trend as CSV (one row per day: connection limit and current connections, usage percentage, connections by state, sessions active / expired / total, processes that fit; days without a snapshot have `recorded=0`). Same data as `diagnostics.capacityTrend`; the "Export CSV" link in the ops console's capacity trend panel points to it.
+
+`GET /api/admin/diagnostics` (requires the "Open the admin panel" permission point) — the same data as the ops console: app version, Node and platform, uptime and memory, PostgreSQL version, migration count / latest batch / last 10 migrations, active BOM job locks, dependency health, messaging channel status (provider names and missing items only, never secrets), storage usage (per file type, plus the 20 largest files), capacity and multi-instance (`capacity`) and the capacity trend of the last 14 days (`capacityTrend`). Excerpt:
 
 ```json
 {

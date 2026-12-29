@@ -1,5 +1,7 @@
 import { readAppVersion } from '@/lib/appVersion'
+import { DEFAULT_SYSTEM_SETTINGS, loadSystemSettings } from '@/lib/settings'
 import { loadCapacityReport, type CapacityReport } from '@/lib/capacity'
+import { loadCapacityTrendReport, type CapacityTrendReport } from '@/lib/capacityTrendStore'
 import { countActiveBomLocks } from '@/lib/db/bomMutex'
 import { getDbPool } from '@/lib/db/pool'
 import { runHealthChecks, type HealthReport } from '@/lib/health/checks'
@@ -61,6 +63,7 @@ export type SystemDiagnosticsReport = {
   }
   storage: StorageReport
   capacity: CapacityReport
+  capacityTrend: CapacityTrendReport
 }
 
 // 应用版本读一次留着（实现在 lib/appVersion.ts）；指标端点的 autobom_build_info（lib/metrics/collect.ts）与集成用例从这里取
@@ -140,6 +143,17 @@ export const loadSystemDiagnostics = async (): Promise<SystemDiagnosticsReport> 
     loadStorageReport(),
     loadCapacityReport(),
   ])
+  const settings = await loadSystemSettings().catch(() => DEFAULT_SYSTEM_SETTINGS)
+  const capacityTrend = await loadCapacityTrendReport({
+    days: 14,
+    alertSettings: { warnPct: settings.capacityAlertWarnPct, criticalPct: settings.capacityAlertCriticalPct },
+  }).catch(() => ({
+    generatedAt: new Date().toISOString(),
+    days: 0,
+    alertSettings: { warnPct: settings.capacityAlertWarnPct, criticalPct: settings.capacityAlertCriticalPct },
+    points: [],
+    summary: { peakConnectionPct: 0, peakSessionExpired: 0, latest: null, level: 'ok' as const },
+  }))
 
   const msgCheck = messagingCheck()
   return {
@@ -165,5 +179,6 @@ export const loadSystemDiagnostics = async (): Promise<SystemDiagnosticsReport> 
     },
     storage,
     capacity,
+    capacityTrend,
   }
 }

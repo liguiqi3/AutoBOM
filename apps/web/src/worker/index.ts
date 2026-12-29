@@ -28,6 +28,7 @@ import { processMatchingJob } from './matchingWorker'
 import { processAutoSyncJob, processExportJob } from './exportWorker'
 import { processReviewReminders, processWebhookDeliveryJob, REVIEW_REMINDERS_JOB } from './notificationWorker'
 import { runApiUsageMaintenance } from './apiUsageWorker'
+import { runCapacitySnapshotTick } from '../lib/capacityTrendStore'
 
 // 指标（v0.40.0）：处理函数经 measuredProcessor 包一层计时与统计，结果写进 Redis 给指标端点汇总
 // （autobom_jobs_processed_total、autobom_job_duration_seconds）
@@ -375,6 +376,35 @@ const apiUsageTimer = setInterval(() => {
   void runApiUsageTick()
 }, 30_000)
 
+// 每日容量快照（v2.39.0）：每 5 分钟一轮，今天还没有快照就采一次（同一天只采第一轮；多 Worker 用咨询锁互斥）。
+// 运维台「容量与多实例」的趋势与告警阈值读这张表；采到一次打一行日志
+// （注意：定时轮会在迁移尚未跑到 system_metrics_daily 时按失败记日志，不要开成大范围报错）
+let capacitySnapshotBusy = false
+const runCapacitySnapshot = async () => {
+  if (capacitySnapshotBusy) return
+  capacitySnapshotBusy = true
+  try {
+    const res = await runCapacitySnapshotTick(new Date())
+    if (res.recorded) {
+      console.log(JSON.stringify({ level: 'info', message: 'capacity daily snapshot recorded', day: res.day }))
+    }
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        level: 'error',
+        message: 'capacity daily snapshot failed',
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    )
+  } finally {
+    capacitySnapshotBusy = false
+  }
+}
+setTimeout(() => void runCapacitySnapshot(), 20_000)
+const capacitySnapshotTimer = setInterval(() => {
+  void runCapacitySnapshot()
+}, 5 * 60_000)
+
 // 物料复用统计的定时同步（清单第 196 节，需求 R3）：每分钟一轮，按复核结论的水位推导 material-usages。
 // 第一次运行等于全量回填（source 记 backfill），之后按水位增量。服务自己拿数据库级的咨询锁，
 // 管理员手动触发的那一轮与这里的定时轮并发时只有一轮在跑，另一轮直接跳过；跳过与无变化的轮不打日志
@@ -449,6 +479,7 @@ const stopRelay = () => {
   clearInterval(scheduledReportsTimer)
   clearInterval(webhookRecoveryTimer)
   clearInterval(apiUsageTimer)
+  clearInterval(capacitySnapshotTimer)
   clearInterval(usageSyncTimer)
   void stopHeartbeat()
 }

@@ -164,6 +164,8 @@ export default buildConfig({
     platform.WebhookDeliveries,
     // 接口错误记录（清单第 141 节）：路由回 500 之前落库的一条，运维台凭追踪号查；只读
     platform.RequestErrors,
+    // 每日容量快照（v2.39.0）：只读、后台导航不显示；运维台「容量与多实例」的趋势与 GET /api/admin/diagnostics 读它
+    platform.SystemMetricsDaily,
     integrations.IntegrationConnections,
     integrations.ExternalLinks,
     conversion.StoredFiles,

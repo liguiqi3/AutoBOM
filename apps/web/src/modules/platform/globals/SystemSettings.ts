@@ -193,6 +193,39 @@ export const SystemSettings: GlobalConfig = {
         ),
       },
     },
+    {
+      type: 'row',
+      fields: [
+        {
+          name: 'capacityAlertWarnPct',
+          label: L('容量告警阈值：警告（%）', 'Capacity alert: warn (%)'),
+          type: 'number',
+          min: 1,
+          max: 100,
+          defaultValue: 80,
+          admin: {
+            description: L(
+              '连接占用达到这个百分比，运维台的容量趋势标成警告；默认 80。',
+              'Connection usage reaching this percentage marks the capacity trend as a warning; default 80.',
+            ),
+          },
+        },
+        {
+          name: 'capacityAlertCriticalPct',
+          label: L('容量告警阈值：严重（%）', 'Capacity alert: critical (%)'),
+          type: 'number',
+          min: 1,
+          max: 100,
+          defaultValue: 95,
+          admin: {
+            description: L(
+              '连接占用达到这个百分比，运维台的容量趋势标成严重；默认 95。',
+              'Connection usage reaching this percentage marks the capacity trend as critical; default 95.',
+            ),
+          },
+        },
+      ],
+    },
   ],
   hooks: {
     afterChange: [

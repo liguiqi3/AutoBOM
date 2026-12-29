@@ -9,6 +9,7 @@ export { MaintenanceRuns } from './collections/MaintenanceRuns'
 export { Media } from './collections/Media'
 // 接口错误记录（清单第 141 节）：路由回 500 之前落库的一条，后台只读，运维台凭追踪号查
 export { RequestErrors } from './collections/RequestErrors'
+export { SystemMetricsDaily } from './collections/SystemMetricsDaily'
 export { ScheduledReports } from './collections/ScheduledReports'
 export { WebhookDeliveries } from './collections/WebhookDeliveries'
 export { Webhooks, WEBHOOK_EVENT_OPTIONS, type WebhookEventType } from './collections/Webhooks'

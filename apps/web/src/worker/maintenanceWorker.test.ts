@@ -61,6 +61,8 @@ const settings = (overrides: Partial<SystemSettingsValues> = {}): SystemSettings
   ruleSimulationMaxRateDrop: 0,
   ruleSimulationSampleBomIds: [],
   registrationInviteCode: '',
+  capacityAlertWarnPct: 80,
+  capacityAlertCriticalPct: 95,
   ...overrides,
 })
 

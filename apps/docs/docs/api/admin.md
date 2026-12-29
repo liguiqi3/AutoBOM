@@ -308,7 +308,9 @@ GET /api/maintenance-runs?limit=20&sort=-createdAt
 
 ## 系统诊断 {#diagnostics}
 
-`GET /api/admin/diagnostics`（要有「进入后台」权限点）——运维台同一份数据：应用版本、Node 与平台、运行时长与内存、PostgreSQL 版本、迁移条数 / 最新批次 / 最近 10 条、活跃的 BOM 任务互斥锁、依赖健康、消息渠道状态（只含提供方名与缺失项，不含密钥）与存储用量（按文件类型的统计与最大的 20 个文件）。节选：
+`GET /api/admin/diagnostics/capacity-trend`（要有「进入后台」权限点，`?days=` 取最近 1–90 天，默认 14）——导出容量与会话趋势的 CSV（每天一行：连接上限与当前连接、占用百分比、各状态连接、会话的活跃 / 过期 / 全部、可容纳进程数；没采到快照的日子 `recorded=0`），与 `diagnostics.capacityTrend` 是同一份数据，运维台「容量与会话趋势」面板的「导出 CSV」链接指向它。
+
+`GET /api/admin/diagnostics`（要有「进入后台」权限点）——运维台同一份数据：应用版本、Node 与平台、运行时长与内存、PostgreSQL 版本、迁移条数 / 最新批次 / 最近 10 条、活跃的 BOM 任务互斥锁、依赖健康、消息渠道状态（只含提供方名与缺失项，不含密钥）、存储用量（按文件类型的统计与最大的 20 个文件）、容量与多实例（`capacity`）与最近 14 天的容量趋势（`capacityTrend`）。节选：
 
 ```json
 {

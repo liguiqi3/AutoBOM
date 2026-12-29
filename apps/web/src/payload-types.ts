@@ -124,6 +124,7 @@ export interface Config {
     webhooks: Webhook;
     'webhook-deliveries': WebhookDelivery;
     'request-errors': RequestError;
+    'system-metrics-daily': SystemMetricsDaily;
     'integration-connections': IntegrationConnection;
     'external-links': ExternalLink;
     'stored-files': StoredFile;
@@ -204,6 +205,7 @@ export interface Config {
     webhooks: WebhooksSelect<false> | WebhooksSelect<true>;
     'webhook-deliveries': WebhookDeliveriesSelect<false> | WebhookDeliveriesSelect<true>;
     'request-errors': RequestErrorsSelect<false> | RequestErrorsSelect<true>;
+    'system-metrics-daily': SystemMetricsDailySelect<false> | SystemMetricsDailySelect<true>;
     'integration-connections': IntegrationConnectionsSelect<false> | IntegrationConnectionsSelect<true>;
     'external-links': ExternalLinksSelect<false> | ExternalLinksSelect<true>;
     'stored-files': StoredFilesSelect<false> | StoredFilesSelect<true>;
@@ -2436,6 +2438,28 @@ export interface RequestError {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "system-metrics-daily".
+ */
+export interface SystemMetricsDaily {
+  id: string;
+  day: string;
+  /**
+   * The database connections, sessions and per-process pool numbers captured that day (CapacitySnapshot in lib/capacityTrend.ts)
+   */
+  snapshot:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "integration-connections".
  */
 export interface IntegrationConnection {
@@ -3203,6 +3227,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'request-errors';
         value: string | RequestError;
+      } | null)
+    | ({
+        relationTo: 'system-metrics-daily';
+        value: string | SystemMetricsDaily;
       } | null)
     | ({
         relationTo: 'integration-connections';
@@ -4542,6 +4570,16 @@ export interface RequestErrorsSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "system-metrics-daily_select".
+ */
+export interface SystemMetricsDailySelect<T extends boolean = true> {
+  day?: T;
+  snapshot?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "integration-connections_select".
  */
 export interface IntegrationConnectionsSelect<T extends boolean = true> {
@@ -4911,6 +4949,14 @@ export interface SystemSetting {
    * When set, self-registration requires this code and the sign-up form shows the field only then. Leave it empty to accept everyone.
    */
   registrationInviteCode?: string | null;
+  /**
+   * Connection usage reaching this percentage marks the capacity trend as a warning; default 80.
+   */
+  capacityAlertWarnPct?: number | null;
+  /**
+   * Connection usage reaching this percentage marks the capacity trend as critical; default 95.
+   */
+  capacityAlertCriticalPct?: number | null;
   updatedAt?: string | null;
   createdAt?: string | null;
 }
@@ -4934,6 +4980,8 @@ export interface SystemSettingsSelect<T extends boolean = true> {
   ruleSimulationMaxRateDrop?: T;
   ruleSimulationSampleBomFiles?: T;
   registrationInviteCode?: T;
+  capacityAlertWarnPct?: T;
+  capacityAlertCriticalPct?: T;
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;

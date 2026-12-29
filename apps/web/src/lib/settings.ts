@@ -40,6 +40,9 @@ export type SystemSettingsValues = {
   ruleSimulationSampleBomIds: string[]
   // 注册邀请码（资料这一轮）：留空表示不需要；填了之后自助注册必须带对它。给需要控制注册对象的部署用
   registrationInviteCode: string
+  // 容量告警阈值（v2.39.0）：连接占用达到多少 % 算警告 / 严重，运维台的容量趋势按它分级
+  capacityAlertWarnPct: number
+  capacityAlertCriticalPct: number
 }
 
 export const SETTING_KEYS = [
@@ -58,6 +61,8 @@ export const SETTING_KEYS = [
   'ruleSimulationMaxRateDrop',
   'ruleSimulationSampleBomIds',
   'registrationInviteCode',
+  'capacityAlertWarnPct',
+  'capacityAlertCriticalPct',
 ] as const satisfies readonly (keyof SystemSettingsValues)[]
 
 export const DEFAULT_SYSTEM_SETTINGS: SystemSettingsValues = {
@@ -76,6 +81,8 @@ export const DEFAULT_SYSTEM_SETTINGS: SystemSettingsValues = {
   ruleSimulationMaxRateDrop: 0,
   ruleSimulationSampleBomIds: [],
   registrationInviteCode: '',
+  capacityAlertWarnPct: 80,
+  capacityAlertCriticalPct: 95,
 }
 
 const numberOr = (value: unknown, fallback: number) => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : fallback)
@@ -111,6 +118,8 @@ export const normalizeSystemSettings = (doc: Record<string, unknown> | null | un
   // 至多 20 份：与一次仿真能带的 BOM 数上限（RULE_SIMULATION_MAX_BOMS）一致
   ruleSimulationSampleBomIds: idsOr(doc?.ruleSimulationSampleBomFiles, 20),
   registrationInviteCode: textOr(doc?.registrationInviteCode, '').trim(),
+  capacityAlertWarnPct: boundedIntOr(doc?.capacityAlertWarnPct, DEFAULT_SYSTEM_SETTINGS.capacityAlertWarnPct, 1, 100),
+  capacityAlertCriticalPct: boundedIntOr(doc?.capacityAlertCriticalPct, DEFAULT_SYSTEM_SETTINGS.capacityAlertCriticalPct, 1, 100),
 })
 
 // 审计里要记的那几项（afterData 与 meta.previous）

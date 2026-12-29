@@ -1,3 +1,17 @@
+# [2.39.0](https://github.com/liguiqi3/AutoBOM/compare/v2.38.0...v2.39.0) (2026-12-29)
+
+
+### 新功能
+
+* 容量与会话趋势：每日容量快照、运维台趋势与告警阈值、趋势 CSV 导出
+
+- 新表 system_metrics_daily（迁移 77）与只读集合 system-metrics-daily：Worker 每 5 分钟检查一次，当天第一次运行时采一行容量快照（连接、会话、每进程连接池），同一天不重复写，多 Worker 用咨询锁互斥，保留 120 天
+- 系统设置新增容量告警阈值两项（警告 80% / 严重 95%，默认值，可在后台改）
+- 运维台新增「容量与会话趋势」面板：最近 14 天逐日明细、峰值连接占用与过期会话、告警级别、导出 CSV
+- GET /api/admin/diagnostics 增加 capacityTrend；新增 GET /api/admin/diagnostics/capacity-trend（CSV 导出）
+- 六种语言词典 +20 键（4,425 → 4,445），运维台加入接词典守护清单（83 个文件），后台叫法四种语言译文补齐
+- 文档站中英：管理接口、生产部署、可观测性、数据模型、架构/后端/前端/国际化/现状与路线图、用户指南；帮助中心六份指南同步
+
 # [2.38.0](https://github.com/liguiqi3/AutoBOM/compare/v2.37.0...v2.38.0) (2026-12-29)
 
 

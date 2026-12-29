@@ -17,6 +17,9 @@ import { listRecentRequestErrors, requestErrorAccountLabels } from '@/modules/pl
 import { QueueJobActionButton } from './QueueJobActionButton'
 import { RequestErrorLookup } from './RequestErrorLookup'
 
+const capacityLevelKey = (level: 'ok' | 'warn' | 'critical'): string =>
+  level === 'critical' ? 'adm.ops.capTrendLevel.critical' : level === 'warn' ? 'adm.ops.capTrendLevel.warn' : 'adm.ops.capTrendLevel.ok'
+
 const formatBytes = (bytes: number): string => {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
@@ -227,6 +230,91 @@ export const OpsView = async ({ initPageResult }: AdminViewServerProps) => {
           <Link className="ab__link" href="/docs/deploy/production#scale" target="_blank">
             {t('adm.ops.capGuide')}
           </Link>
+        </p>
+      </section>
+
+      {/* 容量与会话趋势（v2.39.0）：最近 14 天的每日容量快照（Worker 每天采一次）与告警阈值（系统设置里改） */}
+      <section className="ab__panel" data-testid="ops-capacity-trend-section" style={{ marginTop: 18 }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+          <h2>{t('adm.ops.capTrendTitle')}</h2>
+          <div className="ab__actions">
+            <a className="ab__link" data-testid="ops-cap-trend-export" href="/api/admin/diagnostics/capacity-trend" download>
+              {t('adm.ops.capTrendExport')}
+            </a>
+          </div>
+        </div>
+        <p className="ab__muted" style={{ marginBottom: 8 }}>
+          {t('adm.ops.capTrendDesc')
+            .replace('{warn}', String(diag.capacityTrend.alertSettings.warnPct))
+            .replace('{critical}', String(diag.capacityTrend.alertSettings.criticalPct))}
+        </p>
+        <div className="ab__kpis" data-testid="ops-cap-trend-summary">
+          <div className={`ab__kpi${diag.capacityTrend.summary.level === 'critical' ? ' ab__kpi--danger' : ''}`} data-testid="ops-cap-trend-peak">
+            <span className="ab__kpi-label">{t('adm.ops.capTrendPeak')}</span>
+            <span className="ab__kpi-value mono">{diag.capacityTrend.summary.peakConnectionPct}%</span>
+          </div>
+          <div className="ab__kpi" data-testid="ops-cap-trend-sessions">
+            <span className="ab__kpi-label">{t('adm.ops.capTrendPeakSessions')}</span>
+            <span className="ab__kpi-value mono">{diag.capacityTrend.summary.peakSessionExpired}</span>
+          </div>
+          <div className={`ab__kpi${diag.capacityTrend.summary.level === 'warn' || diag.capacityTrend.summary.level === 'critical' ? ' ab__kpi--danger' : ''}`} data-testid="ops-cap-trend-level">
+            <span className="ab__kpi-label">{t('adm.ops.capTrendLevel')}</span>
+            <span className="ab__kpi-value">{t(capacityLevelKey(diag.capacityTrend.summary.level))}</span>
+          </div>
+          <div className="ab__kpi" data-testid="ops-cap-trend-days">
+            <span className="ab__kpi-label">{t('adm.ops.capTrendRecordedDays')}</span>
+            <span className="ab__kpi-value mono">
+              {diag.capacityTrend.points.filter((point) => point.recorded).length} / {diag.capacityTrend.points.length}
+            </span>
+          </div>
+        </div>
+        {diag.capacityTrend.points.some((point) => point.recorded) ? (
+          <ResizableTable className="ab__table-wrap" storageKey="admin.ops.capacity-trend" style={{ marginTop: 10 }}>
+            <table className="ab__table">
+              <thead>
+                <tr>
+                  <th>{t('adm.ops.capTrendColDay')}</th>
+                  <th>{t('adm.ops.capTrendColConnections')}</th>
+                  <th>{t('adm.ops.capTrendColPct')}</th>
+                  <th>{t('adm.ops.capTrendColSessions')}</th>
+                  <th>{t('adm.ops.capTrendColExpired')}</th>
+                  <th>{t('adm.ops.capTrendColInstances')}</th>
+                  <th>{t('adm.ops.capTrendColLevel')}</th>
+                </tr>
+              </thead>
+              <tbody data-testid="ops-cap-trend-rows">
+                {diag.capacityTrend.points.map((point) => {
+                  const level = point.recorded
+                    ? point.connectionPct >= diag.capacityTrend.alertSettings.criticalPct
+                      ? 'critical'
+                      : point.connectionPct >= diag.capacityTrend.alertSettings.warnPct
+                        ? 'warn'
+                        : 'ok'
+                    : null
+                  return (
+                    <tr key={point.day} data-testid={`ops-cap-trend-day-${point.day}`} data-recorded={point.recorded ? '1' : '0'}>
+                      <td className="mono">{point.day}</td>
+                      <td className="mono">
+                        {point.recorded ? `${point.totalConnections} / ${point.maxConnections}` : t('adm.ops.capTrendNoData')}
+                      </td>
+                      <td className="mono">{point.recorded ? `${point.connectionPct}%` : '—'}</td>
+                      <td className="mono">{point.recorded ? point.sessionsTotal : '—'}</td>
+                      <td className="mono">{point.recorded ? point.sessionsExpired : '—'}</td>
+                      <td className="mono">{point.recorded ? point.estimatedInstances : '—'}</td>
+                      <td>{level ? t(capacityLevelKey(level)) : '—'}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </ResizableTable>
+        ) : (
+          <p className="ab__muted" data-testid="ops-cap-trend-empty">
+            {t('adm.ops.capTrendEmpty')}
+          </p>
+        )}
+        <p className="ab__muted" style={{ marginTop: 8 }}>
+          {t('adm.ops.capTrendHint')}
         </p>
       </section>
 
