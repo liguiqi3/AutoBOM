@@ -1,3 +1,17 @@
+# [2.40.0](https://github.com/liguiqi3/AutoBOM/compare/v2.39.0...v2.40.0) (2026-12-30)
+
+
+### 新功能
+
+* 匹配质量趋势与补料建议导出、多实例部署模板与容量压测多实例轮询
+
+- 报表质量页签新增「逐日匹配质量趋势」（BOM 数、总行数、已匹配/确认行、待复核行、人工改判、匹配率），analytics 增加 quality.dailyTrend
+- 新增 GET /api/reports/quality-export?kind=trend|replenishment CSV 导出（表头按界面语言），质量页签两个导出按钮
+- 新增多实例部署模板 docker-compose.scale.yml（web-2 / worker-2，--profile scale-3 再加 web-3 / worker-3）
+- loadtest.mjs 新增 --instances 多实例轮询（浏览、导入与健康探针按实例分摊），实测两个本地实例通过口径
+- /devplan：已发布里程碑补 v2.38.0 / v2.39.0 / v2.40.0，Web 下一迭代文案更新
+- 六种语言词典 +18 键（4,457 → 4,463），文档站中英与帮助中心同步
+
 # [2.39.0](https://github.com/liguiqi3/AutoBOM/compare/v2.38.0...v2.39.0) (2026-12-29)
 
 

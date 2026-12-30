@@ -1,0 +1,83 @@
+# AutoBOM 多实例部署模板（v2.40.0）：在 docker-compose.prod.yml 之上补第 2 个 Web 实例与第 2 个 Worker 实例，
+# 配合前面反向代理（nginx / Caddy 等）做负载均衡。用法（仓库根目录）：
+#
+#   # 2 个 Web（web 3000、web-2 3001）+ 2 个 Worker（worker、worker-2）
+#   docker compose -f docker-compose.prod.yml -f docker-compose.scale.yml --env-file .env.production up -d --no-build
+#
+#   # 第 3 个实例用 profile：加 --profile scale-3（web-3 3002、worker-3）
+#   docker compose -f docker-compose.prod.yml -f docker-compose.scale.yml --profile scale-3 --env-file .env.production up -d --no-build
+#
+#   # 端口可用环境变量改：SCALE_WEB_PORT_2（默认 3001）、SCALE_WEB_PORT_3（默认 3002）
+#
+# 连接数预算（每进程 PAYLOAD_DB_POOL_MAX=20 + APP_DB_POOL_MAX=5 = 25 条，POSTGRES_MAX_CONNECTIONS 默认 200）：
+#   默认 2 Web + 2 Worker = 4 个进程 × 25 = 100 条，200 以内（余量 10 + 保留 3，约 7 个进程的上限）；
+#   加 --profile scale-3 后 6 个进程 = 150 条，仍在上限内，再加实例请同步调高 POSTGRES_MAX_CONNECTIONS 或调小连接池。
+# 只给 web / worker 增加实例，postgres / redis / rustfs / migrate / create-bucket 沿用 docker-compose.prod.yml。
+# 多实例的前提：所有进程用同一组 DATABASE_URL / REDIS_URL / PAYLOAD_SECRET / PAYLOAD_SERVER_URL；反向代理保留 X-Forwarded-For。
+# 应用本身无状态（会话在 PostgreSQL、限流与队列在 Redis、文件在对象存储），不需要粘性会话。
+
+x-app-env: &app-env
+  env_file:
+    - .env.production
+  environment:
+    DATABASE_URL: postgres://${POSTGRES_USER:-autobom}:${POSTGRES_PASSWORD:?请在 .env.production 里设置 POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-autobom}
+    REDIS_URL: redis://redis:6379
+    S3_ENDPOINT: http://rustfs:9000
+    S3_BUCKET: ${S3_BUCKET:-autobom}
+    S3_REGION: us-east-1
+    S3_ACCESS_KEY_ID: ${S3_ROOT_USER:-autobom}
+    S3_SECRET_ACCESS_KEY: ${S3_ROOT_PASSWORD:?请在 .env.production 里设置 S3_ROOT_PASSWORD}
+    S3_FORCE_PATH_STYLE: "true"
+    PAYLOAD_DB_PUSH: "false"
+
+x-depends: &depends
+  migrate:
+    condition: service_completed_successfully
+  create-bucket:
+    condition: service_completed_successfully
+  redis:
+    condition: service_healthy
+
+x-web-healthcheck: &web-healthcheck
+  test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3000/api/health', (r) => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
+  interval: 15s
+  timeout: 5s
+  retries: 10
+  start_period: 30s
+
+services:
+  web-2:
+    image: autobom:${AUTOBOM_TAG:-latest}
+    <<: *app-env
+    ports:
+      - "${WEB_BIND:-0.0.0.0}:${SCALE_WEB_PORT_2:-3001}:3000"
+    depends_on: *depends
+    healthcheck: *web-healthcheck
+    restart: unless-stopped
+
+  web-3:
+    image: autobom:${AUTOBOM_TAG:-latest}
+    <<: *app-env
+    ports:
+      - "${WEB_BIND:-0.0.0.0}:${SCALE_WEB_PORT_3:-3002}:3000"
+    depends_on: *depends
+    healthcheck: *web-healthcheck
+    restart: unless-stopped
+    profiles: ["scale-3"]
+
+  worker-2:
+    image: autobom:${AUTOBOM_TAG:-latest}
+    <<: *app-env
+    working_dir: /repo/apps/web
+    command: ["node", "--import", "tsx", "src/worker/index.ts"]
+    depends_on: *depends
+    restart: unless-stopped
+
+  worker-3:
+    image: autobom:${AUTOBOM_TAG:-latest}
+    <<: *app-env
+    working_dir: /repo/apps/web
+    command: ["node", "--import", "tsx", "src/worker/index.ts"]
+    depends_on: *depends
+    restart: unless-stopped
+    profiles: ["scale-3"]

@@ -66,6 +66,8 @@ sidebar_position: 8.5
 
 只统计自己客户范围内的数据；没有任何客户权限的账号拿到全零的报告。`dailyTrend` 按 UTC 日期分组。
 
+`GET /api/reports/quality-export?kind=trend|replenishment&windowDays=30&customerId=…`，要「BOM：查看」——把质量页签的同一份报表导出成 CSV。`kind=trend` 是逐日匹配质量趋势（日期、BOM 数、总行数、已匹配 / 确认行、待复核行、人工改判、匹配率；按 BOM 创建日 UTC 分组），`kind=replenishment` 是补料建议（料号 / 特征、示例描述、示例封装、出现次数、涉及 BOM 数、主未匹配原因、最近出现时间）；UTF-8 带 BOM，表头按请求的界面语言取（cookie `autobom-locale`）。
+
 ## 真值表核对 {#truth-check}
 
 `GET /api/reports/truth-check?customerId=…&bomFileId=…&kind=…&page=1&limit=50`，要「BOM：查看」。拿真值表核对匹配结果（口径见[匹配引擎](/dev/matching-engine#truth-check)）：一次核对一个客户，每份 BOM（已归档的不算）取最近一次已完成的匹配，列出真值表对得上位号、而首选候选与真值表说的对不上的行。没有开放 API 的版本。

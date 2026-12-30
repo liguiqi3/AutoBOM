@@ -8,6 +8,7 @@ export { StagingRuleRecords, StagingMaterialRecords, StagingPriceRecords, Stagin
 export { StoredFiles } from './collections/StoredFiles'
 
 export * from './services/analytics'
+export * from './services/qualityExport'
 export * from './services/conversionProfiles'
 export * from './services/deliveryPackages'
 export * from './services/imports/customers'

@@ -66,6 +66,8 @@ The gate is shared with the standard export: **when the customer has "second-per
 
 Only the data inside your own customer scope is counted; an account without any customer permission gets an all-zero report. `dailyTrend` is grouped by UTC date.
 
+`GET /api/reports/quality-export?kind=trend|replenishment&windowDays=30&customerId=…` requires `bom.read` — exports the same report data as the quality tab as CSV. `kind=trend` is the daily matching quality trend (date, BOMs, rows, matched / confirmed rows, needs review rows, manual overrides, match rate; grouped by BOM creation day in UTC); `kind=replenishment` is the restocking suggestions (part number / signature, sample description, sample package, occurrences, BOM count, main unmatched reason, last seen). UTF-8 with BOM; headers follow the request's UI language (cookie `autobom-locale`).
+
 ## Truth-table check {#truth-check}
 
 `GET /api/reports/truth-check?customerId=…&bomFileId=…&kind=…&page=1&limit=50`, needs "BOM: view". It checks matching results against the truth table (the rules are described in [Matching engine](/dev/matching-engine#truth-check)): one customer at a time, each BOM (archived ones excluded) using its latest completed match run, and it lists the rows whose refdes hits the truth table while the top candidate does not agree with what the truth record says. There is no open API version.

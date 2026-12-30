@@ -346,6 +346,10 @@ describe('N7-03 / N7-04：交付包台账与运营/质量/人员报表', () => {
     const suggestion = report.quality.topUnmatchedItems.find((i) => i.signature === `${marker}-MISSING-IC`)
     expect(suggestion).toMatchObject({ bomCount: 1, reason: 'no_pn_in_library', occurrences: 1 })
     expect(suggestion?.lastSeenAt).toEqual(expect.any(String))
+    // v2.40.0：逐日匹配质量趋势（按 BOM 创建日 UTC 统计）至少含创建了 BOM 的那一天
+    expect(report.quality.dailyTrend.length).toBeGreaterThanOrEqual(1)
+    const trendDay = report.quality.dailyTrend.find((d) => d.boms >= 1)
+    expect(trendDay).toMatchObject({ date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), boms: expect.any(Number), rows: expect.any(Number), matchedRows: expect.any(Number), needsReviewRows: expect.any(Number), manualOverrideCount: expect.any(Number), matchRatePct: expect.any(Number) })
 
     // 人员复核绩效：engineerUser 的 1 条 confirm_candidate 随后被 adminUser 改判为 manual_bind
     const engMetric = report.reviewers.find((r) => r.userId === String(engineerUser.id))

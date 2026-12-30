@@ -165,8 +165,8 @@ describe('发版计划页的内容完整性', () => {
     expect(translate('zh', 'site.devplan.android.d')).toContain('暂不启动')
     expect(translate('zh', 'site.devplan.android.todo')).toContain('TODO')
     // tag 链接指向公开仓库的 Release 标签（仓库地址可由 REPO_URL 覆盖，这里核对路径与版本号）
-    expect(releaseTagUrl('v2.36.1')).toMatch(/\/releases\/tag\/v2\.36\.1$/)
-    expect(releasedEntries[0]?.version).toBe('v2.36.1')
+    expect(releaseTagUrl('v2.40.0')).toMatch(/\/releases\/tag\/v2\.40\.0$/)
+    expect(releasedEntries[0]?.version).toBe('v2.40.0')
   })
 })
 

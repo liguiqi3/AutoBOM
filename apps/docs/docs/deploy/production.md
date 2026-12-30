@@ -282,12 +282,12 @@ scrape_configs:
 
 应用本身是无状态的：登录会话在 PostgreSQL、队列与限流 / 登录排队 / 定时调度在 Redis、文件在对象存储，所以可以在反向代理后面起多个 Web 实例、多个 Worker 实例，不需要粘性会话。先看口径：按 2026-12-22 在开发机绑 4 核（近似线上 4 核、7.8 GiB）上的压测，单 Web + 单 Worker 时约 50 个并发活跃用户余量充足，100 个并发接近临界（页面 p95 2.1–2.9 秒），150 个并发超过 3 秒口径；瓶颈是单个 Node 进程的事件循环，不是数据库、Redis 或 Worker。要支撑更多并发，先横向扩 Web 实例。
 
-- **Web 实例**：同一个镜像、同一组环境变量（`DATABASE_URL`、`REDIS_URL`、`PAYLOAD_SECRET`、`PAYLOAD_SERVER_URL` 必须一致），在反向代理后面加实例。本仓库的 Compose 只带一个 `web` 服务；多开时按你的部署方式再起容器（同一网络里的不同端口，或给每个实例不同的 `WEB_PORT`），反向代理做负载均衡。`PAYLOAD_SERVER_URL` 必须是对外的访问地址（Payload REST 的 CSRF 来源白名单）；反向代理要保留真实的 `X-Forwarded-For`（登录限流按来源地址计数）。
+- **Web 实例**：同一个镜像、同一组环境变量（`DATABASE_URL`、`REDIS_URL`、`PAYLOAD_SECRET`、`PAYLOAD_SERVER_URL` 必须一致），在反向代理后面加实例。本仓库带一份多实例覆盖文件 `docker-compose.scale.yml`（v2.40.0）：在 `docker-compose.prod.yml` 之上补第 2 个 Web（`web-2`，宿主机 `SCALE_WEB_PORT_2`，默认 3001）与第 2 个 Worker（`worker-2`），加 `--profile scale-3` 再补第 3 个（`web-3` 默认 3002、`worker-3`）。用法：`docker compose -f docker-compose.prod.yml -f docker-compose.scale.yml --env-file .env.production up -d --no-build`；反向代理把流量分到各个实例端口。`PAYLOAD_SERVER_URL` 必须是对外的访问地址（Payload REST 的 CSRF 来源白名单）；反向代理要保留真实的 `X-Forwarded-For`（登录限流按来源地址计数）。
 - **Worker 实例**：同一镜像、同一命令（`src/worker/index.ts`）多起几个即可；BullMQ 从共享的 Redis 分配任务，同一个任务只会被一个 Worker 拿走。事务外箱中继、Webhook 超时恢复、用量维护、物料复用统计、每日容量快照与定时报表扫描都对多 Worker 安全（定时报表每分钟的扫描与容量快照各用一把数据库咨询锁，只有一个 Worker 进入）。
 - **数据库连接**：每个进程（Web 或 Worker）最多占 `PAYLOAD_DB_POOL_MAX`（默认 20）+ `APP_DB_POOL_MAX`（默认 5）= 25 条连接。Compose 把 PostgreSQL 的 `max_connections` 设为 `POSTGRES_MAX_CONNECTIONS`（默认 200，约 7 个进程 = 每进程 25 条 + 10 条余量 + 3 条保留）；实例更多时调高它，或者把连接池调小。改 `POSTGRES_MAX_CONNECTIONS` 会让 Compose 重建 postgres 容器（数据卷不受影响，期间应用短暂断开）；改连接池环境变量只需重启应用与 Worker。
 - **看容量**：运维台（`/admin/ops`）的「容量与多实例」一屏显示连接上限与保留、当前连接与各状态条数、每进程连接池、可容纳进程数估算、登录会话（活跃 / 已过期 / 全部）与会话最多的账号，以及多实例就绪项；同一份数据也在 `GET /api/admin/diagnostics` 的 `capacity` 字段里。下面的「容量与会话趋势」（v2.39.0）给出最近 14 天的每日容量快照（Worker 每天采一次，只读集合 `system-metrics-daily`）、峰值连接占用、峰值过期会话与告警级别（默认 80% 警告、95% 严重，在系统设置里改）：同一个 `diagnostics.capacityTrend`，可导出 CSV。
 - **过期会话**：登录会话过了有效期（`expires_at`）之后由每日维护与「保留期清理」直接删除（保留期固定，不走系统设置），会话表不会随登录次数一直增长。
-- **没有在线上实测多实例**：这一版准备的是连接上限配置、容量面板与多 Worker 的互斥；同一台服务器上的多个 Web 实例没有在公网上压测过，扩容前请在目标机器上用 `pnpm loadtest` 重新量一遍。
+- **多实例压测**：`pnpm loadtest -- --instances http://host:3001 ...`（v2.40.0）可以把浏览与健康探针轮流分到多个 Web 实例上：开发机本机两个实例（3000 / 3001）小规模试跑 12 并发 20 秒、1,032 次请求，页面 p95 135 毫秒、接口 p95 45 毫秒、0 个 5xx，通过口径；正式上线前请在目标机器上加实例后用同样的命令重新量一遍（线上 4 核规格、单实例的基线见[压测](#loadtest)）。
 
 ## 资源与性能 {#resources}
 
@@ -305,6 +305,9 @@ scrape_configs:
 ```bash
 # 账号与口令从环境变量读；账号要有「上传转化」权限点
 LOADTEST_EMAIL=demo@example.com LOADTEST_PASSWORD=… pnpm loadtest -- --browse 20 --import 20 --duration 120 --json report.json
+
+# 多实例（v2.40.0）：浏览、导入与健康探针轮流分到多个 Web 实例上
+LOADTEST_EMAIL=demo@example.com LOADTEST_PASSWORD=… pnpm loadtest -- --browse 50 --import 0 --duration 120 --instances http://localhost:3001 --json report.json
 ```
 
 | 场景 | 通过口径 |

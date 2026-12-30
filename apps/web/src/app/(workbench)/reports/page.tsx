@@ -226,6 +226,55 @@ export default async function ReportsPage({
             )}
           </div>
 
+          <div className="card" style={{ padding: 16 }} data-testid="reports-quality-trend">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+              <h3 style={{ marginBottom: 10 }}>{t('rpt.trend.daily.title')}</h3>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <a className="button sm" data-testid="reports-export-trend" href={`/api/reports/quality-export?kind=trend&windowDays=${windowDays}`}>
+                  {t('rpt.export.trend')}
+                </a>
+                <a className="button sm" data-testid="reports-export-replenishment" href={`/api/reports/quality-export?kind=replenishment&windowDays=${windowDays}`}>
+                  {t('rpt.export.replenishment')}
+                </a>
+              </div>
+            </div>
+            <ResizableTable storageKey="reports.quality-trend">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>{t('rpt.trend.daily.date')}</th>
+                    <th>{t('rpt.trend.daily.boms')}</th>
+                    <th>{t('rpt.trend.daily.rows')}</th>
+                    <th>{t('rpt.trend.daily.matched')}</th>
+                    <th>{t('rpt.trend.daily.needsReview')}</th>
+                    <th>{t('rpt.trend.daily.manual')}</th>
+                    <th>{t('rpt.trend.daily.matchRate')}</th>
+                  </tr>
+                </thead>
+                <tbody data-testid="reports-quality-trend-rows">
+                  {report.quality.dailyTrend.map((pt) => (
+                    <tr key={pt.date}>
+                      <td className="mono">{pt.date}</td>
+                      <td className="mono">{pt.boms}</td>
+                      <td className="mono">{pt.rows}</td>
+                      <td className="mono">{pt.matchedRows}</td>
+                      <td className="mono">{pt.needsReviewRows}</td>
+                      <td className="mono">{pt.manualOverrideCount}</td>
+                      <td className="mono">{pt.matchRatePct}%</td>
+                    </tr>
+                  ))}
+                  {report.quality.dailyTrend.length === 0 && (
+                    <tr>
+                      <td className="muted" colSpan={7}>
+                        {t('rpt.trend.daily.empty')}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </ResizableTable>
+          </div>
+
           <div className="card" style={{ padding: 16 }}>
             <h3 style={{ marginBottom: 10 }}>{t('rpt.unmatchedTitle')}</h3>
             <p className="muted" style={{ marginBottom: 8 }}>

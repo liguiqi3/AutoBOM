@@ -48,6 +48,9 @@ export const todoEntries: readonly DevplanEntry[] = [
 
 // 已发布的版本里程碑（按时间倒序，节选主要版本而不是全部补丁）
 export const releasedEntries: readonly DevplanEntry[] = [
+  { id: 'v2_40', status: 'released', kind: 'web', version: 'v2.40.0', date: '2026-12-30' },
+  { id: 'v2_39', status: 'released', kind: 'web', version: 'v2.39.0', date: '2026-12-30' },
+  { id: 'v2_38', status: 'released', kind: 'web', version: 'v2.38.0', date: '2026-12-29' },
   { id: 'v2_36', status: 'released', kind: 'web', version: 'v2.36.1', date: '2026-12-25' },
   { id: 'v2_35', status: 'released', kind: 'web', version: 'v2.35.0', date: '2026-12-25' },
   { id: 'v2_34', status: 'released', kind: 'web', version: 'v2.34.0', date: '2026-12-24' },

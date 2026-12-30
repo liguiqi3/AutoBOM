@@ -39,6 +39,8 @@ const HELP = `用法：pnpm loadtest -- [选项]    （或 node apps/web/scripts
   --no-salt               不在文件末尾附加标记（此时同一份文件、同一个客户只会被受理一次）
   --path <地址>           浏览场景除了默认的页面与接口，再访问这个地址（可重复；以 /api/ 开头的按接口算）
   --json <路径>           把完整报告写成 JSON
+  --instances <地址,地址>  轮询的 Web 实例地址（逗号分隔，与本机地址一起轮询）：
+                          浏览与健康探针按实例轮询分摊，用来压多实例部署；只给一个地址时行为与原来相同
   --i-mean-it             允许打非本机的地址
 
   通过口径的阈值（毫秒）：
@@ -78,6 +80,10 @@ const parseArgs = (argv) => {
       target[numeric[arg]] = value
     } else if (arg === '--file') options.files.push(argv[(index += 1)])
     else if (arg === '--path') options.paths.push(argv[(index += 1)])
+    else if (arg === '--instances') {
+      const raw = argv[(index += 1)] || ''
+      options.instances = raw.split(',').map((item) => item.trim().replace(/\/+$/, '')).filter(Boolean)
+    }
     else if (arg === '--base' || arg === '--email' || arg === '--password-env' || arg === '--client-ip-prefix' || arg === '--json') {
       options[arg.slice(2).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase())] = argv[(index += 1)]
     } else throw new Error(`不认识的参数：${arg}（--help 看用法）`)
@@ -119,8 +125,10 @@ const stats = (values) => {
 }
 
 class Client {
-  constructor(base, clientIp) {
-    this.base = base.replace(/\/+$/, '')
+  constructor(base, clientIp, targets) {
+    this.targets = Array.isArray(targets) && targets.length > 0 ? targets.map((item) => item.replace(/\/+$/, '')) : [base.replace(/\/+$/, '')]
+    this.turn = 0
+    this.base = this.targets[0]
     this.clientIp = clientIp
     this.cookie = ''
   }
@@ -138,8 +146,11 @@ class Client {
     const started = now()
     let status = 0
     let json = null
+    // 多实例：每次请求轮流落到下一个实例（会话 Cookie 与实例无关，不需要粘性会话）
+    const target = this.targets[this.turn % this.targets.length]
+    this.turn += 1
     try {
-      const response = await fetch(`${this.base}${path}`, { method, headers: this.headers(headers), body: body ?? formData })
+      const response = await fetch(`${target}${path}`, { method, headers: this.headers(headers), body: body ?? formData })
       status = response.status
       const setCookie = typeof response.headers.getSetCookie === 'function' ? response.headers.getSetCookie() : []
       if (setCookie.length > 0) this.cookie = setCookie.map((line) => line.split(';')[0]).join('; ')
@@ -236,15 +247,19 @@ const waitJob = async (client, jobId, timeoutMs) => {
 const HEALTH_INTERVAL_MS = 2000
 
 // 场景期间的健康检查探针
-const startProbe = (base) => {
+const startProbe = (bases) => {
+  const targets = Array.isArray(bases) ? bases : [bases]
   const latencies = []
   const failures = []
   let running = true
+  let turn = 0
   const loop = (async () => {
     while (running) {
+      const target = targets[turn % targets.length]
+      turn += 1
       const started = now()
       try {
-        const response = await fetch(`${base}/api/health`)
+        const response = await fetch(`${target}/api/health`)
         if (response.status !== 200) failures.push({ status: response.status, at: new Date().toISOString() })
         await response.arrayBuffer()
       } catch (error) {
@@ -287,7 +302,8 @@ const BROWSE_DETAILS = [
   { list: '/api/import-jobs?limit=20&depth=0', pick: (json, index) => json?.docs?.[index % Math.max(1, json?.docs?.length ?? 1)]?.id, page: (id) => `/import-jobs/${id}` },
 ]
 
-const runBrowse = async ({ base, email, password, users, durationMs, thinkMs, clientIpPrefix, extraPaths = [] }) => {
+const runBrowse = async ({ base, bases, email, password, users, durationMs, thinkMs, clientIpPrefix, extraPaths = [] }) => {
+  const targets = Array.isArray(bases) && bases.length > 0 ? bases : [base]
   const metrics = collect()
   const failures = []
   let skippedDetails = 0
@@ -296,7 +312,8 @@ const runBrowse = async ({ base, email, password, users, durationMs, thinkMs, cl
     ...extraPaths.map((path) => ({ label: path.startsWith('/api/') ? 'api' : 'page', path })),
   ]
   const worker = async (index) => {
-    const client = new Client(base, clientIpPrefix ? `${clientIpPrefix}${index + 1}` : undefined)
+    // 多实例：虚拟用户按序号轮流落到各个 Web 实例上（单实例时两边一样）
+    const client = new Client(targets[index % targets.length], clientIpPrefix ? `${clientIpPrefix}${index + 1}` : undefined, targets)
     try {
       await login(client, email, password)
       const details = []
@@ -345,9 +362,10 @@ const runBrowse = async ({ base, email, password, users, durationMs, thinkMs, cl
 }
 
 // 导入场景：N 份同时提交，等全部到达终态
-const runImport = async ({ base, email, password, count, timeoutMs, clientIpPrefix, salt, files }) => {
+const runImport = async ({ base, bases, email, password, count, timeoutMs, clientIpPrefix, salt, files }) => {
+  const targets = Array.isArray(bases) && bases.length > 0 ? bases : [base]
   const metrics = collect()
-  const setup = new Client(base)
+  const setup = new Client(base, undefined, targets)
   await login(setup, email, password)
   const customers = await listCustomers(setup)
   if (customers.length === 0) throw new Error('这个账号看不到任何客户，导入场景没法选归属客户')
@@ -366,7 +384,7 @@ const runImport = async ({ base, email, password, count, timeoutMs, clientIpPref
     const customer = customers[index % customers.length]
     const marker = salt ? Buffer.from(`\n# autobom loadtest ${runId} ${index}\n`) : Buffer.alloc(0)
     const bytes = Buffer.concat([source.bytes, marker])
-    const client = new Client(base, clientIpPrefix ? `${clientIpPrefix}${index + 1}` : undefined)
+    const client = new Client(targets[index % targets.length], clientIpPrefix ? `${clientIpPrefix}${index + 1}` : undefined, targets)
     client.cookie = setup.cookie
     try {
       const accepted = await upload(client, { bytes, filename: source.filename, customerId: customer.id }, metrics.record)
@@ -440,12 +458,15 @@ const main = async () => {
   const { options, thresholds } = parseArgs(process.argv.slice(2))
   if (options.help) return console.log(HELP)
   const base = options.base ?? process.env.LOADTEST_BASE ?? 'http://localhost:3000'
+  const bases = [...new Set([base.replace(/\/+$/, ''), ...(options.instances ?? [])])]
   const email = options.email ?? process.env.LOADTEST_EMAIL ?? ''
   const password = process.env[options.passwordEnv ?? 'LOADTEST_PASSWORD'] ?? ''
   if (!email || !password) throw new Error('请用环境变量 LOADTEST_EMAIL 与 LOADTEST_PASSWORD 给出登录账号（口令不进命令行参数）')
-  const host = new URL(base).hostname
-  if (!['localhost', '127.0.0.1', '::1', '[::1]'].includes(host) && !options.iMeanIt) {
-    throw new Error(`要打的是 ${host}，不是本机。确认这台机器归你、并且已经备份过数据之后，再加 --i-mean-it`)
+  for (const target of bases) {
+    const host = new URL(target).hostname
+    if (!['localhost', '127.0.0.1', '::1', '[::1]'].includes(host) && !options.iMeanIt) {
+      throw new Error(`要打的是 ${host}，不是本机。确认这台机器归你、并且已经备份过数据之后，再加 --i-mean-it`)
+    }
   }
   if (options.browse === 0 && options.import === 0) throw new Error('浏览与导入都是 0，没有可跑的场景')
 
@@ -459,9 +480,9 @@ const main = async () => {
 
   const machine = machineInfo()
   const context = { base, email, password, clientIpPrefix: options.clientIpPrefix }
-  console.log(`目标：${base}`)
+  console.log(`目标：${base}${bases.length > 1 ? `（共 ${bases.length} 个 Web 实例轮询：${bases.join('、')}）` : ''}`)
   console.log(`发压的机器：${machine.platform}，${machine.cpus} 核，${machine.memoryGb} GB 内存，Node ${machine.node}`)
-  const probe = startProbe(base)
+  const probe = startProbe(bases)
   // 场景抛错时也要把探针停掉：它靠定时器循环，不停的话进程设好了退出码也不退出
   // （2026-12-08 反向验证查到：口令不对时导入场景在登录这一步抛了错，进程却一直挂着）
   const guarded = async (work) => {
@@ -479,6 +500,7 @@ const main = async () => {
     browse = await guarded(() =>
       runBrowse({
         ...context,
+        bases,
         users: options.browse,
         durationMs: options.duration * 1000,
         thinkMs: options.think,
@@ -502,7 +524,7 @@ const main = async () => {
   }
   if (options.import > 0) {
     console.log(`\n导入场景：${options.import} 份 BOM 同时提交，时限 ${options.importTimeout} 秒`)
-    imports = await guarded(() => runImport({ ...context, count: options.import, timeoutMs: options.importTimeout * 1000, salt: options.salt, files: options.files }))
+    imports = await guarded(() => runImport({ ...context, bases, count: options.import, timeoutMs: options.importTimeout * 1000, salt: options.salt, files: options.files }))
     console.log(`  用了 ${imports.sources.length} 份不同的文件，轮流分给 ${imports.customers} 个客户`)
     console.log(`  受理 ${imports.accepted} / ${imports.count}，完成 ${imports.completed}，失败或超时 ${imports.failed}；从提交到全部到达终态 ${seconds(imports.wallMs)}`)
     showStats('上传请求', imports.upload)
@@ -530,7 +552,8 @@ const main = async () => {
       at: new Date().toISOString(),
       base,
       machine,
-      options: { browse: options.browse, import: options.import, duration: options.duration, think: options.think, importTimeout: options.importTimeout, salt: options.salt, distinctClientIp: Boolean(options.clientIpPrefix) },
+      instances: bases,
+      options: { browse: options.browse, import: options.import, duration: options.duration, think: options.think, importTimeout: options.importTimeout, salt: options.salt, distinctClientIp: Boolean(options.clientIpPrefix), instances: bases.length },
       thresholds,
       browse: browse && { ...browse, page: browse.page, api: browse.api },
       import: imports,

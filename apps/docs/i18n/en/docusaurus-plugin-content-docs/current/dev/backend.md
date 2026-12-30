@@ -108,7 +108,7 @@ Loose files: `env.ts` (startup validation), `settings.ts` (system settings reade
 
 ## The three API tiers {#api-tiers}
 
-`src/app` contains 213 route handler files (`route.ts`) in three tiers:
+`src/app` contains 214 route handler files (`route.ts`) in three tiers:
 
 | Tier | Count | Auth | Notes |
 | --- | --- | --- | --- |

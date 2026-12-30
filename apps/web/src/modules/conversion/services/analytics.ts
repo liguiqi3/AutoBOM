@@ -38,6 +38,16 @@ export type ReplenishmentSuggestion = {
   lastSeenAt: string | null
 }
 
+export type DailyQualityTrendPoint = {
+  date: string
+  boms: number
+  rows: number
+  matchedRows: number
+  needsReviewRows: number
+  manualOverrideCount: number
+  matchRatePct: number
+}
+
 export type ReviewerMetricRow = {
   userId: string
   email: string
@@ -71,6 +81,8 @@ export type AnalyticsReport = {
     totalReviewedRows: number
     manualOverrideRatePct: number
     topUnmatchedItems: ReplenishmentSuggestion[]
+    // 逐日匹配质量趋势（v2.40.0）：按 BOM 创建日（UTC）统计，只含窗口内有 BOM 的日子
+    dailyTrend: DailyQualityTrendPoint[]
   }
   reviewers: ReviewerMetricRow[]
 }
@@ -118,6 +130,7 @@ export const loadAnalyticsReport = async (
         totalReviewedRows: 0,
         manualOverrideRatePct: 0,
         topUnmatchedItems: [],
+        dailyTrend: [],
       },
       reviewers: [],
     }
@@ -135,7 +148,7 @@ export const loadAnalyticsReport = async (
   const brFilter = customerFilter('br')
   const mrFilter = customerFilter('mr')
 
-  const [opsRes, trendRes, runStatsRes, unmatchedReasonRes, unmatchedRes, reviewerRes] = await Promise.all([
+  const [opsRes, trendRes, runStatsRes, unmatchedReasonRes, unmatchedRes, reviewerRes, qualityTrendRes] = await Promise.all([
     pool.query<{
       total_boms: number
       completed_boms: number
@@ -245,6 +258,35 @@ export const loadAnalyticsReport = async (
         ORDER BY reviewed_rows DESC`,
       baseParams,
     ),
+    // 逐日匹配质量趋势：每份 BOM 按创建日（UTC）归到一天，统计当天的行数 / 已匹配 / 待复核，
+    // 以及当天对这一天 BOM 的行做出来的人工改判（手工绑定 + 驳回，按复核记录的时间归日）
+    pool.query<{ day: string; boms: number; rows: number; matched_rows: number; needs_review_rows: number; manual_override: number }>(
+      `WITH day_rows AS (
+         SELECT to_char(bf.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
+                count(DISTINCT bf.id)::int AS boms,
+                count(r.id)::int AS rows,
+                count(r.id) FILTER (WHERE r.current_status IN ('matched', 'confirmed'))::int AS matched_rows,
+                count(r.id) FILTER (WHERE r.current_status = 'needs_review')::int AS needs_review_rows
+           FROM bom_files bf
+           LEFT JOIN bom_rows r ON r.bom_file_id = bf.id
+          WHERE bf.created_at >= $1${bfFilter}
+          GROUP BY 1
+       ),
+       day_manual AS (
+         SELECT to_char(rv.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
+                count(*)::int AS manual_override
+           FROM bom_row_reviews rv
+           JOIN bom_rows br ON br.id = rv.bom_row_id
+          WHERE rv.created_at >= $1
+            AND rv.action::text IN ('manual_bind', 'reject_all')${brFilter}
+          GROUP BY 1
+       )
+       SELECT d.day, d.boms, d.rows, d.matched_rows, d.needs_review_rows, COALESCE(m.manual_override, 0) AS manual_override
+         FROM day_rows d
+         LEFT JOIN day_manual m ON m.day = d.day
+        ORDER BY d.day ASC`,
+      baseParams,
+    ),
   ])
 
   const ops = opsRes.rows[0]
@@ -320,6 +362,15 @@ export const loadAnalyticsReport = async (
         bomCount: Number(r.bom_cnt || 0),
         reason: r.reason ?? null,
         lastSeenAt: r.last_seen_at ? new Date(r.last_seen_at).toISOString() : null,
+      })),
+      dailyTrend: qualityTrendRes.rows.map((r) => ({
+        date: r.day,
+        boms: Number(r.boms || 0),
+        rows: Number(r.rows || 0),
+        matchedRows: Number(r.matched_rows || 0),
+        needsReviewRows: Number(r.needs_review_rows || 0),
+        manualOverrideCount: Number(r.manual_override || 0),
+        matchRatePct: Number(r.rows || 0) > 0 ? Math.round((Number(r.matched_rows || 0) / Number(r.rows || 0)) * 1000) / 10 : 0,
       })),
     },
     reviewers,

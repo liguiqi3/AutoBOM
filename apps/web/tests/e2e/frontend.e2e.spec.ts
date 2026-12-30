@@ -106,13 +106,15 @@ test.describe('守卫与公开页', () => {
     await expect(todo).toContainText('TODO')
     await expect(page.getByTestId('devplan-todo-note-android')).toContainText('TODO')
     await expect(todo.locator('a.devplan-tag')).toHaveCount(0)
-    // 已发布版本：倒序的主要版本，最新的 v2.36.1 链接到公开仓库的 Release 标签
+    // 已发布版本：倒序的主要版本，最新的 v2.40.0 链接到公开仓库的 Release 标签
     const released = page.getByTestId('devplan-released')
-    await expect(released.locator('li.devplan-item').first()).toContainText('v2.36.1')
-    const tag = page.getByTestId('devplan-tag-v2.36.1')
+    await expect(released.locator('li.devplan-item').first()).toContainText('v2.40.0')
+    const tag = page.getByTestId('devplan-tag-v2.40.0')
     await expect(tag).toBeVisible()
-    await expect(tag).toHaveAttribute('href', /\/releases\/tag\/v2\.36\.1$/)
+    await expect(tag).toHaveAttribute('href', /\/releases\/tag\/v2\.40\.0$/)
     await expect(tag).toHaveAttribute('target', '_blank')
+    await expect(page.getByTestId('devplan-tag-v2.39.0')).toHaveAttribute('href', /\/releases\/tag\/v2\.39\.0$/)
+    await expect(page.getByTestId('devplan-tag-v2.36.1')).toHaveAttribute('href', /\/releases\/tag\/v2\.36\.1$/)
     await expect(page.getByTestId('devplan-tag-v2.35.0')).toHaveAttribute('href', /\/releases\/tag\/v2\.35\.0$/)
     // 页脚的产品一组与顶栏取自同一份登记表
     await expect(page.locator('.site-footer a[href="/devplan"]')).toBeVisible()
