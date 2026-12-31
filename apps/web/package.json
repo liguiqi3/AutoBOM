@@ -69,7 +69,7 @@
     "dotenv": "16.4.7",
     "exceljs": "^4.4.0",
     "fontkit": "^3.0.0",
-    "graphql": "^16.8.1",
+    "graphql": "^17.1.0",
     "ioredis": "^5.8.2",
     "next": "16.4.6",
     "nodemailer": "10.6.2",
