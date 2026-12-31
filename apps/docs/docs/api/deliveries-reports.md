@@ -66,7 +66,7 @@ sidebar_position: 8.5
 
 只统计自己客户范围内的数据；没有任何客户权限的账号拿到全零的报告。`dailyTrend` 按 UTC 日期分组。
 
-`GET /api/reports/quality-export?kind=trend|replenishment&windowDays=30&customerId=…`，要「BOM：查看」——把质量页签的同一份报表导出成 CSV。`kind=trend` 是逐日匹配质量趋势（日期、BOM 数、总行数、已匹配 / 确认行、待复核行、人工改判、匹配率；按 BOM 创建日 UTC 分组），`kind=replenishment` 是补料建议（料号 / 特征、示例描述、示例封装、出现次数、涉及 BOM 数、主未匹配原因、最近出现时间）；UTF-8 带 BOM，表头按请求的界面语言取（cookie `autobom-locale`）。
+`GET /api/reports/quality-export?kind=trend|replenishment|by-customer|by-rule-version&windowDays=30&customerId=…`，要「BOM：查看」——把质量页签的同一份报表导出成 CSV。`kind=trend` 是逐日匹配质量趋势（日期、BOM 数、总行数、已匹配 / 确认行、待复核行、人工改判、匹配率；按 BOM 创建日 UTC 分组），`kind=replenishment` 是补料建议（料号 / 特征、示例描述、示例封装、出现次数、涉及 BOM 数、主未匹配原因、最近出现时间）；`kind=by-customer` / `by-rule-version` 是按客户 / 按规则版本拆分的匹配质量（名称、BOM 数、行数、已匹配 / 确认行、匹配率；规则版本取每份 BOM 最近一次已完成匹配运行引用的版本，v2.41.0）；UTF-8 带 BOM，表头按请求的界面语言取（cookie `autobom-locale`）。
 
 ## 真值表核对 {#truth-check}
 

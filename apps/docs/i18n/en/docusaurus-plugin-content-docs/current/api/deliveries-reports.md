@@ -66,7 +66,7 @@ The gate is shared with the standard export: **when the customer has "second-per
 
 Only the data inside your own customer scope is counted; an account without any customer permission gets an all-zero report. `dailyTrend` is grouped by UTC date.
 
-`GET /api/reports/quality-export?kind=trend|replenishment&windowDays=30&customerId=…` requires `bom.read` — exports the same report data as the quality tab as CSV. `kind=trend` is the daily matching quality trend (date, BOMs, rows, matched / confirmed rows, needs review rows, manual overrides, match rate; grouped by BOM creation day in UTC); `kind=replenishment` is the restocking suggestions (part number / signature, sample description, sample package, occurrences, BOM count, main unmatched reason, last seen). UTF-8 with BOM; headers follow the request's UI language (cookie `autobom-locale`).
+`GET /api/reports/quality-export?kind=trend|replenishment|by-customer|by-rule-version&windowDays=30&customerId=…` requires `bom.read` — exports the same report data as the quality tab as CSV. `kind=trend` is the daily matching quality trend (date, BOMs, rows, matched / confirmed rows, needs review rows, manual overrides, match rate; grouped by BOM creation day in UTC); `kind=replenishment` is the restocking suggestions (part number / signature, sample description, sample package, occurrences, BOM count, main unmatched reason, last seen); `kind=by-customer` / `by-rule-version` is the matching quality broken down by customer / rule version (name, BOMs, rows, matched / confirmed rows, match rate; the rule version is the one referenced by each BOM's latest completed matching run, since v2.41.0). UTF-8 with BOM; headers follow the request's UI language (cookie `autobom-locale`).
 
 ## Truth-table check {#truth-check}
 

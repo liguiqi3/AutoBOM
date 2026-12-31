@@ -275,6 +275,84 @@ export default async function ReportsPage({
             </ResizableTable>
           </div>
 
+          <div className="card" style={{ padding: 16 }} data-testid="reports-quality-breakdown">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+              <h3 style={{ marginBottom: 10 }}>{t('rpt.breakdown.title')}</h3>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <a className="button sm" data-testid="reports-export-by-customer" href={`/api/reports/quality-export?kind=by-customer&windowDays=${windowDays}`}>
+                  {t('rpt.export.byCustomer')}
+                </a>
+                <a className="button sm" data-testid="reports-export-by-rule-version" href={`/api/reports/quality-export?kind=by-rule-version&windowDays=${windowDays}`}>
+                  {t('rpt.export.byRuleVersion')}
+                </a>
+              </div>
+            </div>
+            <h4 style={{ marginBottom: 6 }}>{t('rpt.breakdown.byCustomer')}</h4>
+            <ResizableTable storageKey="reports.quality-by-customer">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>{t('rpt.breakdown.name')}</th>
+                    <th>{t('rpt.trend.daily.boms')}</th>
+                    <th>{t('rpt.trend.daily.rows')}</th>
+                    <th>{t('rpt.trend.daily.matched')}</th>
+                    <th>{t('rpt.trend.daily.matchRate')}</th>
+                  </tr>
+                </thead>
+                <tbody data-testid="reports-breakdown-customer-rows">
+                  {report.quality.breakdown.byCustomer.map((row) => (
+                    <tr key={`c-${row.key}`}>
+                      <td>{row.name || '—'}</td>
+                      <td className="mono">{row.boms}</td>
+                      <td className="mono">{row.rows}</td>
+                      <td className="mono">{row.matchedRows}</td>
+                      <td className="mono">{row.matchRatePct}%</td>
+                    </tr>
+                  ))}
+                  {report.quality.breakdown.byCustomer.length === 0 && (
+                    <tr>
+                      <td className="muted" colSpan={5}>
+                        {t('rpt.trend.daily.empty')}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </ResizableTable>
+            <h4 style={{ marginBottom: 6, marginTop: 12 }}>{t('rpt.breakdown.byRuleVersion')}</h4>
+            <ResizableTable storageKey="reports.quality-by-rule-version">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>{t('rpt.breakdown.name')}</th>
+                    <th>{t('rpt.trend.daily.boms')}</th>
+                    <th>{t('rpt.trend.daily.rows')}</th>
+                    <th>{t('rpt.trend.daily.matched')}</th>
+                    <th>{t('rpt.trend.daily.matchRate')}</th>
+                  </tr>
+                </thead>
+                <tbody data-testid="reports-breakdown-rule-version-rows">
+                  {report.quality.breakdown.byRuleVersion.map((row) => (
+                    <tr key={`r-${row.key}`}>
+                      <td className="mono">{row.name || '—'}</td>
+                      <td className="mono">{row.boms}</td>
+                      <td className="mono">{row.rows}</td>
+                      <td className="mono">{row.matchedRows}</td>
+                      <td className="mono">{row.matchRatePct}%</td>
+                    </tr>
+                  ))}
+                  {report.quality.breakdown.byRuleVersion.length === 0 && (
+                    <tr>
+                      <td className="muted" colSpan={5}>
+                        {t('rpt.trend.daily.empty')}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </ResizableTable>
+          </div>
+
           <div className="card" style={{ padding: 16 }}>
             <h3 style={{ marginBottom: 10 }}>{t('rpt.unmatchedTitle')}</h3>
             <p className="muted" style={{ marginBottom: 8 }}>

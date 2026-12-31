@@ -1,3 +1,16 @@
+# [2.41.0](https://github.com/liguiqi3/AutoBOM/compare/v2.40.0...v2.41.0) (2026-12-31)
+
+
+### 新功能
+
+* 匹配质量按客户 / 规则版本拆分与导出，多实例本机实测记录
+
+- analytics 增加 quality.breakdown（byCustomer / byRuleVersion：BOM 数、行数、已匹配/确认行、匹配率；
+  规则版本取每份 BOM 最近一次已完成匹配运行引用的版本）
+- GET /api/reports/quality-export 增加 kind=by-customer|by-rule-version；质量页签新增拆分表与两个导出按钮
+- 六种语言词典 +6 键（4,469），文档站 api/deliveries-reports、deploy/production（本机两实例 50 并发 / 12 并发 + 6 导入实测通过口径）、dev 规模数字（表格 116、工作台 90）
+- 多实例实测：50 并发 60 秒 4,968 次请求页面 p95 803ms / 接口 374ms / 健康 269ms，0 个 5xx；12 并发 20 秒 + 6 份导入全部完成 6/6
+
 # [2.40.0](https://github.com/liguiqi3/AutoBOM/compare/v2.39.0...v2.40.0) (2026-12-30)
 
 

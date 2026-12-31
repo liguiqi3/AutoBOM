@@ -48,6 +48,16 @@ export type DailyQualityTrendPoint = {
   matchRatePct: number
 }
 
+export type QualityBreakdownRow = {
+  // customer：按客户；rule_version：按规则版本（匹配运行引用的版本）
+  key: string
+  name: string
+  boms: number
+  rows: number
+  matchedRows: number
+  matchRatePct: number
+}
+
 export type ReviewerMetricRow = {
   userId: string
   email: string
@@ -83,6 +93,11 @@ export type AnalyticsReport = {
     topUnmatchedItems: ReplenishmentSuggestion[]
     // 逐日匹配质量趋势（v2.40.0）：按 BOM 创建日（UTC）统计，只含窗口内有 BOM 的日子
     dailyTrend: DailyQualityTrendPoint[]
+    // 匹配质量按维度拆分（v2.41.0）：按客户、按规则版本
+    breakdown: {
+      byCustomer: QualityBreakdownRow[]
+      byRuleVersion: QualityBreakdownRow[]
+    }
   }
   reviewers: ReviewerMetricRow[]
 }
@@ -131,6 +146,7 @@ export const loadAnalyticsReport = async (
         manualOverrideRatePct: 0,
         topUnmatchedItems: [],
         dailyTrend: [],
+        breakdown: { byCustomer: [], byRuleVersion: [] },
       },
       reviewers: [],
     }
@@ -148,7 +164,7 @@ export const loadAnalyticsReport = async (
   const brFilter = customerFilter('br')
   const mrFilter = customerFilter('mr')
 
-  const [opsRes, trendRes, runStatsRes, unmatchedReasonRes, unmatchedRes, reviewerRes, qualityTrendRes] = await Promise.all([
+  const [opsRes, trendRes, runStatsRes, unmatchedReasonRes, unmatchedRes, reviewerRes, qualityTrendRes, byCustomerRes, byRuleVersionRes] = await Promise.all([
     pool.query<{
       total_boms: number
       completed_boms: number
@@ -287,6 +303,43 @@ export const loadAnalyticsReport = async (
         ORDER BY d.day ASC`,
       baseParams,
     ),
+    // 按客户拆分（v2.41.0）：每份 BOM 的客户名、BOM 数、行数、已匹配 / 确认行
+    pool.query<{ customer_id: string | null; customer_name: string | null; boms: number; rows: number; matched_rows: number }>(
+      `SELECT bf.customer_id::text AS customer_id,
+              c.name AS customer_name,
+              count(DISTINCT bf.id)::int AS boms,
+              count(r.id)::int AS rows,
+              count(r.id) FILTER (WHERE r.current_status IN ('matched', 'confirmed'))::int AS matched_rows
+         FROM bom_files bf
+         LEFT JOIN customers c ON c.id = bf.customer_id
+         LEFT JOIN bom_rows r ON r.bom_file_id = bf.id
+        WHERE bf.created_at >= $1${bfFilter}
+        GROUP BY bf.customer_id, c.name
+        ORDER BY count(r.id) DESC, c.name ASC`,
+      baseParams,
+    ),
+    // 按规则版本拆分（v2.41.0）：每份 BOM 取最近一次已完成的匹配运行所引用的规则版本
+    pool.query<{ rule_version_id: string | null; version_code: string | null; boms: number; rows: number; matched_rows: number }>(
+      `WITH latest_run AS (
+         SELECT DISTINCT ON (mr.bom_file_id) mr.bom_file_id, mr.rule_version_id
+           FROM matching_runs mr
+          WHERE mr.status = 'completed'
+          ORDER BY mr.bom_file_id, mr.finished_at DESC NULLS LAST, mr.created_at DESC
+       )
+       SELECT lr.rule_version_id::text AS rule_version_id,
+              rv.version_code AS version_code,
+              count(DISTINCT bf.id)::int AS boms,
+              count(r.id)::int AS rows,
+              count(r.id) FILTER (WHERE r.current_status IN ('matched', 'confirmed'))::int AS matched_rows
+         FROM bom_files bf
+         JOIN latest_run lr ON lr.bom_file_id = bf.id
+         LEFT JOIN rule_versions rv ON rv.id = lr.rule_version_id
+         LEFT JOIN bom_rows r ON r.bom_file_id = bf.id
+        WHERE bf.created_at >= $1${bfFilter}
+        GROUP BY lr.rule_version_id, rv.version_code
+        ORDER BY count(r.id) DESC, rv.version_code ASC NULLS LAST`,
+      baseParams,
+    ),
   ])
 
   const ops = opsRes.rows[0]
@@ -363,6 +416,24 @@ export const loadAnalyticsReport = async (
         reason: r.reason ?? null,
         lastSeenAt: r.last_seen_at ? new Date(r.last_seen_at).toISOString() : null,
       })),
+      breakdown: {
+        byCustomer: byCustomerRes.rows.map((r) => ({
+          key: r.customer_id ?? '',
+          name: r.customer_name ?? '',
+          boms: Number(r.boms || 0),
+          rows: Number(r.rows || 0),
+          matchedRows: Number(r.matched_rows || 0),
+          matchRatePct: Number(r.rows || 0) > 0 ? Math.round((Number(r.matched_rows || 0) / Number(r.rows || 0)) * 1000) / 10 : 0,
+        })),
+        byRuleVersion: byRuleVersionRes.rows.map((r) => ({
+          key: r.rule_version_id ?? '',
+          name: r.version_code ?? '',
+          boms: Number(r.boms || 0),
+          rows: Number(r.rows || 0),
+          matchedRows: Number(r.matched_rows || 0),
+          matchRatePct: Number(r.rows || 0) > 0 ? Math.round((Number(r.matched_rows || 0) / Number(r.rows || 0)) * 1000) / 10 : 0,
+        })),
+      },
       dailyTrend: qualityTrendRes.rows.map((r) => ({
         date: r.day,
         boms: Number(r.boms || 0),

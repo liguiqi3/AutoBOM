@@ -1,6 +1,6 @@
 import { translatorFor } from '@/i18n/language'
 
-import type { DailyQualityTrendPoint, ReplenishmentSuggestion } from './analytics'
+import type { DailyQualityTrendPoint, QualityBreakdownRow, ReplenishmentSuggestion } from './analytics'
 
 // 匹配质量趋势与补料建议的导出（v2.40.0）：质量页签增加「逐日匹配质量趋势」，补料建议与趋势都可以导出成 CSV
 // （表头按界面语言取，词典 rpt.trend.daily.* / rpt.col.* / rpt.export.*）。纯函数在这里，路由只负责鉴权、取数、写响应头。
@@ -91,4 +91,30 @@ export const replenishmentCsv = (items: ReadonlyArray<ReplenishmentSuggestion>, 
       item.reason ?? '',
       item.lastSeenAt ?? '',
     ]),
+  )
+
+// 按客户 / 按规则版本拆分（v2.41.0）
+export type QualityBreakdownLabels = {
+  headerName: string
+  headerBoms: string
+  headerRows: string
+  headerMatched: string
+  headerRate: string
+}
+
+export const qualityBreakdownLabels = (locale?: string | null): QualityBreakdownLabels => {
+  const t = translatorFor(locale)
+  return {
+    headerName: t('rpt.breakdown.name'),
+    headerBoms: t('rpt.trend.daily.boms'),
+    headerRows: t('rpt.trend.daily.rows'),
+    headerMatched: t('rpt.trend.daily.matched'),
+    headerRate: t('rpt.trend.daily.matchRate'),
+  }
+}
+
+export const qualityBreakdownCsv = (rows: ReadonlyArray<QualityBreakdownRow>, labels: QualityBreakdownLabels): string =>
+  csvDocument(
+    [labels.headerName, labels.headerBoms, labels.headerRows, labels.headerMatched, labels.headerRate],
+    rows.map((row) => [row.name, row.boms, row.rows, row.matchedRows, row.matchRatePct]),
   )
